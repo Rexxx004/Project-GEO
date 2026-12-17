@@ -705,21 +705,83 @@ private fun GeoApp() {
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(stringResource(R.string.settings_video_output), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Atur kualitas video berdasarkan kemampuan encoder perangkat dan kestabilan jaringan.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("Resolution", color = Muted, fontSize = 11.sp)
-                                Row { listOf("480p", "720p", "1080p").forEach { FilterChip(outputResolution == it, { outputResolution = it }, label = { Text(it) }) } }
-                                Spacer(Modifier.height(5.dp))
-                                Text("Frame rate", color = Muted, fontSize = 11.sp)
-                                Row { listOf("30", "60").forEach { FilterChip(fps == it, { fps = it }, label = { Text("$it FPS") }) } }
-                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                                Spacer(Modifier.height(8.dp))
-                                Text("Codec", color = Muted, fontSize = 11.sp)
-                                Row { listOf("H.264", "H.265").forEach { FilterChip(codec == it, { codec = it }, label = { Text(it) }) } }
-                                Text("Encoder", color = Muted, fontSize = 11.sp)
-                                Row { listOf("Auto", "Hardware", "Software").forEach { FilterChip(encoder == it, { encoder = it }, label = { Text(it) }) } }
-                                Text("Pengaturan output; dukungan codec bergantung pada perangkat.", color = Muted, fontSize = 10.sp)
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Analisis kemampuan HP", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Periksa dukungan encoder H.264/H.265 dan ukuran video yang didukung sistem.", color = Muted, fontSize = 10.sp)
+                                    }
+                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("Pindai") }
+                                }
+                                if (deviceReport.isNotEmpty()) {
+                                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(9.dp)) {
+                                            Text(deviceReport.firstOrNull().orEmpty(), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            deviceReport.drop(1).take(8).forEach { Text(it, color = Muted, fontSize = 9.sp) }
+                                            Text("Hasil ini membaca dukungan codec sistem, bukan benchmark FPS, suhu, atau jaminan stabil saat LIVE.", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                }
+                                Text("Resolusi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Menentukan detail gambar dan beban pemrosesan. Resolusi lebih tinggi memakai lebih banyak sumber daya dan bitrate.", color = Muted, fontSize = 10.sp)
+                                Row { listOf("480p", "720p", "1080p").forEach { option ->
+                                    FilterChip(outputResolution == option, { outputResolution = option }, label = { Text(option) })
+                                } }
+                                Text(when (outputResolution) {
+                                    "480p" -> "480p • Paling ringan; cocok untuk perangkat terbatas atau jaringan kurang stabil."
+                                    "720p" -> "720p • Seimbang antara ketajaman, beban perangkat, dan kebutuhan upload."
+                                    else -> "1080p • Detail lebih tinggi; beban encoder, panas, baterai, dan kebutuhan upload lebih besar."
+                                }, color = Muted, fontSize = 10.sp)
+                                Divider(color = Color(0xFF30394A))
+                                Text("Frame rate (FPS)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Jumlah frame per detik. FPS tinggi membuat gerakan lebih halus, tetapi encoder bekerja lebih berat.", color = Muted, fontSize = 10.sp)
+                                Row { listOf("30", "60").forEach { option ->
+                                    FilterChip(fps == option, { fps = option }, label = { Text("$option FPS") })
+                                } }
+                                Text(if (fps == "30") "30 FPS • Pilihan aman untuk mayoritas live dan lebih hemat sumber daya." else "60 FPS • Gerakan lebih halus untuk game cepat, tetapi beban pemrosesan dan bitrate meningkat.", color = Muted, fontSize = 10.sp)
+                                Text("Bitrate (kbps)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Data video per detik. Terlalu rendah membuat gambar pecah; terlalu tinggi bisa membebani upload dan menyebabkan buffering.", color = Muted, fontSize = 10.sp)
+                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Contoh awal: 2500–4500 kbps untuk 720p30. Sesuaikan dengan upload stabil dan batas platform.") })
+                                Divider(color = Color(0xFF30394A))
+                                Text("Codec", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Row { listOf("H.264", "H.265").forEach { option -> FilterChip(codec == option, { codec = option }, label = { Text(option) }) } }
+                                Text(if (codec == "H.264") "H.264 • Kompatibilitas luas dan pilihan awal paling aman untuk LIVE." else "H.265/HEVC • Kompresi lebih efisien, tetapi dukungan platform dan perangkat harus dipastikan.") , color = Muted, fontSize = 10.sp)
+                                Divider(color = Color(0xFF30394A))
+                                Text("Metode encoder", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Row { listOf("Auto", "Hardware", "Software").forEach { option -> FilterChip(encoder == option, { encoder = option }, label = { Text(option) }) } }
+                                Text(when (encoder) {
+                                    "Auto" -> "Auto • GEOZEN memilih encoder yang tersedia; pilihan ini paling sesuai untuk penggunaan umum."
+                                    "Hardware" -> "Hardware • Memakai encoder khusus perangkat; biasanya lebih hemat CPU, jika tersedia dan kompatibel."
+                                    else -> "Software • Encoding lewat CPU; lebih fleksibel tetapi berpotensi sangat berat dan panas pada HP."
+                                }, color = Muted, fontSize = 10.sp)
+                                val hasHardware = deviceReport.any { it.contains("Hardware/vendor encoder: ada") }
+                                val has1080p = deviceReport.any { it.contains("1080p30=yes") }
+                                val hasHevc = deviceReport.any { it.startsWith("H.265: tersedia") }
+                                val bitrateValue = bitrate.toIntOrNull() ?: 0
+                                val warnings = buildList {
+                                    if (outputResolution == "1080p" && deviceReport.isNotEmpty() && !has1080p) add("1080p30 tidak terdeteksi pada encoder yang diperiksa. Turunkan ke 720p atau 480p.")
+                                    if (outputResolution == "1080p" && fps == "60") add("1080p60 sangat berat untuk banyak HP. Mulai dari 720p30 dan uji kestabilan.")
+                                    if (fps == "60" && outputResolution != "480p") add("60 FPS meningkatkan beban encoder, suhu, dan konsumsi baterai.")
+                                    if (encoder == "Software") add("Software encoding dapat membebani CPU secara tinggi. Hindari pada HP yang mulai panas atau mengalami frame drop.")
+                                    if (encoder == "Hardware" && deviceReport.isNotEmpty() && !hasHardware) add("Encoder hardware/vendor tidak terdeteksi. Pilih Auto atau periksa kompatibilitas.")
+                                    if (codec == "H.265" && deviceReport.isNotEmpty() && !hasHevc) add("Dukungan encoder H.265 tidak terdeteksi. Gunakan H.264.")
+                                    if (bitrateValue > 8000) add("Bitrate di atas 8000 kbps dapat membebani koneksi dan belum tentu diterima platform.")
+                                    if (bitrateValue in 1..999) add("Bitrate ini sangat rendah untuk sebagian besar keluaran live; kualitas gambar bisa turun.")
+                                    if (bitrateValue > 6000 && outputResolution == "720p") add("Bitrate cukup tinggi untuk 720p; pastikan upload stabil agar tidak buffering.")
+                                }
+                                if (warnings.isNotEmpty()) {
+                                    Surface(color = Color(0xFF3A3020), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text("PERINGATAN SETELAN", color = Color(0xFFFFC16B), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                            warnings.forEach { Text("• $it", color = Color.White, fontSize = 10.sp) }
+                                        }
+                                    }
+                                } else {
+                                    Text(if (deviceReport.isEmpty()) "Pindai kemampuan HP untuk mendapatkan peringatan kompatibilitas. Tanpa hasil pindai, ini hanya panduan umum." else "Tidak ada konflik yang terdeteksi dari aturan dasar. Tetap lakukan uji LIVE karena suhu dan performa nyata dapat berbeda.", color = Muted, fontSize = 10.sp)
+                                }
                             }
                         }
                         Spacer(Modifier.height(14.dp))
