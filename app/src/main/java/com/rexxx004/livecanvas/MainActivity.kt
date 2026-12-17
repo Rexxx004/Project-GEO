@@ -689,12 +689,6 @@ private fun GeoApp(
     var noiseGateMode by remember { mutableStateOf("Off") }
     var compressorMode by remember { mutableStateOf("Off") }
     var micAmplifierMode by remember { mutableStateOf("Off") }
-    var webhookUrl by remember { mutableStateOf("") }
-    var webhookStatus by remember { mutableStateOf("Belum diuji") }
-    var webhookGift by remember { mutableStateOf(true) }
-    var webhookFollow by remember { mutableStateOf(true) }
-    var webhookLike by remember { mutableStateOf(false) }
-    var webhookShare by remember { mutableStateOf(false) }
     val songQueue = remember { mutableStateListOf<SongRequest>() }
     var songNowPlaying by remember { mutableStateOf<SongRequest?>(null) }
     var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
@@ -760,7 +754,6 @@ private fun GeoApp(
     var songMaxQueue by remember { mutableIntStateOf(10) }
     var songCooldown by remember { mutableIntStateOf(30) }
     var songRejectDuplicates by remember { mutableStateOf(true) }
-    val webhookScope = rememberCoroutineScope()
 
     if (!setupComplete) {
         GeozenFirstLaunchSetup(
@@ -807,7 +800,7 @@ private fun GeoApp(
             if (!immersiveEditor) Surface(color = Panel, shadowElevation = 8.dp) {
                 Row(Modifier.fillMaxWidth().height(62.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf("Studio", "Editor", "Stream", "Songs", "Account Management", "Settings").forEach { name ->
-                        val navLabel = if (selectedLanguage == "en") when (name) { "Stream" -> "Stream"; "Songs" -> "Music"; "Account Management" -> "Account"; "Settings" -> "Settings"; else -> name } else when (name) { "Studio" -> "Home"; "Editor" -> "Editor"; "Stream" -> "Live"; "Songs" -> "Musik"; "Account Management" -> "Akun"; "Settings" -> "Setelan"; else -> name }
+                        val navLabel = if (selectedLanguage == "en") when (name) { "Stream" -> "Integrations"; "Songs" -> "Music"; "Account Management" -> "Account"; "Settings" -> "Settings"; else -> name } else when (name) { "Studio" -> "Home"; "Editor" -> "Editor"; "Stream" -> "Integrasi"; "Songs" -> "Musik"; "Account Management" -> "Akun"; "Settings" -> "Setelan"; else -> name }
                         val icon = when (name) {
                             "Studio" -> Icons.Default.Home
                             "Editor" -> Icons.Default.Layers
