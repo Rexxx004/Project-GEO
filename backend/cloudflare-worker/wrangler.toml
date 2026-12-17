@@ -1,11 +1,11 @@
-name = "geozen-oauth"
+name = "project-geo"
 main = "src/index.js"
 compatibility_date = "2026-12-18"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "geozen-oauth"
-database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+database_id = "1031afe9-893f-41e4-8f36-64942f69a720"
 
 [vars]
 TIKTOK_CLIENT_KEY = ""
