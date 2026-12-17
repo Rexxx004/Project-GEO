@@ -305,6 +305,7 @@ class MainActivity : ComponentActivity() {
 private fun GeoApp() {
     var tab by remember { mutableStateOf("Studio") }
     var immersiveEditor by remember { mutableStateOf(false) }
+    var capturePermissionGranted by remember { mutableStateOf(false) }
     var tiktokConnected by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -317,6 +318,7 @@ private fun GeoApp() {
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
+        capturePermissionGranted = approved
         if (approved) {
             val serviceIntent = Intent(context, ScreenCaptureService::class.java)
                 .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
