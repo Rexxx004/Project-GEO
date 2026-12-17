@@ -1552,14 +1552,26 @@ private fun Editor(
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
                     layers.forEach { layer -> if (layer.visible) {
                         val isBackground = layer.type == "Background"
+                        val layerShape = when {
+                            layer.type == "Camera" && layer.cameraShape == "Circle" -> androidx.compose.foundation.shape.CircleShape
+                            layer.type == "Camera" && layer.cameraShape == "Rounded" -> RoundedCornerShape(18.dp)
+                            layer.type == "Image / Logo" -> RoundedCornerShape(layer.cornerRadius.coerceIn(0f, 64f).dp)
+                            else -> RoundedCornerShape(5.dp)
+                        }
+                        val backgroundStart = runCatching { Color(android.graphics.Color.parseColor(layer.backgroundColor)) }.getOrDefault(Color(0xFF101827))
                         Surface(
-                            color = if (isBackground) Color(0xFF202938) else Color.Transparent,
-                            shape = RoundedCornerShape(5.dp),
+                            color = if (isBackground) backgroundStart else Color.Transparent,
+                            shape = layerShape,
                             modifier = Modifier
                                 .then(if (isBackground) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
                                     .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
-                                .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp)))
+                                .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), layerShape))
+                                .then(if (layer.type == "Image / Logo" && layer.borderWidth > 0f) Modifier.border(
+                                    layer.borderWidth.coerceIn(0f, 12f).dp,
+                                    runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
+                                    layerShape
+                                ) else Modifier)
                                 .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
                                 .pointerInput(layer.id, cw, ch, layer.locked, layer.width, layer.height) {
                                     if (!layer.locked && !isBackground) detectDragGestures(
@@ -1617,8 +1629,10 @@ private fun Editor(
                                     update = { view -> view.setImageURI(android.net.Uri.parse(layer.detail)); view.scaleType = when (layer.imageFit) { "Fill", "Crop" -> android.widget.ImageView.ScaleType.CENTER_CROP; else -> android.widget.ImageView.ScaleType.FIT_CENTER } },
                                     modifier = Modifier.fillMaxSize()
                                 ) else SourcePlaceholder("IMAGE / LOGO", "Pilih gambar dari galeri melalui pengaturan.")
-                                "Background" -> Box(Modifier.fillMaxSize().background(Color(0xFF202938)), contentAlignment = Alignment.Center) {
-                                    Text("GEOZEN • BACKGROUND", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                "Background" -> {
+                                    val start = runCatching { Color(android.graphics.Color.parseColor(layer.backgroundColor)) }.getOrDefault(Color(0xFF101827))
+                                    val end = if (layer.imageFit == "Gradient") runCatching { Color(android.graphics.Color.parseColor(layer.gradientEndColor)) }.getOrDefault(Color(0xFF26364D)) else start
+                                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(start, end))))
                                 }
                                 else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
                             }
