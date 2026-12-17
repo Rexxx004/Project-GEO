@@ -622,8 +622,8 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(LiveBroadcastService.EXTRA_DATA, result.data)
                 .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
-                .putExtra(LiveBroadcastService.EXTRA_WIDTH, when (outputResolution) { "480p" -> 854; "1080p" -> 1080; else -> 720 })
-                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, when (outputResolution) { "480p" -> 480; "1080p" -> 1920; else -> 1280 })
+                .putExtra(LiveBroadcastService.EXTRA_WIDTH, when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 })
+                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 })
                 .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
                 .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
             try {
