@@ -798,13 +798,7 @@ private fun GeoApp() {
                         Text("Mixer dan filter masih kontrol UI; pemrosesan audio sungguhan belum aktif.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
                         Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
-                    }
-                    "Settings" -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Pengaturan aplikasi dan dukungan pengembangan GEOZEN.", color = Muted, fontSize = 11.sp)
+                        Spacer(Modifier.height(14.dp))
                         SupportDeveloperSection()
                     }
                 }
