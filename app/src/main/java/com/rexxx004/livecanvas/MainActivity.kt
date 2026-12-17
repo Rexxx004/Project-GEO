@@ -16,9 +16,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -180,15 +178,33 @@ private fun StudioScreen(
             Text("● OFFLINE", color = Color(0xFFFFB454), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(10.dp))
-        Box(
-            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 300.dp, max = 440.dp)
+
+        // Fit the actual canvas aspect ratio inside the preview frame.
+        // The canvas is always centered and never allowed to exceed either bound.
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 300.dp, max = 440.dp)
                 .background(Color(0xFF070A10), RoundedCornerShape(18.dp))
-                .border(1.dp, Color(0xFF303949), RoundedCornerShape(18.dp)).padding(12.dp),
+                .border(1.dp, Color(0xFF303949), RoundedCornerShape(18.dp))
+                .padding(12.dp),
             contentAlignment = Alignment.Center
         ) {
             val ratio = width.toFloat() / height.toFloat()
+            val safeRatio = ratio.coerceIn(0.05f, 20f)
+            val availableWidth = maxWidth
+            val availableHeight = maxHeight
+            val fittedWidth = if (availableWidth / safeRatio <= availableHeight) {
+                availableWidth
+            } else {
+                availableHeight * safeRatio
+            }
+            val fittedHeight = fittedWidth / safeRatio
+
             Box(
-                Modifier.fillMaxWidth().fillMaxHeight().aspectRatio(ratio.coerceIn(.25f, 4f))
+                modifier = Modifier
+                    .width(fittedWidth)
+                    .height(fittedHeight)
                     .background(Color(0xFF202938), RoundedCornerShape(10.dp))
                     .border(1.dp, Accent.copy(alpha = .7f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
@@ -197,12 +213,14 @@ private fun StudioScreen(
                     Icon(Icons.Default.LiveTv, contentDescription = null, tint = Accent, modifier = Modifier.size(32.dp))
                     Spacer(Modifier.height(8.dp))
                     Text("Your stream canvas", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("${width} × ${height}", color = Muted, fontSize = 10.sp)
                     Text("Add sources and arrange layers", color = Muted, fontSize = 10.sp)
                 }
                 Text("PREVIEW", color = Color.White.copy(alpha = .5f), fontSize = 9.sp,
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
             }
         }
+
         Spacer(Modifier.height(12.dp))
         Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
