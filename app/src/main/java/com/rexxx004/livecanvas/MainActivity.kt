@@ -1094,49 +1094,87 @@ private fun Editor(
                                 OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
                                     label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; "Text" -> "Isi teks"; else -> "Content / label" }) },
                                     modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text")
-                                Text("TRANSFORM", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                SettingSlider("Position X", item.x, 0f, .95f, { item.x = it }, "%")
-                                SettingSlider("Position Y", item.y, 0f, .95f, { item.y = it }, "%")
-                                SettingSlider("Width", item.width, .05f, 1f, { item.width = it }, "%")
-                                SettingSlider("Height", item.height, .03f, 1f, { item.height = it }, "%")
-                                SettingSlider("Scale", item.scale, .25f, 3f, { item.scale = it }, "×")
-                                SettingSlider("Rotation", item.rotation, -180f, 180f, { item.rotation = it }, "°")
-                                SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%")
+                                OverlaySettingsGroup("Konten", "Atur isi utama overlay yang sedang dipilih.") {
+                                    OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
+                                        label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; "Text" -> "Isi teks"; else -> "Content / label" }) },
+                                        modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text")
+                                }
+                                OverlaySettingsGroup("Posisi & Ukuran", "Atur letak dan ukuran elemen pada canvas output. Nilai memakai persentase canvas, bukan ukuran layar HP.") {
+                                    SettingSlider("Position X", item.x, 0f, .95f, { item.x = it }, "%", "Geser elemen secara horizontal pada canvas.")
+                                    SettingSlider("Position Y", item.y, 0f, .95f, { item.y = it }, "%", "Geser elemen secara vertikal pada canvas.")
+                                    SettingSlider("Width", item.width, .05f, 1f, { item.width = it }, "%", "Lebar area elemen relatif terhadap lebar output.")
+                                    SettingSlider("Height", item.height, .03f, 1f, { item.height = it }, "%", "Tinggi area elemen relatif terhadap tinggi output.")
+                                    SettingSlider("Scale", item.scale, .25f, 3f, { item.scale = it }, "×", "Perbesar atau perkecil seluruh elemen tanpa mengubah posisi.")
+                                    SettingSlider("Rotation", item.rotation, -180f, 180f, { item.rotation = it }, "°", "Putar elemen searah atau berlawanan arah jarum jam.")
+                                    SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%", "Atur tingkat transparansi elemen.")
+                                }
                                 when (item.type) {
-                                    "Text", "Running Text" -> {
-                                        Text("TYPOGRAPHY & MOTION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                        SettingSlider("Text size", item.textSize, 8f, 96f, { item.textSize = it }, "sp")
-                                        OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Text color (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                        if (item.type == "Running Text") {
-                                            SettingSlider("Scroll speed", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%")
-                                            ChoiceSetting("Direction", item.scrollDirection, listOf("Kiri ke kanan", "Kanan ke kiri", "Atas ke bawah", "Bawah ke atas", "Diam")) { item.scrollDirection = it }
+                                    "Text" -> {
+                                        OverlaySettingsGroup("Tipografi", "Pengaturan khusus teks agar mudah dibaca di siaran.") {
+                                            SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Ukuran huruf pada canvas output.")
+                                            OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Warna teks (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            Text("Contoh format warna: #FFFFFF untuk putih atau #E0B15A untuk amber.", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                    "Running Text" -> {
+                                        OverlaySettingsGroup("Tampilan Teks", "Atur gaya tulisan yang berjalan di layar.") {
+                                            SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Mengubah tinggi huruf running text.")
+                                            OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Warna teks (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        }
+                                        OverlaySettingsGroup("Gerakan", "Atur arah dan kecepatan pergerakan tulisan.") {
+                                            SettingSlider("Kecepatan", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%", "Nilai lebih tinggi membuat tulisan bergerak lebih cepat.")
+                                            ChoiceSetting("Arah gerak", item.scrollDirection, listOf("Kiri ke kanan", "Kanan ke kiri", "Atas ke bawah", "Bawah ke atas", "Diam"), "Pilih jalur gerak tulisan.") { item.scrollDirection = it }
                                         }
                                     }
                                     "LIVE Alert" -> {
-                                        Text("PILIH EVENT YANG DITAMPILKAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                        EventSetting("Gift / Coins", item.eventGift) { item.eventGift = it }
-                                        EventSetting("New follower", item.eventFollow) { item.eventFollow = it }
-                                        EventSetting("Like", item.eventLike) { item.eventLike = it }
-                                        EventSetting("Share", item.eventShare) { item.eventShare = it }
-                                        EventSetting("Comment", item.eventComment) { item.eventComment = it }
-                                        EventSetting("Join LIVE (jika tersedia)", item.eventJoin) { item.eventJoin = it }
-                                        ChoiceSetting("Entrance", item.entranceAnimation, listOf("Fade", "Slide", "Scale", "Bounce")) { item.entranceAnimation = it }
-                                        ChoiceSetting("Exit", item.exitAnimation, listOf("Fade", "Slide", "Scale")) { item.exitAnimation = it }
-                                        SettingSlider("Display duration", item.durationSeconds, 1f, 30f, { item.durationSeconds = it }, "s")
-                                        Text("Event asli hanya ditampilkan bila sumber integrasi resmi menyediakan datanya. Tombol test tetap simulasi.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Jenis Event", "Pilih event yang boleh memicu alert. Event asli hanya tersedia jika integrasi resmi mengirim datanya.") {
+                                            EventSetting("Gift / Coins", item.eventGift, "Tampilkan alert saat penonton mengirim gift.") { item.eventGift = it }
+                                            EventSetting("Follower baru", item.eventFollow, "Tampilkan alert saat ada pengikut baru.") { item.eventFollow = it }
+                                            EventSetting("Like", item.eventLike, "Tampilkan alert untuk event like jika sumber data mendukungnya.") { item.eventLike = it }
+                                            EventSetting("Share", item.eventShare, "Tampilkan alert saat LIVE dibagikan jika sumber data mendukungnya.") { item.eventShare = it }
+                                            EventSetting("Comment", item.eventComment, "Tampilkan komentar yang diterima dari integrasi.") { item.eventComment = it }
+                                            EventSetting("Join LIVE", item.eventJoin, "Event penonton bergabung hanya dapat dipakai jika penyedia menyediakan event tersebut.") { item.eventJoin = it }
+                                        }
+                                        OverlaySettingsGroup("Animasi & Durasi", "Atur bagaimana alert muncul, bertahan, lalu menghilang.") {
+                                            ChoiceSetting("Animasi masuk", item.entranceAnimation, listOf("Fade", "Slide", "Scale", "Bounce"), "Efek saat alert pertama kali tampil.") { item.entranceAnimation = it }
+                                            ChoiceSetting("Animasi keluar", item.exitAnimation, listOf("Fade", "Slide", "Scale"), "Efek saat alert selesai ditampilkan.") { item.exitAnimation = it }
+                                            SettingSlider("Durasi tampil", item.durationSeconds, 1f, 30f, { item.durationSeconds = it }, "s", "Lama alert terlihat sebelum ditutup.")
+                                        }
+                                        Text("Tombol uji di Home hanya membuat simulasi lokal, bukan event TikTok asli.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Camera" -> {
-                                        ChoiceSetting("Camera", item.cameraFacing, listOf("Front", "Back")) { item.cameraFacing = it }
-                                        ChoiceSetting("Frame shape", item.cameraShape, listOf("Rectangle", "Circle", "Rounded")) { item.cameraShape = it }
-                                        Text("Remote Camera dari HP kedua memerlukan layanan pairing HTTPS/WebRTC dan belum aktif pada build ini.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Sumber Kamera", "Pilih kamera perangkat yang akan digunakan sebagai sumber.") {
+                                            ChoiceSetting("Kamera", item.cameraFacing, listOf("Front", "Back"), "Front memakai kamera depan; Back memakai kamera belakang.") { item.cameraFacing = it }
+                                            ChoiceSetting("Bentuk frame", item.cameraShape, listOf("Rectangle", "Circle", "Rounded"), "Pilih bentuk bingkai tampilan kamera.") { item.cameraShape = it }
+                                            Text("Izin kamera Android tetap diperlukan. Remote Camera dari HP kedua belum aktif dan membutuhkan pairing aman berbasis HTTPS/WebRTC.", color = Muted, fontSize = 9.sp)
+                                        }
                                     }
                                     "Browser Source" -> {
-                                        SettingSlider("Refresh interval", item.browserRefreshSeconds, 0f, 300f, { item.browserRefreshSeconds = it }, "s")
-                                        Text("Gunakan URL HTTPS. JavaScript dan DOM storage aktif pada WebView.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Sumber Web", "Browser Source menampilkan halaman web atau widget pada canvas.") {
+                                            SettingSlider("Interval refresh", item.browserRefreshSeconds, 0f, 300f, { item.browserRefreshSeconds = it }, "s", "0 menonaktifkan refresh berkala; nilai lain memuat ulang halaman sesuai interval.")
+                                            Text("Gunakan URL HTTPS. JavaScript dan DOM storage aktif pada WebView. Hindari memasukkan URL yang tidak dipercaya.", color = Muted, fontSize = 9.sp)
+                                        }
                                     }
-                                    "Screen Capture", "Game Capture" -> Text("Sumber capture mengikuti izin MediaProjection Android. Android tidak menyediakan akses capture game universal untuk semua aplikasi.", color = Muted, fontSize = 9.sp)
-                                    "Image / Logo" -> Text("Transform dan opacity tersedia; pemilih file gambar perlu disambungkan berikutnya.", color = Muted, fontSize = 9.sp)
-                                    "Music Widget" -> Text("Widget mengambil state Now Playing dan queue dari tab Songs; output overlay LIVE belum tersambung.", color = Muted, fontSize = 9.sp)
+                                    "Screen Capture", "Game Capture" -> {
+                                        OverlaySettingsGroup("Sumber Capture", "Sumber layar memakai izin MediaProjection dari Android.") {
+                                            Text("Android akan meminta izin capture secara eksplisit. Sistem ini belum menyediakan capture game universal untuk semua aplikasi.", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                    "Image / Logo" -> {
+                                        OverlaySettingsGroup("Gambar", "Pengaturan sumber gambar dan logo.") {
+                                            Text("Pemilih file gambar dan opsi crop/fit belum disambungkan. Saat ini yang tersedia adalah transform dan transparansi.", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                    "Music Widget" -> {
+                                        OverlaySettingsGroup("Now Playing", "Widget musik akan menampilkan informasi lagu yang sedang diputar.") {
+                                            Text("Sumber judul lagu dan antrean berasal dari tab Songs. Render widget ke output LIVE belum tersambung.", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                    "Background" -> {
+                                        OverlaySettingsGroup("Latar Canvas", "Atur sumber latar untuk preset ini.") {
+                                            Text("Pemilih warna, gambar, dan video background belum tersedia pada build ini.", color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Visible", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.visible, onCheckedChange = { checkpoint(); item.visible = it }) }
@@ -1204,33 +1242,60 @@ private fun iconFor(type: String) = when (type) {
 }
 
 @Composable
-private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "") {
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
             Text("${(value * if (suffix == "%") 100 else 1).toInt()}$suffix", color = Accent, fontSize = 10.sp)
         }
+        if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
         Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
     }
 }
 @Composable
-private fun ChoiceSetting(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+private fun ChoiceSetting(label: String, value: String, options: List<String>, description: String = "", onSelect: (String) -> Unit) {
     var expanded by remember(label) { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
-        Box {
-            OutlinedButton(onClick = { expanded = true }) { Text(value, fontSize = 10.sp); Icon(Icons.Default.ArrowDropDown, null) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Box {
+                OutlinedButton(onClick = { expanded = true }) { Text(value, fontSize = 10.sp); Icon(Icons.Default.ArrowDropDown, null) }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
+                }
             }
         }
+        if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
     }
 }
 @Composable
-private fun EventSetting(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+private fun EventSetting(label: String, checked: Boolean, description: String = "", onChecked: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Color.White, fontSize = 10.sp)
+            if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
+        }
         Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+private fun OverlaySettingsGroup(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by remember(title) { mutableStateOf(true) }
+    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.padding(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, color = Muted, fontSize = 9.sp)
+                }
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
+            }
+            if (expanded) {
+                Spacer(Modifier.height(7.dp))
+                content()
+            }
+        }
     }
 }
 
