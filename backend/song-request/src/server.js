@@ -155,8 +155,15 @@ async function startTikTokListener() {
     }
   });
   listener.on(WebcastEvent.GIFT, data => {
+    // Streakable gifts emit multiple progress updates. Wait for repeatEnd so
+    // the overlay shows one completed gift event instead of alerting each tick.
+    const giftType = Number(data.gift?.type ?? data.giftType ?? 0);
+    const isStreakGift = giftType === 1;
+    if (isStreakGift && data.repeatEnd === false) return;
+
     const user = eventUser(data);
-    publishLiveEvent("gift", { ...user, giftName: data.gift?.name || data.extendedGiftInfo?.name || data.giftDetails?.giftName || data.giftName || String(data.giftId || "Gift"),
+    publishLiveEvent("gift", { ...user,
+      giftName: data.gift?.name || data.extendedGiftInfo?.name || data.giftDetails?.giftName || data.giftName || String(data.giftId || "Gift"),
       giftCount: Number(data.repeatCount || data.count || 1),
       diamondCount: Number(data.gift?.diamondCount || data.extendedGiftInfo?.diamondCount || data.giftDetails?.diamondCount || data.diamondCount || 0) });
   });
