@@ -1,6 +1,7 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.net.Uri
 import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.Activity
@@ -203,17 +204,19 @@ private fun GeoApp() {
     var songRole by remember { mutableStateOf("Viewer belum follow") }
     var songPlaying by remember { mutableStateOf(false) }
     var songSearchBusy by remember { mutableStateOf(false) }
+    var homeTestEvent by remember { mutableStateOf("Belum ada event uji.") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
     var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     fun stopSongPlayer() { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null; songPlaying = false }
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
-        if (track.previewUrl.isBlank()) { songCommandResult = "Preview audio tidak tersedia untuk lagu ini."; return }
+        if (track.previewUrl.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
         val player = MediaPlayer()
         songPlayer = player
         try {
-            player.setDataSource(track.previewUrl)
-            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Memutar preview: " + track.title + " — " + track.artist } }
+            if (track.previewUrl.startsWith("local:")) player.setDataSource(context, Uri.parse(track.previewUrl.removePrefix("local:")))
+            else player.setDataSource(track.previewUrl)
+            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = if (track.previewUrl.startsWith("local:")) "Memutar file lokal penuh: " + track.title else "Memutar preview: " + track.title + " — " + track.artist } }
             player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Preview selesai. Antrean kosong." } } }
             player.setOnErrorListener { _, _, _ -> if (songPlayer === player) { stopSongPlayer(); songCommandResult = "Gagal memutar preview audio." }; true }
             player.prepareAsync()
@@ -233,6 +236,14 @@ private fun GeoApp() {
         current?.let { songQueue.add(0, it) }
         songNowPlaying = previous
         startSongPlayback(previous)
+    }
+    val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.ifBlank { "Audio lokal" } ?: "Audio lokal"
+            songQueue.add(0, SongRequest(name, "File lokal", "local", "local:$uri"))
+            if (songNowPlaying == null) playNextSong() else songCommandResult = "File lokal ditambahkan ke antrean."
+        }
     }
     DisposableEffect(Unit) { onDispose { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null } }
     var songRequestsEnabled by remember { mutableStateOf(true) }
@@ -274,8 +285,11 @@ private fun GeoApp() {
                 when (tab) {
                     "Studio" -> HomeDashboard(
                         outputName = outputPreset.name,
-                        resolution = "$w × $h",
+                        resolution = "${outputPreset.width} × ${outputPreset.height}",
                         captureReady = capturePermissionGranted,
+                        outputPreview = outputPreset.layers.filter { it.visible }.map { it.type },
+                        testEvent = homeTestEvent,
+                        onTestEvent = { homeTestEvent = it },
                         onGoLive = { requestScreenCapture() },
                         onOpenEditor = { tab = "Editor" },
                         onOpenPerformance = { tab = "Settings" },
@@ -318,6 +332,7 @@ private fun GeoApp() {
                         commandResult = songCommandResult, role = songRole, onRole = { songRole = it },
                         playing = songPlaying, onTogglePlaying = { if (songPlaying) { songPlayer?.pause(); songPlaying = false } else { songPlayer?.let { runCatching { it.start(); songPlaying = true } } ?: songNowPlaying?.let { startSongPlayback(it) } } },
                         onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
+                        onPickLocal = { localAudioPicker.launch(arrayOf("audio/*")) },
                         enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
                         maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it },
                         cooldown = songCooldown, onCooldown = { songCooldown = it },
@@ -563,7 +578,7 @@ private fun SongRequestScreen(
     enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
     cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit, searching: Boolean,
-    onRunCommand: () -> Unit
+    onPickLocal: () -> Unit, onRunCommand: () -> Unit
 ) {
     var roleMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp)) {
@@ -587,15 +602,17 @@ private fun SongRequestScreen(
                 OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
                 Text(commandResult, color = Accent, fontSize = 10.sp)
-                Text(if (searching) "Sedang mencari katalog Apple/iTunes…" else "Command diuji dari input lokal. Komentar LIVE otomatis baru bisa diproses setelah API event TikTok resmi terhubung.", color = Muted, fontSize = 10.sp)
+                Text(if (searching) "Sedang mencari katalog Apple/iTunes…" else "Request katalog iTunes masih berupa preview. Untuk full track, pilih file audio lokal.", color = Muted, fontSize = 10.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
         Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("Playback preview & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Music player & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
-                Text(if (playing) "Preview sedang diputar" else "Preview dijeda / berhenti", color = Muted, fontSize = 10.sp)
+                Text(if (playing) "Sedang diputar" else "Dijeda / berhenti", color = Muted, fontSize = 10.sp)
+                OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text("Putar file musik lokal • Full track") }
+                Text("File audio lokal diputar penuh dari perangkat. Hasil pencarian iTunes tetap berupa preview pendek.", color = Muted, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
                     FilledTonalIconButton(onClick = onTogglePlaying) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume") }
@@ -697,38 +714,41 @@ private fun Editor(
                 FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
             }
             Spacer(Modifier.height(14.dp))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                presets.forEachIndexed { i, preset ->
-                    Surface(
-                        color = if (i == activePresetIndex) Color(0xFF3A3020) else Panel,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                            .combinedClickable(onClick = { onPreset(i); editing = true }, onLongClick = { menuIndex = i })
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BoxWithConstraints(Modifier.width(94.dp).height(126.dp).background(Color(0xFF070A10), RoundedCornerShape(8.dp)).padding(7.dp), contentAlignment = Alignment.Center) {
-                                val ratio = (preset.width.toFloat() / preset.height.toFloat()).coerceIn(.1f, 10f)
-                                val ph = maxHeight.coerceAtMost(maxWidth / ratio)
-                                val pw = ph * ratio
-                                Box(Modifier.width(pw).height(ph).background(Color(0xFF1B2635), RoundedCornerShape(4.dp)).clipToBounds()) {
-                                    preset.layers.filter { it.visible }.forEach { layer ->
-                                        Box(Modifier.offset(x = (layer.x * pw.value).dp, y = (layer.y * ph.value).dp).background(Accent.copy(alpha = .9f), RoundedCornerShape(2.dp)).padding(horizontal = 2.dp, vertical = 1.dp)) {
-                                            Text(when (layer.type) { "Text" -> "TXT"; "Browser Source" -> "WEB"; "Camera" -> "CAM"; "Screen Capture", "Game Capture" -> "GAME"; else -> "OBJ" }, color = Color.White, fontSize = 5.sp, maxLines = 1)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { (i, preset) ->
+                            Surface(
+                                color = if (i == activePresetIndex) Color(0xFF30291D) else Panel,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                                    .combinedClickable(onClick = { onPreset(i); editing = true }, onLongClick = { menuIndex = i })
+                            ) {
+                                Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp).background(Color(0xFF070A10), RoundedCornerShape(9.dp)).padding(7.dp), contentAlignment = Alignment.Center) {
+                                        val ratio = (preset.width.toFloat() / preset.height.toFloat()).coerceIn(.1f, 10f)
+                                        val ph = maxHeight.coerceAtMost(maxWidth / ratio)
+                                        val pw = ph * ratio
+                                        Box(Modifier.width(pw).height(ph).background(Color(0xFF1B2635), RoundedCornerShape(5.dp)).clipToBounds()) {
+                                            preset.layers.filter { it.visible }.forEach { layer ->
+                                                Box(Modifier.offset(x = (layer.x * pw.value).dp, y = (layer.y * ph.value).dp).background(Accent.copy(alpha = .9f), RoundedCornerShape(2.dp)).padding(horizontal = 2.dp, vertical = 1.dp)) {
+                                                    Text(when (layer.type) { "Text" -> "TXT"; "Browser Source" -> "WEB"; "Camera" -> "CAM"; "Screen Capture", "Game Capture" -> "GAME"; else -> "OBJ" }, color = Color.White, fontSize = 5.sp, maxLines = 1)
+                                                }
+                                            }
+                                            if (preset.layers.isEmpty()) Text("EMPTY", color = Muted, fontSize = 6.sp, modifier = Modifier.align(Alignment.Center))
                                         }
                                     }
-                                    if (preset.layers.isEmpty()) Text("EMPTY", color = Muted, fontSize = 6.sp, modifier = Modifier.align(Alignment.Center))
+                                    Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                                    Text("${preset.width} × ${preset.height} px", color = Muted, fontSize = 9.sp)
+                                    Text("${preset.layers.size} overlay elements", color = Muted, fontSize = 9.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        if (i == activePresetIndex) Text("EDITING", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        if (i == outputPresetIndex) Text("OUTPUT", color = Color(0xFF70D6A3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
-                            Spacer(Modifier.width(13.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                Text("${preset.width} × ${preset.height} px", color = Muted, fontSize = 10.sp)
-                                Text("${preset.layers.size} overlay elements", color = Muted, fontSize = 10.sp)
-                                if (i == activePresetIndex) { Spacer(Modifier.height(5.dp)); Text("EDITING", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
-                                if (i == outputPresetIndex) Text("OUTPUT", color = Color(0xFF70D6A3), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Icon(Icons.Default.ChevronRight, null, tint = Muted)
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
