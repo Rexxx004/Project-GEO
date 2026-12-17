@@ -759,7 +759,7 @@ private fun GeoApp(
         Scaffold(containerColor = Bg, bottomBar = {
             if (!immersiveEditor) NavigationBar(containerColor = Panel) {
                 listOf("Studio", "Editor", "Stream", "Songs", "Account Management", "Settings").forEach { name ->
-                    val navLabel = if (selectedLanguage == "en") when (name) { "Stream" -> "Stream"; "Songs" -> "Music"; "Account Management" -> "Account"; "Settings" -> "Settings"; else -> name } else when (name) { "Stream" -> "Siaran"; "Songs" -> "Musik"; "Account Management" -> "Manajemen Akun"; "Settings" -> "Pengaturan"; else -> name }
+                    val navLabel = if (selectedLanguage == "en") when (name) { "Stream" -> "Integrations"; "Songs" -> "Music"; "Account Management" -> "Account"; "Settings" -> "Settings"; else -> name } else when (name) { "Stream" -> "Integrasi"; "Songs" -> "Musik"; "Account Management" -> "Manajemen Akun"; "Settings" -> "Pengaturan"; else -> name }
                     val icon = when (name) {
                         "Studio" -> Icons.Default.Home
                         "Editor" -> Icons.Default.Layers
