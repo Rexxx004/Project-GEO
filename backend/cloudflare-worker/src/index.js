@@ -211,6 +211,12 @@ export default {
 
       return json({ ok: true, received: true });
     }
+    if (request.method === "GET" && url.pathname === "/privacy/tiktokq3NaGbP6YcYPjOdAn6UrOEz2otpUBjqE.txt") {
+      return new Response("tiktok-developers-site-verification=q3NaGbP6YcYPjOdAn6UrOEz2otpUBjqE", {
+        status: 200,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" }
+      });
+    }
     if (request.method === "GET" && url.pathname === "/terms/tiktokPG9fCuplNjEXh05mtvM9kUxZ7HQFUGVU.txt") {
       return new Response("tiktok-developers-site-verification=PG9fCuplNjEXh05mtvM9kUxZ7HQFUGVU", {
         status: 200,
