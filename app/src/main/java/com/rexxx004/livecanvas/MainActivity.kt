@@ -1,6 +1,13 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.EncodeHintType
+import com.google.zxing.BarcodeFormat
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import android.provider.MediaStore
+import android.content.ContentValues
 import android.net.Uri
 import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
@@ -210,6 +217,79 @@ private fun searchAppleMusicPreview(query: String): SongRequest? {
         SongRequest(item.optString("trackName", query), item.optString("artistName", "Unknown artist"), "viewer", preview)
     } finally { connection.disconnect() }
 }
+
+private const val GEOZEN_QRIS_PAYLOAD = "00020101021126570011ID.DANA.WWW011893600915383718666302098371866630303UMI51440014ID.CO.QRIS.WWW0215ID10253766863880303UMI5204594553033605802ID5911Kuli Teyvat6015Kota Bengkulu S6105385136304ECCF"
+
+private fun createGeozenQrisBitmap(size: Int = 900): android.graphics.Bitmap {
+    val hints = mapOf(EncodeHintType.MARGIN to 2, EncodeHintType.CHARACTER_SET to "UTF-8")
+    val matrix = QRCodeWriter().encode(GEOZEN_QRIS_PAYLOAD, BarcodeFormat.QR_CODE, size, size, hints)
+    return android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
+        for (x in 0 until size) for (y in 0 until size) {
+            bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        }
+    }
+}
+
+@Composable
+private fun SupportDeveloperSection() {
+    val context = LocalContext.current
+    val qrBitmap = remember { createGeozenQrisBitmap(900) }
+    var showLargeQr by remember { mutableStateOf(false) }
+    var saveMessage by remember { mutableStateOf("") }
+    Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Favorite, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Text("SUPPORT GEOZEN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
+            Text("Dukung pengembangan GEOZEN", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Donasi bersifat sukarela. Terima kasih sudah membantu pengembangan aplikasi ini.", color = Muted, fontSize = 11.sp)
+            Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "QRIS Kuli Teyvat", modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { showLargeQr = true }.padding(10.dp))
+            Text("Penerima: Kuli Teyvat • QRIS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { showLargeQr = true }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.ZoomIn, null); Spacer(Modifier.width(5.dp)); Text("Perbesar")
+                }
+                Button(onClick = {
+                    runCatching {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "GEOZEN_QRIS.jpg")
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GEOZEN")
+                        }
+                        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                            ?: error("Tidak dapat membuat file gambar")
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            if (!qrBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, stream)) error("Gagal menyimpan gambar")
+                        } ?: error("Tidak dapat membuka file")
+                    }.onSuccess { saveMessage = "QRIS tersimpan di Pictures/GEOZEN." }
+                     .onFailure { saveMessage = "Gagal menyimpan QRIS: ${it.message ?: "kesalahan tidak diketahui"}" }
+                }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Download, null); Spacer(Modifier.width(5.dp)); Text("Simpan QRIS")
+                }
+            }
+            if (saveMessage.isNotBlank()) Text(saveMessage, color = HomeAccentOrAccent(), fontSize = 10.sp)
+            Text("Pastikan nama penerima yang tampil di aplikasi pembayaran sesuai sebelum menyelesaikan transaksi.", color = Muted, fontSize = 9.sp)
+        }
+    }
+    if (showLargeQr) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showLargeQr = false }) {
+            Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("QRIS • Kuli Teyvat", color = Accent, fontWeight = FontWeight.Bold)
+                    Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "QRIS diperbesar", modifier = Modifier.fillMaxWidth().background(Color.White).padding(10.dp))
+                    Text("Scan menggunakan aplikasi pembayaran yang mendukung QRIS.", color = Muted, fontSize = 11.sp)
+                    Button(onClick = { showLargeQr = false }, modifier = Modifier.fillMaxWidth()) { Text("Tutup") }
+                }
+            }
+        }
+    }
+}
+
+private fun HomeAccentOrAccent() = Accent
+
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
