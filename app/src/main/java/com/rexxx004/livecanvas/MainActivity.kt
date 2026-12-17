@@ -591,7 +591,7 @@ private fun GeoApp(
                 .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
             context.startForegroundService(serviceIntent)
-            tab = "Stream"
+            // Keep the user on Home; capture consent must not change the selected tab.
         }
     }
     fun requestScreenCapture() {
