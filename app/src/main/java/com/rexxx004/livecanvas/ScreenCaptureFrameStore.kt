@@ -1,4 +1,4 @@
-package com.rexxx004.livecanvas
+package com.geozen.live
 
 import android.graphics.Bitmap
 
