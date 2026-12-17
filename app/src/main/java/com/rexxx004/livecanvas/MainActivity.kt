@@ -297,6 +297,9 @@ private fun GeoApp() {
     var songPlaying by remember { mutableStateOf(false) }
     var songSearchBusy by remember { mutableStateOf(false) }
     var homeTestEvent by remember { mutableStateOf("Belum ada event uji.") }
+    var liveTitle by remember { mutableStateOf(setupPrefs.getString("live_title", "") ?: "") }
+    var liveDescription by remember { mutableStateOf(setupPrefs.getString("live_description", "") ?: "") }
+    var liveGame by remember { mutableStateOf(setupPrefs.getString("live_game", "") ?: "") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
     var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     fun stopSongPlayer() { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null; songPlaying = false }
@@ -394,6 +397,12 @@ private fun GeoApp() {
                         outputPreview = outputPreset.layers.filter { it.visible }.map { it.type },
                         testEvent = homeTestEvent,
                         onTestEvent = { homeTestEvent = it },
+                        liveTitle = liveTitle,
+                        onLiveTitleChange = { liveTitle = it; setupPrefs.edit().putString("live_title", it).apply() },
+                        liveDescription = liveDescription,
+                        onLiveDescriptionChange = { liveDescription = it; setupPrefs.edit().putString("live_description", it).apply() },
+                        liveGame = liveGame,
+                        onLiveGameChange = { liveGame = it; setupPrefs.edit().putString("live_game", it).apply() },
                         onGoLive = { requestScreenCapture() },
                         onOpenEditor = { tab = "Editor" },
                         onOpenPerformance = { tab = "Settings" },
