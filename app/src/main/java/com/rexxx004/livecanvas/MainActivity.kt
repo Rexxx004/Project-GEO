@@ -131,6 +131,52 @@ private class Layer(val id: Int, val type: String) {
 }
 
 private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
+private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JSONArray().apply {
+    presets.forEach { preset ->
+        put(JSONObject().put("name", preset.name).put("width", preset.width).put("height", preset.height).put("layers", org.json.JSONArray().apply {
+            preset.layers.forEach { layer ->
+                put(JSONObject().put("id", layer.id).put("type", layer.type).put("detail", layer.detail)
+                    .put("x", layer.x.toDouble()).put("y", layer.y.toDouble()).put("width", layer.width.toDouble()).put("height", layer.height.toDouble())
+                    .put("scale", layer.scale.toDouble()).put("rotation", layer.rotation.toDouble()).put("opacity", layer.opacity.toDouble())
+                    .put("textSize", layer.textSize.toDouble()).put("textColor", layer.textColor).put("scrollSpeed", layer.scrollSpeed.toDouble())
+                    .put("scrollDirection", layer.scrollDirection).put("entranceAnimation", layer.entranceAnimation).put("exitAnimation", layer.exitAnimation)
+                    .put("durationSeconds", layer.durationSeconds.toDouble()).put("eventGift", layer.eventGift).put("eventFollow", layer.eventFollow)
+                    .put("eventLike", layer.eventLike).put("eventShare", layer.eventShare).put("eventComment", layer.eventComment).put("eventJoin", layer.eventJoin)
+                    .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble())
+                    .put("visible", layer.visible).put("locked", layer.locked))
+            }
+        }))
+    }
+}.toString()
+private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
+    val array = org.json.JSONArray(raw)
+    buildList {
+        for (i in 0 until array.length()) {
+            val obj = array.getJSONObject(i)
+            val preset = OverlayPreset(obj.optString("name", "Main"), obj.optInt("width", 1080), obj.optInt("height", 1920))
+            val items = obj.optJSONArray("layers") ?: org.json.JSONArray()
+            for (j in 0 until items.length()) {
+                val v = items.getJSONObject(j)
+                val layer = Layer(v.optInt("id", j + 1), v.optString("type", "Text")).also {
+                    it.detail = v.optString("detail", ""); it.x = v.optDouble("x", .08).toFloat(); it.y = v.optDouble("y", .12).toFloat()
+                    it.width = v.optDouble("width", .42).toFloat(); it.height = v.optDouble("height", .12).toFloat()
+                    it.scale = v.optDouble("scale", 1.0).toFloat(); it.rotation = v.optDouble("rotation", 0.0).toFloat(); it.opacity = v.optDouble("opacity", 1.0).toFloat()
+                    it.textSize = v.optDouble("textSize", 18.0).toFloat(); it.textColor = v.optString("textColor", "#FFFFFF")
+                    it.scrollSpeed = v.optDouble("scrollSpeed", 35.0).toFloat(); it.scrollDirection = v.optString("scrollDirection", "Kiri ke kanan")
+                    it.entranceAnimation = v.optString("entranceAnimation", "Fade"); it.exitAnimation = v.optString("exitAnimation", "Fade")
+                    it.durationSeconds = v.optDouble("durationSeconds", 5.0).toFloat()
+                    it.eventGift = v.optBoolean("eventGift", true); it.eventFollow = v.optBoolean("eventFollow", true); it.eventLike = v.optBoolean("eventLike", false)
+                    it.eventShare = v.optBoolean("eventShare", false); it.eventComment = v.optBoolean("eventComment", false); it.eventJoin = v.optBoolean("eventJoin", false)
+                    it.cameraFacing = v.optString("cameraFacing", "Back"); it.cameraShape = v.optString("cameraShape", "Rectangle")
+                    it.browserRefreshSeconds = v.optDouble("browserRefreshSeconds", 0.0).toFloat()
+                    it.visible = v.optBoolean("visible", true); it.locked = v.optBoolean("locked", false)
+                }
+                preset.layers.add(layer)
+            }
+            add(preset)
+        }
+    }
+}.getOrDefault(emptyList())
 private data class LayerSnapshot(
     val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean, val locked: Boolean = false,
     val width: Float = .42f, val height: Float = .12f, val scale: Float = 1f, val rotation: Float = 0f, val opacity: Float = 1f,
@@ -187,9 +233,14 @@ private fun GeoApp() {
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
     var resolutionDialog by remember { mutableStateOf(false) }
-    val presets = remember { mutableStateListOf(OverlayPreset("Main")) }
-    var activePresetIndex by remember { mutableIntStateOf(0) }
-    var outputPresetIndex by remember { mutableIntStateOf(0) }
+    val presets = remember {
+        mutableStateListOf<OverlayPreset>().apply {
+            addAll(restorePresets(setupPrefs.getString("presets", "").orEmpty()))
+            if (isEmpty()) add(OverlayPreset("Main"))
+        }
+    }
+    var activePresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("activePreset", 0).coerceIn(0, presets.lastIndex)) }
+    var outputPresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.lastIndex)) }
     val activePreset = presets[activePresetIndex.coerceIn(0, presets.lastIndex)]
     val outputPreset = presets[outputPresetIndex.coerceIn(0, presets.lastIndex)]
     val layers = activePreset.layers
@@ -343,7 +394,10 @@ private fun GeoApp() {
                         onBack = { tab = "Studio"; immersiveEditor = false },
                         onNavigate = { destination -> tab = destination; immersiveEditor = false },
                         onImmersiveChange = { immersiveEditor = it },
-                        onSave = { },
+                        onSave = {
+                            setupPrefs.edit().putString("presets", serializePresets(presets))
+                                .putInt("activePreset", activePresetIndex).putInt("outputPreset", outputPresetIndex).apply()
+                        },
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
                             layers.clear()
@@ -862,7 +916,7 @@ private fun Editor(
                     IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) { Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted) }
                     IconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
                     IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Icon(Icons.Default.AspectRatio, "Canvas size", tint = Accent) }
-                    TextButton(onClick = { onSave(); saveStatus = "Preset siap disimpan; penyimpanan permanen masih perlu disambungkan." }) { Text("SAVE", color = Accent, fontSize = 10.sp) }
+                    TextButton(onClick = { onSave(); saveStatus = "Preset berhasil disimpan di perangkat." }) { Text("SAVE", color = Accent, fontSize = 10.sp) }
                 }
             }
 
