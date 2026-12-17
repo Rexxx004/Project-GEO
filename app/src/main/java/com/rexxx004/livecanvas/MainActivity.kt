@@ -1,11 +1,13 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.graphics.Bitmap
 import android.content.Intent
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.EncodeHintType
 import com.google.zxing.BarcodeFormat
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import android.provider.MediaStore
 import android.content.ContentValues
@@ -306,6 +308,7 @@ private fun GeoApp() {
     var capturePermissionGranted by remember { mutableStateOf(false) }
     var captureIsActive by remember { mutableStateOf(false) }
     var captureFrameCount by remember { mutableIntStateOf(0) }
+    var capturePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tiktokConnected by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -336,7 +339,8 @@ private fun GeoApp() {
         while (true) {
             captureIsActive = capturePrefs.getBoolean(ScreenCaptureService.KEY_ACTIVE, false)
             captureFrameCount = capturePrefs.getInt(ScreenCaptureService.KEY_FRAMES, 0)
-            kotlinx.coroutines.delay(1000)
+            capturePreviewBitmap = ScreenCaptureFrameStore.latestFrame
+            kotlinx.coroutines.delay(100)
         }
     }
     var w by remember { mutableIntStateOf(1080) }
@@ -521,6 +525,7 @@ private fun GeoApp() {
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
+                        captureFrame = capturePreviewBitmap,
                         onBack = { tab = "Studio"; immersiveEditor = false },
                         onNavigate = { destination -> tab = destination; immersiveEditor = false },
                         onImmersiveChange = { immersiveEditor = it },
@@ -1010,6 +1015,7 @@ private fun SongRequestScreen(
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
     presets: List<OverlayPreset>, activePresetIndex: Int, outputPresetIndex: Int,
+    captureFrame: Bitmap?,
     onBack: () -> Unit, onNavigate: (String) -> Unit, onImmersiveChange: (Boolean) -> Unit, onSave: () -> Unit,
     onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
@@ -1152,7 +1158,18 @@ private fun Editor(
                                 "LIVE Alert" -> LiveAlertPreview(layer)
                                 "Music Widget" -> MusicWidgetPreview(layer.detail)
                                 "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
-                                "Screen Capture", "Game Capture" -> SourcePlaceholder("SCREEN CAPTURE", "Capture aktual menunggu izin Android dan pipeline output.")
+                                "Screen Capture", "Game Capture" -> {
+                                    if (captureFrame != null) {
+                                        Image(
+                                            bitmap = captureFrame.asImageBitmap(),
+                                            contentDescription = "Live screen capture preview",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Fit
+                                        )
+                                    } else {
+                                        SourcePlaceholder("SCREEN CAPTURE", "Mulai Screen Capture dari tab Stream untuk menampilkan layar di sini.")
+                                    }
+                                }
                                 "Image / Logo" -> SourcePlaceholder("IMAGE / LOGO", "Sumber gambar belum dipilih.")
                                 "Background" -> Box(Modifier.fillMaxSize().background(Color(0xFF202938)), contentAlignment = Alignment.Center) {
                                     Text("GEOZEN • BACKGROUND", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
