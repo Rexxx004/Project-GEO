@@ -1,6 +1,18 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.util.Base64
+import android.widget.Toast
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.lifecycle.lifecycleScope
+import com.tiktok.open.sdk.auth.AuthApi
+import com.tiktok.open.sdk.auth.AuthRequest
+import com.tiktok.open.sdk.auth.utils.PKCEUtils
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
 import android.graphics.Bitmap
 import android.content.Intent
 import com.google.zxing.qrcode.QRCodeWriter
@@ -382,18 +394,206 @@ private fun HomeAccentOrAccent() = Accent
 
 
 class MainActivity : ComponentActivity() {
+    private lateinit var tiktokAuthApi: AuthApi
+    private val tiktokConnectedState = mutableStateOf(false)
+    private val tiktokDisplayNameState = mutableStateOf("")
+    private val tiktokStatusState = mutableStateOf("")
+    private val authPrefs by lazy { getSharedPreferences("geozen_tiktok_auth", MODE_PRIVATE) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { GeoApp() }
+        tiktokAuthApi = AuthApi(activity = this)
+        setContent {
+            GeoApp(
+                onTikTokLogin = { startTikTokLogin() },
+                tiktokConnected = tiktokConnectedState.value,
+                tiktokDisplayName = tiktokDisplayNameState.value,
+                tiktokStatus = tiktokStatusState.value,
+                onTikTokLogout = { logoutTikTok() }
+            )
+        }
+        handleTikTokAuthResponse(intent)
+        verifySavedTikTokSession()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleTikTokAuthResponse(intent)
+    }
+
+    private fun startTikTokLogin() {
+        if (BuildConfig.TIKTOK_CLIENT_KEY.isBlank() ||
+            !BuildConfig.TIKTOK_REDIRECT_URI.startsWith("https://") ||
+            BuildConfig.GEOZEN_OAUTH_BASE_URL.isBlank()
+        ) {
+            Toast.makeText(this, "Setup TikTok Developer dan backend GEOZEN belum lengkap.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val verifier = PKCEUtils.generateCodeVerifier()
+        authPrefs.edit().putString("pending_code_verifier", verifier).apply()
+        val request = AuthRequest(
+            clientKey = BuildConfig.TIKTOK_CLIENT_KEY,
+            scope = "user.info.basic",
+            redirectUri = BuildConfig.TIKTOK_REDIRECT_URI,
+            codeVerifier = verifier
+        )
+        runCatching { tiktokAuthApi.authorize(request, AuthApi.AuthMethod.TikTokApp) }
+            .onFailure { Toast.makeText(this, "TikTok Login gagal dibuka: \${it.message ?: "unknown error"}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun handleTikTokAuthResponse(callbackIntent: Intent?) {
+        if (callbackIntent == null || BuildConfig.TIKTOK_REDIRECT_URI.isBlank()) return
+        val response = runCatching {
+            tiktokAuthApi.getAuthResponseFromIntent(callbackIntent, BuildConfig.TIKTOK_REDIRECT_URI)
+        }.getOrNull() ?: return
+        if (response.authCode.isNullOrBlank()) {
+            val message = response.authErrorDescription ?: response.authError ?: "Login dibatalkan atau ditolak TikTok."
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        val verifier = authPrefs.getString("pending_code_verifier", null)
+        if (verifier.isNullOrBlank()) {
+            Toast.makeText(this, "PKCE verifier tidak ditemukan. Silakan login ulang.", Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val endpoint = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/oauth/exchange"
+                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    val payload = JSONObject().put("code", response.authCode).put("codeVerifier", verifier).toString()
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    if (status !in 200..299) {
+                        val errorBody = runCatching { JSONObject(body) }.getOrNull()
+                        throw IllegalStateException(errorBody?.optString("detail")?.takeIf { it.isNotBlank() }
+                            ?: errorBody?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Backend OAuth menolak login.")
+                    }
+                    JSONObject(body)
+                }
+                saveEncryptedSessionToken(result.getString("sessionToken"))
+                authPrefs.edit().remove("pending_code_verifier").apply()
+                tiktokConnectedState.value = true
+                tiktokDisplayNameState.value = result.optJSONObject("profile")?.optString("displayName").orEmpty()
+                tiktokStatusState.value = "Akun TikTok berhasil dihubungkan."
+            } catch (error: Exception) {
+                tiktokStatusState.value = error.message ?: "Login TikTok gagal."
+                Toast.makeText(this@MainActivity, tiktokStatusState.value, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun saveEncryptedSessionToken(token: String) {
+        val alias = "geozen_tiktok_session"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = if (store.containsAlias(alias)) {
+            store.getKey(alias, null) as java.security.Key
+        } else {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true).build())
+            generator.generateKey()
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val encrypted = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        authPrefs.edit().putString("encrypted_session_token", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+    }
+
+    private fun readEncryptedSessionToken(): String? {
+        val encoded = authPrefs.getString("encrypted_session_token", null) ?: return null
+        return runCatching {
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            val iv = bytes.copyOfRange(0, 12)
+            val ciphertext = bytes.copyOfRange(12, bytes.size)
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val key = store.getKey("geozen_tiktok_session", null) as java.security.Key
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    private fun verifySavedTikTokSession() {
+        val token = readEncryptedSessionToken() ?: return
+        lifecycleScope.launch {
+            try {
+                val profile = withContext(Dispatchers.IO) {
+                    val endpoint = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/session"
+                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 12000
+                        readTimeout = 15000
+                        setRequestProperty("Authorization", "Bearer \${token}")
+                    }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    if (status !in 200..299) throw IllegalStateException("Sesi TikTok perlu dihubungkan ulang.")
+                    JSONObject(body).optJSONObject("profile") ?: JSONObject()
+                }
+                tiktokConnectedState.value = true
+                tiktokDisplayNameState.value = profile.optString("displayName")
+            } catch (_: Exception) {
+                clearTikTokSession()
+            }
+        }
+    }
+
+    private fun logoutTikTok() {
+        val token = readEncryptedSessionToken()
+        lifecycleScope.launch {
+            if (!token.isNullOrBlank() && BuildConfig.GEOZEN_OAUTH_BASE_URL.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val connection = (URL(BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/logout").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 8000
+                            readTimeout = 8000
+                            setRequestProperty("Authorization", "Bearer \${token}")
+                        }
+                        connection.responseCode
+                        connection.disconnect()
+                    }
+                }
+            }
+            clearTikTokSession()
+        }
+    }
+
+    private fun clearTikTokSession() {
+        authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").apply()
+        tiktokConnectedState.value = false
+        tiktokDisplayNameState.value = ""
+        tiktokStatusState.value = ""
     }
 }
 
 @Composable
-private fun GeoApp() {
+private fun GeoApp(
+    onTikTokLogin: () -> Unit,
+    tiktokConnected: Boolean,
+    tiktokDisplayName: String,
+    tiktokStatus: String,
+    onTikTokLogout: () -> Unit
+) {
     var tab by remember { mutableStateOf("Studio") }
     var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
-    var tiktokConnected by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
@@ -820,8 +1020,13 @@ private fun GeoApp() {
                                 }
                                 if (streamMode == "TikTok account") {
                                     Text(if (tiktokConnected) { if (selectedLanguage == "en") "CONNECTED • TikTok" else "TERKONEKSI • TikTok" } else { if (selectedLanguage == "en") "NOT CONNECTED • TikTok" else "BELUM TERKONEKSI • TikTok" }, color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text(if (selectedLanguage == "en") "Official TikTok sign-in requires GEOZEN registration in TikTok for Developers, Login Kit, an HTTPS redirect URI, and a token backend." else "Login resmi TikTok memerlukan aplikasi GEOZEN terdaftar di TikTok for Developers, Login Kit, redirect URI HTTPS, dan backend token.", color = Muted, fontSize = 10.sp)
-                                    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Connect TikTok • developer setup required" else "Hubungkan TikTok • perlu setup developer") }
+                                    if (tiktokConnected && tiktokDisplayName.isNotBlank()) Text(tiktokDisplayName, color = Color.White, fontSize = 12.sp)
+                                    if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
+                                    OutlinedButton(
+                                        onClick = onTikTokLogin,
+                                        enabled = !tiktokConnected && BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() && BuildConfig.TIKTOK_REDIRECT_URI.startsWith("https://") && BuildConfig.GEOZEN_OAUTH_BASE_URL.startsWith("https://"),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (tiktokConnected) { if (selectedLanguage == "en") "TikTok connected" else "TikTok terhubung" } else if (selectedLanguage == "en") "Connect TikTok account" else "Hubungkan akun TikTok") }
                                     OutlinedButton(onClick = { tab = "LIVE Access" }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Request LIVE Access" else "Ajukan Akses LIVE") }
                                     OutlinedButton(onClick = { showLogoutConfirm = true }, enabled = tiktokConnected, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Log out of TikTok" else "Keluar dari TikTok") }
                                 } else {
@@ -1047,7 +1252,7 @@ private fun GeoApp() {
                 containerColor = Panel)
         }
     }
-    if (showLogoutConfirm) AlertDialog(onDismissRequest = { showLogoutConfirm = false }, title = { Text("Logout TikTok?") }, text = { Text("Sesi akun GEOZEN akan diputus dari perangkat.") }, confirmButton = { TextButton(onClick = { tiktokConnected = false; showLogoutConfirm = false }) { Text("Logout") } }, dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("Batal") } }, containerColor = Panel)
+    if (showLogoutConfirm) AlertDialog(onDismissRequest = { showLogoutConfirm = false }, title = { Text("Logout TikTok?") }, text = { Text("Sesi akun GEOZEN akan diputus dari perangkat dan backend.") }, confirmButton = { TextButton(onClick = { onTikTokLogout(); showLogoutConfirm = false }) { Text("Logout") } }, dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("Batal") } }, containerColor = Panel)
 }
 
 @Composable
