@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.system.measureTimeMillis
+import java.net.URI
+import org.json.JSONObject
 
 private val IPanel = Color(0xFF171E2A)
 private val IAccent = Color(0xFFE0B15A)
@@ -37,8 +38,8 @@ private data class HookConfig(val id: Int, val name: String, val endpoint: Strin
 fun IntegrationCenter(language: String = "id") {
     val en = language == "en"
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(if (en) "SEPARATE INTEGRATIONS" else "INTEGRASI TERPISAH", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text(if (en) "Each service has its own URL and key. Credentials are stored on this device; LIVE connections still require the provider’s official API." else "Setiap layanan memiliki URL dan key sendiri. Simpan kredensial hanya di perangkat; koneksi LIVE tetap memerlukan API resmi penyedia.", color = IMuted, fontSize = 11.sp)
+        Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
         ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
         ProviderIntegrationCard("Saweria", if (en) "Donation and payment alerts" else "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Saweria documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true, en)
         ProviderIntegrationCard("Socialbus", if (en) "Service alerts and events" else "Alert dan event layanan", listOf("Support / Donation", "Milestone"), if (en) "A webhook URL and credentials are required according to Socialbus documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Socialbus.", true, en)
@@ -111,6 +112,50 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
     }
 }
 
+private fun sendWebhookTest(hook: HookConfig): String {
+    val endpoint = runCatching { URI(hook.endpoint.trim()) }.getOrNull()
+        ?: return "URL tidak valid."
+    if (!endpoint.scheme.equals("https", true) || endpoint.host.isNullOrBlank() || endpoint.userInfo != null) {
+        return "Gunakan URL HTTPS yang valid tanpa username/password di URL."
+    }
+
+    return try {
+        val connection = (URL(endpoint.toASCIIString()).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8000
+            readTimeout = 8000
+            doOutput = true
+            instanceFollowRedirects = false
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json, text/plain, */*")
+            setRequestProperty("X-GEOZEN-Test", "true")
+            if (hook.key.isNotBlank()) setRequestProperty("Authorization", "Bearer ${hook.key}")
+        }
+        val payload = JSONObject()
+            .put("source", "GEOZEN")
+            .put("type", "webhook.test")
+            .put("test", true)
+            .put("webhook", hook.name)
+            .put("timestamp", System.currentTimeMillis())
+            .toString()
+        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val responseText = runCatching {
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            stream?.bufferedReader()?.use { it.readText().take(180) }.orEmpty()
+        }.getOrDefault("")
+        connection.disconnect()
+        when {
+            code in 200..299 -> "Berhasil • HTTP $code (POST)"
+            code in 300..399 -> "Endpoint mengalihkan permintaan (HTTP $code). Gunakan URL tujuan langsung."
+            responseText.isNotBlank() -> "Endpoint menolak • HTTP $code: $responseText"
+            else -> "Endpoint menolak • HTTP $code"
+        }
+    } catch (error: Exception) {
+        "Test gagal: ${error.message ?: "koneksi gagal"}"
+    }
+}
+
 @Composable
 private fun CustomWebhookManager() {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -136,60 +181,53 @@ private fun CustomWebhookManager() {
         }
         prefs.edit().putString("custom_hooks", encoded.toString()).apply()
     }
-    var status by remember { mutableStateOf("Belum diuji") }
-    val scope = rememberCoroutineScope()
+    var statuses by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var testingId by remember { mutableIntStateOf(-1) }
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        hooks.forEachIndexed { index, hook ->
+        Text("GEOZEN mengirim payload uji melalui HTTP POST JSON. Pastikan endpoint menerima metode POST dan format payload JSON.", color = IMuted, fontSize = 10.sp)
+        hooks.forEach { hook ->
             var expanded by remember(hook.id) { mutableStateOf(true) }
             var reveal by remember(hook.id) { mutableStateOf(false) }
             Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(hook.name, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(hook.name.ifBlank { "Webhook tanpa nama" }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
-                        IconButton(onClick = { hooks = hooks.filterNot { it.id == hook.id } }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                        IconButton(onClick = { hooks = hooks.filterNot { it.id == hook.id }; statuses = statuses - hook.id }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
                     }
                     if (expanded) {
-                        OutlinedTextField(hook.name, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(name = value) else it } }, label = { Text("Nama webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(hook.endpoint, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(endpoint = value) else it }; status = "Belum diuji" }, label = { Text("HTTPS endpoint") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(hook.key, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(key = value) else it } }, label = { Text("Secret / API key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") } })
+                        OutlinedTextField(hook.name, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(name = value) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text("Nama webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(hook.endpoint, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(endpoint = value.trim()) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text("Endpoint HTTPS") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(hook.key, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(key = value) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text("Bearer token / API key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Sembunyikan" else "Tampilkan") } })
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (testingId == hook.id) "Testing..." else status, color = IMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text(if (testingId == hook.id) "Mengirim payload uji..." else statuses[hook.id] ?: "Belum diuji", color = IMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                             OutlinedButton(onClick = {
-                                if (!hook.endpoint.startsWith("https://")) status = "URL HTTPS tidak valid."
-                                else {
-                                    testingId = hook.id
-                                    scope.launch {
-                                        val response = withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                val conn = URL(hook.endpoint).openConnection() as HttpURLConnection
-                                                conn.requestMethod = "GET"
-                                                conn.connectTimeout = 5000
-                                                conn.readTimeout = 5000
-                                                if (hook.key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer ${hook.key}")
-                                                val code = conn.responseCode
-                                                conn.disconnect()
-                                                code
-                                            }
+                                when {
+                                    hook.name.isBlank() -> statuses = statuses + (hook.id to "Isi nama webhook terlebih dahulu.")
+                                    hook.endpoint.isBlank() -> statuses = statuses + (hook.id to "Isi endpoint HTTPS terlebih dahulu.")
+                                    testingId != -1 -> Unit
+                                    else -> {
+                                        testingId = hook.id
+                                        statuses = statuses + (hook.id to "Mengirim payload uji...")
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) { sendWebhookTest(hook) }
+                                            statuses = statuses + (hook.id to result)
+                                            testingId = -1
                                         }
-                                        status = if (response.isSuccess) "HTTP ${response.getOrNull()} • endpoint merespons (GET)" else "Test gagal: ${response.exceptionOrNull()?.message ?: "koneksi gagal"}"
-                                        testingId = -1
                                     }
                                 }
-                            }, enabled = testingId != hook.id) { Text("Test") }
+                            }, enabled = testingId == -1) { Text("Test POST") }
                         }
                     }
                 }
             }
         }
-        OutlinedButton(onClick = { hooks = hooks + HookConfig(nextId++, "Webhook ${nextId - 1}", "", "") }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { val id = nextId; nextId += 1; hooks = hooks + HookConfig(id, "Webhook $id", "", "") }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Tambah Custom Webhook")
         }
-        Text("Test hanya memeriksa respons HTTP GET. Ini belum membuktikan format event atau autentikasi POST kompatibel dengan layanan.", color = IMuted, fontSize = 10.sp)
+        Text("Tes mengirim satu event simulasi bertipe webhook.test. Respons 2xx berarti endpoint menerima permintaan, bukan jaminan integrasi event produksi sudah berjalan.", color = IMuted, fontSize = 10.sp)
     }
 }
 
