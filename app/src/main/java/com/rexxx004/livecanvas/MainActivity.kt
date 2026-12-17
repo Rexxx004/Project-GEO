@@ -748,7 +748,7 @@ private fun GeoApp() {
                                 Divider(color = Color(0xFF30394A))
                                 Text("Codec", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("H.264", "H.265").forEach { option -> FilterChip(codec == option, { codec = option }, label = { Text(option) }) } }
-                                Text(if (codec == "H.264") "H.264 • Kompatibilitas luas dan pilihan awal paling aman untuk LIVE." else "H.265/HEVC • Kompresi lebih efisien, tetapi dukungan platform dan perangkat harus dipastikan.") , color = Muted, fontSize = 10.sp)
+                                Text(if (codec == "H.264") "H.264 • Kompatibilitas luas dan pilihan awal paling aman untuk LIVE." else "H.265/HEVC • Kompresi lebih efisien, tetapi dukungan platform dan perangkat harus dipastikan.", color = Muted, fontSize = 10.sp)
                                 Divider(color = Color(0xFF30394A))
                                 Text("Metode encoder", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("Auto", "Hardware", "Software").forEach { option -> FilterChip(encoder == option, { encoder = option }, label = { Text(option) }) } }
