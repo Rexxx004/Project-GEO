@@ -37,3 +37,20 @@ Never:
 - Matching signing fingerprints for the installed build.
 
 These values are intentionally not fabricated or hardcoded. Login Kit only authenticates the account; starting a LIVE from GEOZEN still requires a separate official TikTok LIVE publishing capability and account/app approval.
+
+## TikTok LIVE account eligibility — important distinction
+
+Login Kit authenticates a TikTok user; it does not expose whether that user's account is eligible to start a LIVE. GEOZEN must not infer LIVE eligibility from a successful login, basic profile data, or granted Login Kit scopes.
+
+TikTok's public Help Center says only eligible creators can go LIVE. If a creator believes they meet the requirements but still cannot start a LIVE, TikTok directs them to report the issue in the TikTok app:
+1. Profile
+2. Menu
+3. Settings and privacy
+4. Report a problem
+5. Select the LIVE-related topic and follow TikTok's instructions.
+
+Official guidance: https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live
+
+GEOZEN's LIVE Access screen therefore reports **Not verified** unless a supported official signal exists. It can open TikTok and the official help page and explain the in-app report route. It must not label an account as denied/ineligible without evidence, submit a fabricated request, or show a fake application tracking status.
+
+This is separate from TikTok for Developers app review. Developer app review controls whether GEOZEN itself can use approved developer products/scopes; it does not grant a user's TikTok account permission to go LIVE. TikTok documents app review status in the Developer Portal (Draft, In review, Live, Not approved): https://developers.tiktok.com/docs/en/getting-started-faq
