@@ -15,14 +15,22 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 2. Create the D1 database: `npx wrangler d1 create geozen-oauth`.
 3. Copy the returned database ID into `wrangler.toml`.
 4. Apply the schema: `npx wrangler d1 execute geozen-oauth --remote --file=./schema.sql`.
-5. Set secrets (never commit their values):
+5. Set Worker secrets (never commit their values):
    - `npx wrangler secret put TIKTOK_CLIENT_SECRET`
    - `npx wrangler secret put TOKEN_ENCRYPTION_KEY` — generate 32 random bytes and base64-encode them; example: `openssl rand -base64 32`.
-6. Set non-secret variables in Worker settings or Wrangler vars:
-   - `TIKTOK_CLIENT_KEY`
-   - `TIKTOK_REDIRECT_URI` — must exactly match the HTTPS redirect URI registered in TikTok Developer Portal and used by the Android SDK.
-7. Deploy: `npx wrangler deploy`.
-8. Check `GET https://YOUR-WORKER.workers.dev/health`; `configured` must be true.
+   - `npx wrangler secret put ANDROID_SHA256_CERT_FINGERPRINTS` — use the SHA-256 fingerprint printed by the GitHub Actions **Print Android signing fingerprints** step. The workflow caches the debug keystore so this fingerprint remains stable between builds.
+6. In `wrangler.toml`, set non-secret vars:
+   - `TIKTOK_CLIENT_KEY` — from TikTok Developer Portal.
+   - `TIKTOK_REDIRECT_URI` — leave empty for the first deploy if you do not yet know the Worker hostname.
+   - `ANDROID_PACKAGE_NAME` — already set to GEOZEN's package name.
+7. Deploy once: `npx wrangler deploy`. Copy the assigned `https://YOUR-WORKER.workers.dev` hostname.
+8. Set the exact redirect URI to `https://YOUR-WORKER.workers.dev/oauth/tiktok/callback` in both `wrangler.toml` (`TIKTOK_REDIRECT_URI`) and TikTok Developer Portal → Login Kit → Redirect URI. Deploy again.
+9. Check `GET https://YOUR-WORKER.workers.dev/.well-known/assetlinks.json`; it must return the GEOZEN package and the SHA-256 fingerprint. Also check `GET /health`; `configured` must be true.
+10. In GitHub repository Settings → Secrets and variables → Actions → Variables, add:
+    - `TIKTOK_CLIENT_KEY`
+    - `TIKTOK_REDIRECT_URI` (exactly the same URI)
+    - `GEOZEN_OAUTH_BASE_URL` (Worker base URL, without a trailing slash)
+    A new Actions build will then embed these public configuration values. Do not add the Client Secret to GitHub Actions variables or the Android app.
 
 ## Important integration notes
 
@@ -49,3 +57,12 @@ The redirect URI should use the same Worker host, for example:
 `https://YOUR-WORKER.workers.dev/oauth/tiktok/callback`
 
 Register that exact HTTPS URI in TikTok Login Kit. Set the same exact string as the Worker variable `TIKTOK_REDIRECT_URI` and GitHub Actions repository variable `TIKTOK_REDIRECT_URI`. The Android manifest host/path are generated from that Gradle property. Android App Links verification also depends on the Worker returning the matching package name and certificate fingerprint.
+
+## TikTok Developer Portal checklist
+
+- Add the Android package `com.rexxx004.livecanvas`.
+- Use the MD5 and SHA-256 signing fingerprints from the Actions `signingReport` output. The workflow caches the debug keystore to keep the debug signing certificate stable across builds.
+- Add Login Kit and register the exact HTTPS App Link redirect URI.
+- Request only `user.info.basic` initially.
+- TikTok's current Android app registration may also request a Play Store listing URL. If GEOZEN is not yet published, check the portal's current testing/review requirements before expecting production approval.
+- The Client Key is a public app identifier and is injected through a GitHub Actions repository variable. The Client Secret remains only in the Cloudflare Worker secret store.
