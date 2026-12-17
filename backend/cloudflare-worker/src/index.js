@@ -223,6 +223,12 @@ export default {
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" }
       });
     }
+    if (request.method === "GET" && url.pathname === "/tiktokFJ5UdD52o2sFXo73FvIkSXHjsA8VnvIA.txt") {
+      return new Response("tiktok-developers-site-verification=FJ5UdD52o2sFXo73FvIkSXHjsA8VnvIA", {
+        status: 200,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" }
+      });
+    }
     if (request.method === "GET" && url.pathname === "/terms/tiktokPG9fCuplNjEXh05mtvM9kUxZ7HQFUGVU.txt") {
       return new Response("tiktok-developers-site-verification=PG9fCuplNjEXh05mtvM9kUxZ7HQFUGVU", {
         status: 200,
