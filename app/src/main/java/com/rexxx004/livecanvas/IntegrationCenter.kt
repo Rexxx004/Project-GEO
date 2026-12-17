@@ -49,13 +49,15 @@ fun IntegrationCenter(language: String = "id") {
 
 @Composable
 private fun ProviderIntegrationCard(name: String, subtitle: String, events: List<String>, note: String, credentialFields: Boolean, english: Boolean = false) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(name) { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
     var expanded by remember(name) { mutableStateOf(false) }
-    var autoActivate by remember(name) { mutableStateOf(true) }
-    var endpoint by remember(name) { mutableStateOf("") }
-    var apiKey by remember(name) { mutableStateOf("") }
+    var autoActivate by remember(name) { mutableStateOf(prefs.getBoolean("${name}_auto", true)) }
+    var endpoint by remember(name) { mutableStateOf(prefs.getString("${name}_endpoint", "").orEmpty()) }
+    var apiKey by remember(name) { mutableStateOf(prefs.getString("${name}_key", "").orEmpty()) }
     var revealKey by remember(name) { mutableStateOf(false) }
-    var status by remember(name) { mutableStateOf(if (english) "Not connected" else "Belum terhubung") }
-    var selectedEvents by remember(name) { mutableStateOf(events.toSet()) }
+    var status by remember(name) { mutableStateOf(if (prefs.getBoolean("${name}_saved", false)) { if (english) "Saved on this device" else "Tersimpan di perangkat" } else if (english) "Not connected" else "Belum terhubung") }
+    var selectedEvents by remember(name) { mutableStateOf(prefs.getStringSet("${name}_events", events.toSet())?.toSet() ?: events.toSet()) }
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -64,7 +66,7 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     Text(subtitle, color = IMuted, fontSize = 10.sp)
                     Text(status, color = Color(0xFFFFC16B), fontSize = 10.sp)
                 }
-                Switch(checked = autoActivate, onCheckedChange = { autoActivate = it })
+                Switch(checked = autoActivate, onCheckedChange = { autoActivate = it; prefs.edit().putBoolean("${name}_auto", it).apply() })
                 IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
             }
             Text(if (autoActivate) { if (english) "Auto Activate: ON (when connected)" else "Auto Activate: ON (setelah koneksi tersedia)" } else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
@@ -88,7 +90,16 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     OutlinedButton(onClick = {
                         status = when {
                             !endpoint.startsWith("https://") -> "Masukkan URL HTTPS yang valid."
-                            else -> if (english) "Configuration saved for this session; not verified with provider API." else "Konfigurasi tersimpan di sesi ini; belum diverifikasi ke API penyedia."
+                            else -> {
+                                prefs.edit()
+                                    .putString("${name}_endpoint", endpoint)
+                                    .putString("${name}_key", apiKey)
+                                    .putBoolean("${name}_auto", autoActivate)
+                                    .putStringSet("${name}_events", selectedEvents)
+                                    .putBoolean("${name}_saved", true)
+                                    .apply()
+                                if (english) "Saved on this device; provider delivery is not verified." else "Tersimpan di perangkat; pengiriman event penyedia belum diverifikasi."
+                            }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save configuration" else "Simpan konfigurasi") }
                 } else {
