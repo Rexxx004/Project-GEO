@@ -583,6 +583,7 @@ private fun Editor(
     var editing by remember { mutableStateOf(false) }
     var editorTab by remember { mutableStateOf("Canvas") }
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
+    var saveStatus by remember { mutableStateOf("") }
     var addDialog by remember { mutableStateOf(false) }
     var browserUrl by remember { mutableStateOf("https://") }
     var presetDialog by remember { mutableStateOf(false) }
@@ -666,76 +667,102 @@ private fun Editor(
             }
         }
     } else {
-        Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { editing = false }) { Icon(Icons.Default.ArrowBack, "Exit editor", tint = Color.White) }
-                Column(Modifier.weight(1f)) {
-                    Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("CANVAS • $width × $height", color = Muted, fontSize = 9.sp)
-                }
-                IconButton(onClick = { undoEdit() }, enabled = undoStack.isNotEmpty()) { Icon(Icons.Default.Undo, "Undo", tint = if (undoStack.isNotEmpty()) Color.White else Muted) }
-                IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) { Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted) }
-                IconButton(onClick = { addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("OVERLAY CANVAS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Text("SIZE") }
-                Text("${layers.size} layers", color = Muted, fontSize = 10.sp)
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF070A10)).padding(4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF070A10))) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val ratio = (width.toFloat() / height.toFloat()).coerceIn(.1f, 10f)
                 val ch = maxHeight.coerceAtMost(maxWidth / ratio)
                 val cw = ch * ratio
-                Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp)).border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
+                Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
+                    .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
                     layers.forEach { layer -> if (layer.visible) Surface(
                         color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
-                        modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp).border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
-                            .pointerInput(layer.id, cw, ch, layer.locked) { if (!layer.locked) detectDragGestures(onDragStart = { checkpoint() }) { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
+                        modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
+                            .border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
+                            .pointerInput(layer.id, cw, ch, layer.locked) {
+                                if (!layer.locked) detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
+                                    change.consume()
+                                    move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value)
+                                }
+                            }
                     ) { Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) } }
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Canvas", "Layers", "Settings").forEach { page ->
-                    FilterChip(selected = editorTab == page, onClick = { editorTab = page }, label = { Text(page) })
+
+            Surface(color = Panel.copy(alpha = .97f), modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 3.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { editing = false }) { Icon(Icons.Default.Close, "Exit editor", tint = Color.White) }
+                    Column(Modifier.weight(1f)) {
+                        Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("FULL CANVAS • $width × $height", color = Muted, fontSize = 8.sp)
+                    }
+                    IconButton(onClick = { undoEdit() }, enabled = undoStack.isNotEmpty()) { Icon(Icons.Default.Undo, "Undo", tint = if (undoStack.isNotEmpty()) Color.White else Muted) }
+                    IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) { Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted) }
+                    IconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
+                    IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Icon(Icons.Default.AspectRatio, "Canvas size", tint = Accent) }
+                    TextButton(onClick = { saveStatus = "Preset aktif tersimpan dalam sesi aplikasi." }) { Text("SAVE", color = Accent, fontSize = 10.sp) }
                 }
             }
-            when (editorTab) {
-                "Layers" -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                    layers.forEachIndexed { i, layer ->
-                        Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings" }) {
-                            Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { select(layer.id); editorTab = "Settings" }) { Icon(iconFor(layer.type), null, tint = Accent) }
-                                Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                                IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = if (layer.locked) Accent else Muted) }
-                                IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                                IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                                IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                                IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+
+            if (editorTab != "Canvas") {
+                Surface(color = Panel.copy(alpha = .98f), shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 290.dp).padding(bottom = 54.dp)) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { editorTab = "Canvas" }) { Text("Tutup") }
+                        }
+                        if (editorTab == "Layers") {
+                            layers.forEachIndexed { i, layer ->
+                                Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings" }) {
+                                    Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { select(layer.id); editorTab = "Settings" }) { Icon(iconFor(layer.type), null, tint = Accent) }
+                                        Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
+                                        IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                                    }
+                                }
+                            }
+                            if (layers.isEmpty()) Text("Belum ada layer. Tekan + untuk menambahkan.", color = Muted, fontSize = 10.sp)
+                        } else {
+                            val item = layers.firstOrNull { it.id == selected }
+                            if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
+                            else {
+                                Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
+                                    label = { Text(if (item.type == "Browser Source") "URL / source link" else "Content / label") },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
+                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Visible", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.visible, onCheckedChange = { checkpoint(); item.visible = it }) }
+                                Text("Posisi X: ${(item.x * 100).toInt()}% • Y: ${(item.y * 100).toInt()}%", color = Muted, fontSize = 10.sp)
+                                Text("Ukuran, font, warna, animasi, dan efek lanjutan ditambahkan per jenis layer.", color = Muted, fontSize = 10.sp)
                             }
                         }
                     }
-                    if (layers.isEmpty()) Text("Belum ada layer. Tekan + untuk menambahkan.", color = Muted, fontSize = 10.sp)
                 }
-                "Settings" -> {
-                    val item = layers.firstOrNull { it.id == selected }
-                    if (item == null) Text("Pilih layer dari tab Layers untuk membuka pengaturannya.", color = Muted, fontSize = 10.sp)
-                    else Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) {
-                        Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        Text("Pengaturan hanya berlaku untuk layer ini.", color = Muted, fontSize = 10.sp)
-                        OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it }, label = { Text(if (item.type == "Browser Source") "URL / source link" else "Content / label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Visible", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.visible, onCheckedChange = { checkpoint(); item.visible = it }) }
-                        Text("Posisi X: ${(item.x * 100).toInt()}% • Y: ${(item.y * 100).toInt()}%", color = Muted, fontSize = 10.sp)
-                        Text("Pengaturan lanjutan seperti ukuran, font, warna, animasi dan efek akan dibuat per jenis elemen.", color = Muted, fontSize = 10.sp)
+            }
+
+            Surface(color = Panel.copy(alpha = .97f), shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(7.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    listOf("Canvas", "Layers", "Settings").forEach { page ->
+                        FilterChip(selected = editorTab == page, onClick = { editorTab = page }, label = { Text(page, fontSize = 10.sp) })
                     }
+                    IconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Add", tint = Accent) }
                 }
-                else -> Text(if (selected >= 0) "Layer terpilih: ${layers.firstOrNull { it.id == selected }?.type ?: "—"}. Geser di canvas untuk memindahkan." else "Canvas preview. Tambahkan elemen melalui tombol +.", color = Muted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().padding(8.dp))
+            }
+            if (saveStatus.isNotBlank()) {
+                Surface(color = Color(0xFF26372F), shape = RoundedCornerShape(8.dp), modifier = Modifier.align(Alignment.TopCenter).padding(top = 58.dp)) {
+                    Text(saveStatus, color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                }
             }
         }
     }
-
     if (menuIndex >= 0) AlertDialog(onDismissRequest = { menuIndex = -1 }, title = { Text(presets.getOrNull(menuIndex)?.name ?: "Preset options") },
         text = { Column {
             TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text("Set as output preset") }
