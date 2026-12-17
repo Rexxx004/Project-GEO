@@ -1,12 +1,16 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -29,6 +33,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -111,6 +116,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun GeoApp() {
     var tab by remember { mutableStateOf("Studio") }
+    var capturePermissionGranted by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        capturePermissionGranted = result.resultCode == Activity.RESULT_OK && result.data != null
+        if (capturePermissionGranted) tab = "Stream"
+    }
+    fun requestScreenCapture() {
+        val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
     var resolutionDialog by remember { mutableStateOf(false) }
@@ -193,45 +208,15 @@ private fun GeoApp() {
                 }
                 if (tab != "Editor") Spacer(Modifier.height(13.dp))
                 when (tab) {
-                    "Studio" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Studio preview", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text("● OFFLINE", color = Color(0xFFFFB454), fontSize = 10.sp)
-                        }
-                        Spacer(Modifier.height(9.dp))
-                        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 400.dp)
-                            .background(Color(0xFF070A10), RoundedCornerShape(16.dp)).padding(12.dp), contentAlignment = Alignment.Center) {
-                            val ratio = (w.toFloat() / h.toFloat()).coerceIn(.1f, 10f)
-                            val cw = if (maxWidth / ratio <= maxHeight) maxWidth else maxHeight * ratio
-                            Box(Modifier.width(cw).height(cw / ratio).background(Color(0xFF202A39), RoundedCornerShape(8.dp))
-                                .border(1.dp, Accent, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.LiveTv, null, tint = Accent, modifier = Modifier.size(30.dp))
-                                    Text("GEOZEN CANVAS", color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text("OUTPUT • ${outputPreset.name}", color = Muted, fontSize = 10.sp)
-                                    Text("$w × $h px • ${outputPreset.layers.size} layers", color = Muted, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Surface(color = Panel, shape = RoundedCornerShape(11.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Canvas resolution", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("$w × $h px", color = Muted, fontSize = 11.sp)
-                                }
-                                TextButton(onClick = { resolutionDialog = true }) { Text("CUSTOM") }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Button(onClick = { tab = "Stream" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text("  Go LIVE / Start setup") }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = { tab = "Editor" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.Layers, null); Text("  Open Canvas Editor") }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = { tab = "Stream" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.LiveTv, null); Text("  Stream setup") }
-                        Spacer(Modifier.height(10.dp))
-                        Text("Preview editor dapat diuji tanpa stream key. Screen capture dan encoder masuk tahap integrasi berikutnya.", color = Muted, fontSize = 10.sp)
-                    }
+                    "Studio" -> HomeDashboard(
+                        outputName = outputPreset.name,
+                        resolution = "$w × $h",
+                        captureReady = capturePermissionGranted,
+                        onGoLive = { requestScreenCapture() },
+                        onOpenEditor = { tab = "Editor" },
+                        onOpenPerformance = { tab = "Settings" },
+                        onOpenIntegrations = { tab = "Stream" }
+                    )
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
                         onBack = { tab = "Studio" },
