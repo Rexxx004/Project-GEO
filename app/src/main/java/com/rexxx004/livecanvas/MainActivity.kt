@@ -942,7 +942,27 @@ private fun GeoApp(
                             }
                         }
                     )
-                    "Account Management" -> Column(Modifier.fillMaxSize()) {
+                    "Stream" -> IntegrationCenter(language = selectedLanguage)
+                    "Account Management" -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (tiktokConnected) "TERHUBUNG" else "BELUM TERHUBUNG", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
+                                if (tiktokConnected) {
+                                    OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text("Putuskan akun") }
+                                } else {
+                                    Button(onClick = onTikTokLogin, modifier = Modifier.fillMaxWidth()) { Text("Login TikTok") }
+                                }
+                            }
+                        }
+                        LiveAccessScreen()
+                    }
+                    "Settings" -> Column(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                             Text(if (selectedLanguage == "en") "Account Management" else "Manajemen Akun", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
