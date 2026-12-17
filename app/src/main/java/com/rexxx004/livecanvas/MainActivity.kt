@@ -196,7 +196,7 @@ private fun GeoApp() {
     var songSearchBusy by remember { mutableStateOf(false) }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
     var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    fun stopSongPlayer() { songPlayer?.runCatching { stop(); release() }; songPlayer = null; songPlaying = false }
+    fun stopSongPlayer() { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null; songPlaying = false }
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.previewUrl.isBlank()) { songCommandResult = "Preview audio tidak tersedia untuk lagu ini."; return }
@@ -225,7 +225,7 @@ private fun GeoApp() {
         songNowPlaying = previous
         startSongPlayback(previous)
     }
-    DisposableEffect(Unit) { onDispose { songPlayer?.runCatching { stop(); release() }; songPlayer = null } }
+    DisposableEffect(Unit) { onDispose { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null } }
     var songRequestsEnabled by remember { mutableStateOf(true) }
     var songMaxQueue by remember { mutableIntStateOf(10) }
     var songCooldown by remember { mutableIntStateOf(30) }
