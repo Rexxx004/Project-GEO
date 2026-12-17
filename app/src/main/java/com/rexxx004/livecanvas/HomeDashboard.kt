@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 
 private val HomePanel = Color(0xFF171E2A)
 private val HomeAccent = Color(0xFFE0B15A)
@@ -64,11 +65,11 @@ fun HomeDashboard(
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Game / kategori (catatan GEOZEN)") }, placeholder = { Text("Catatan game untuk sesi LIVE") }
                 )
-                Text("Pilihan di sini belum dikirim ke TikTok. Untuk memilih kategori/game resmi dan mengubah pengaturan siaran, buka LIVE Center.", color = HomeMuted, fontSize = 9.sp)
+                Text(stringResource(R.string.live_center_local_note), color = HomeMuted, fontSize = 9.sp)
                 OutlinedButton(onClick = onOpenLiveCenter, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.OpenInBrowser, null)
                     Spacer(Modifier.width(7.dp))
-                    Text("Buka TikTok LIVE Center / Monitor")
+                    Text(stringResource(R.string.live_center_open))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
@@ -79,7 +80,7 @@ fun HomeDashboard(
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold)
                 }
                 Text(if (captureReady) "Izin screen capture tersedia untuk sesi ini. Publikasi LIVE masih menunggu integrasi resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
-                Text("Judul, deskripsi, dan catatan game disimpan di perangkat. Perubahan kategori/game dan pemantauan resmi dilakukan di LIVE Center sampai API TikTok yang sesuai tersedia.", color = HomeMuted, fontSize = 9.sp)
+                Text(stringResource(R.string.live_center_api_note), color = HomeMuted, fontSize = 9.sp)
             }
         }
 

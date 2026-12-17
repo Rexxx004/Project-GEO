@@ -487,7 +487,10 @@ private fun GeoApp() {
                         onGoLive = { requestScreenCapture() },
                         onOpenEditor = { tab = "Editor" },
                         onOpenPerformance = { tab = "Settings" },
-                        onOpenIntegrations = { tab = "Stream" }
+                        onOpenIntegrations = { tab = "Stream" },
+                         onOpenLiveCenter = {
+                             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.tiktok.com/live/creator-center")))
+                         }
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
