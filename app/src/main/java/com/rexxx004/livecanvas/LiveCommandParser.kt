@@ -38,7 +38,7 @@ object LiveCommandParser {
         return when (command) {
             "req", "request", "song" -> {
                 val query = argument.take(MAX_REQUEST_LENGTH).trim()
-                query.takeIf { it.isNotEmpty() }?.let(LiveChatCommand::SongRequest)
+                query.takeIf { it.isNotEmpty() }?.let { LiveChatCommand.SongRequest(it) }
             }
             "skip", "next" -> LiveChatCommand.Skip.takeIf { argument.isEmpty() }
             "pause" -> LiveChatCommand.Pause.takeIf { argument.isEmpty() }
