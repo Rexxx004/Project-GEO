@@ -1058,9 +1058,12 @@ private fun LiveAccessScreen() {
     var studioState by remember { mutableStateOf(prefs.getString("tiktok_studio_application", "not_started") ?: "not_started") }
     var thirdPartyState by remember { mutableStateOf(prefs.getString("tiktok_third_party_application", "not_started") ?: "not_started") }
     val helpUrl = "https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"
-    val studioUrl = "https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"
-    val streamElementsUrl = "https://support.streamelements.com/hc/en-us/articles/18771457842066-SE-Live-The-Complete-Guide-Setup-Features-Multistreaming-Troubleshooting"
-    val streamlabsUrl = "https://support.streamlabs.com/hc/en-us/articles/24730717904795-Streamlabs-Announces-Integration-With-TikTok"
+    val studioUrl = "https://www.tiktok.com/studio/download"
+    val studioGuideUrl = "https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"
+    val streamElementsUrl = "https://streamelements.com/selive"
+    val streamElementsGuideUrl = "https://support.streamelements.com/hc/en-us/articles/18771457842066-SE-Live-The-Complete-Guide-Setup-Features-Multistreaming-Troubleshooting"
+    val streamlabsUrl = "https://streamlabs.com/desktop"
+    val streamlabsGuideUrl = "https://support.streamlabs.com/hc/en-us/articles/24730717904795-Streamlabs-Announces-Integration-With-TikTok"
 
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -1144,7 +1147,7 @@ private fun LiveAccessScreen() {
                 Text(if (isEnglish) "ROUTE 1 • TikTok LIVE Studio" else "JALUR 1 • TikTok LIVE Studio", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (isEnglish) "For access to TikTok's own desktop broadcasting app. On a supported computer, sign in to the same TikTok account, open “Your LIVE access”, then choose the option TikTok offers (Get access or Apply)."
-                    else "Untuk izin menggunakan aplikasi siaran desktop milik TikTok. Di komputer yang didukung, login dengan akun TikTok yang sama, buka “Your LIVE access”, lalu pilih opsi yang tersedia (Get access atau Apply).",
+                    else "Jalur ini harus diselesaikan di aplikasi desktop TikTok LIVE Studio. Login dengan akun yang sama, buka menu “Your LIVE access”, lalu pilih “Get access” atau “Apply” jika opsi itu tersedia untuk akun lu.",
                     color = Color.White, fontSize = 11.sp
                 )
                 Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1154,7 +1157,10 @@ private fun LiveAccessScreen() {
                     }
                 }
                 Button(onClick = { openUrl(studioUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open LIVE Studio access guide" else "Buka panduan pengajuan akses LIVE Studio")
+                    Text(if (isEnglish) "Download / open TikTok LIVE Studio (desktop)" else "Unduh / buka TikTok LIVE Studio (desktop)")
+                }
+                OutlinedButton(onClick = { openUrl(studioGuideUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "View TikTok's exact “Your LIVE access” steps" else "Lihat langkah resmi “Your LIVE access” TikTok")
                 }
                 OutlinedButton(onClick = { openTikTok() }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isEnglish) "Open TikTok to check account LIVE" else "Buka TikTok untuk periksa akses LIVE akun")
@@ -1188,21 +1194,27 @@ private fun LiveAccessScreen() {
                     }
                 }
                 OutlinedButton(onClick = { openUrl(streamElementsUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open SE.Live desktop guide" else "Buka panduan SE.Live (desktop)")
+                    Text(if (isEnglish) "Download / open SE.Live for OBS" else "Unduh / buka SE.Live untuk OBS")
                 }
                 Text(
-                    if (isEnglish) "SE.Live is an OBS desktop plugin. Its TikTok output stays visible; connecting the TikTok account can fast-track review. Once TikTok grants access, the output can be enabled inside SE.Live."
-                    else "Tautan ini membuka panduan resmi. Prosesnya dilakukan di SE.Live pada OBS desktop: hubungkan akun TikTok dari panel Multistreaming. Output TikTok tetap terlihat; setelah akses diberikan, output dapat diaktifkan di sana.",
+                    if (isEnglish) "On a Windows PC with OBS, install SE.Live, open the Multistreaming panel, connect TikTok, and leave the TikTok output visible. StreamElements says connecting the account can fast-track TikTok's review; the output turns on after TikTok grants access."
+                    else "Di PC Windows yang sudah ada OBS, pasang SE.Live, buka panel Multistreaming, lalu Connect pada output TikTok dan login. Output TikTok memang selalu tersedia; menurut StreamElements, menghubungkan akun dapat mempercepat review. Output baru aktif setelah TikTok memberi akses.",
                     color = Muted, fontSize = 10.sp
                 )
+                OutlinedButton(onClick = { openUrl(streamElementsGuideUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "View SE.Live setup and TikTok output steps" else "Lihat langkah setup dan output TikTok SE.Live")
+                }
                 OutlinedButton(onClick = { openUrl(streamlabsUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open Streamlabs Apply for Access guide" else "Buka panduan Apply for Access Streamlabs")
+                    Text(if (isEnglish) "Download / open Streamlabs Desktop" else "Unduh / buka Streamlabs Desktop")
                 }
                 Text(
-                    if (isEnglish) "In Streamlabs Desktop, choose TikTok as the streaming destination and follow its Apply for access flow. TikTok—not Streamlabs—makes the approval decision."
-                    else "Tautan ini membuka panduan resmi. Pengajuan dilakukan dari Streamlabs Desktop: pilih TikTok, tekan Apply for TikTok Live Permission, lalu ikuti halaman aplikasi TikTok yang dibuka. Keputusan tetap dibuat TikTok.",
+                    if (isEnglish) "On Windows, sign in with TikTok in Streamlabs Desktop, select TikTok as a destination, then use “Apply for TikTok Live Permission” when offered. TikTok decides the request. This application action is inside the desktop app; GEOZEN cannot invoke Streamlabs' private in-app form from Android."
+                    else "Di Windows, login TikTok di Streamlabs Desktop, pilih TikTok sebagai tujuan LIVE, lalu tekan “Apply for TikTok Live Permission” jika tombolnya tersedia. Formulir/pengajuan muncul dari dalam Streamlabs Desktop dan keputusan tetap dibuat TikTok. GEOZEN Android tidak bisa memanggil formulir internal Streamlabs secara langsung.",
                     color = Muted, fontSize = 10.sp
                 )
+                OutlinedButton(onClick = { openUrl(streamlabsGuideUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "View Streamlabs TikTok application steps" else "Lihat langkah pengajuan TikTok Streamlabs")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { saveThirdPartyState("submitted") }, modifier = Modifier.weight(1f)) {
                         Text(if (isEnglish) "I applied" else "Sudah mengajukan")
