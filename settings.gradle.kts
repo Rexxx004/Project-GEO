@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "LiveCanvasStudio"
+rootProject.name = "GEOZEN"
 include(":app")
