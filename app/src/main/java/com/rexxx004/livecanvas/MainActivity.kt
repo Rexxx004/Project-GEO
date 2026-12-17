@@ -117,7 +117,7 @@ private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
 private val Accent = Color(0xFFE0B15A)
 private val Muted = Color(0xFF929DB0)
-private val sourceTypes = listOf("Screen Capture", "Game Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Background", "Music Widget")
+private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -864,13 +864,11 @@ private fun GeoApp(
                             val type = source.substringBefore("|")
                             layers.add(Layer(nextId++, type).also {
                                 it.detail = source.substringAfter("|", "")
-                                if (type == "Game Capture") {
+                                if (type == "Screen Capture") {
                                     it.width = .92f
                                     it.height = ((.92f * w.toFloat() * 9f / 16f) / h.toFloat()).coerceIn(.08f, .92f)
                                     it.x = (1f - it.width) / 2f
                                     it.y = (1f - it.height) / 2f
-                                } else if (type == "Screen Capture") {
-                                    it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
                                 }
                                 selected = it.id
                             })
@@ -1670,15 +1668,15 @@ private fun Editor(
                         if (editorTab == "Layers") {
                             layers.forEachIndexed { i, layer ->
                                 Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }) {
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }) {
                                     Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = { select(layer.id); editorTab = "Settings" }) { Icon(iconFor(layer.type), null, tint = Accent) }
                                         Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                                        IconButton(onClick = { checkpoint(); layer.locked = !layer.locked; if (layer.locked && selected == layer.id) { select(-1); editorTab = "Layers" } }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
-                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0 && !layer.locked) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex && !layer.locked) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                                        IconButton(onClick = { if (!layer.locked) { checkpoint(); toggle(layer.id) } }, enabled = !layer.locked) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                                        IconButton(onClick = { if (!layer.locked) { checkpoint(); delete(layer.id) } }, enabled = !layer.locked) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
+                                        IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
                                     }
                                 }
                             }
@@ -1686,11 +1684,7 @@ private fun Editor(
                         } else {
                             val item = layers.firstOrNull { it.id == selected }
                             if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
-                            else if (item.locked) {
-                                Text("LAYER TERKUNCI", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                Text("Unlock dari daftar Layers untuk mengedit atau menghapus elemen ini.", color = Muted, fontSize = 10.sp)
-                                TextButton(onClick = { editorTab = "Layers" }) { Text("Buka daftar Layers") }
-                            } else {
+                            else {
                                 Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 if (item.type in listOf("Text", "Running Text", "Browser Source")) {
                                     OverlaySettingsGroup("Konten", "Atur isi utama overlay yang sedang dipilih.") {
@@ -1886,10 +1880,27 @@ private fun Editor(
         confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { checkpoint(); onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add overlay element") },
-        text = { Column {
-            sourceTypes.forEach { type -> TextButton(onClick = { if (type == "Browser Source") { browserUrl = "https://"; addDialog = false; browserDialog = true } else { checkpoint(); add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
-
-        } }, confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Close") } }, containerColor = Panel)
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            sourceTypes.chunked(2).forEach { rowTypes ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    rowTypes.forEach { type ->
+                        Surface(
+                            color = Color(0xFF202938), shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).clickable {
+                                if (type == "Browser Source") { browserUrl = "https://"; addDialog = false; browserDialog = true }
+                                else { checkpoint(); add(type); addDialog = false }
+                            }
+                        ) {
+                            Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Icon(iconFor(type), null, tint = Accent, modifier = Modifier.size(24.dp))
+                                Text(if (type == "Browser Source") "Web Source" else type, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                            }
+                        }
+                    }
+                    if (rowTypes.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        } }, confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Tutup") } }, containerColor = Panel)
 }
 private fun iconFor(type: String) = when (type) {
     "Game / Screen", "Screen Capture", "Game Capture" -> Icons.Default.PhoneAndroid
