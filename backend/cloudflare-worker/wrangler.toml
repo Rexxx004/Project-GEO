@@ -6,3 +6,6 @@ compatibility_date = "2026-12-18"
 binding = "DB"
 database_name = "geozen-oauth"
 database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+
+[vars]
+ANDROID_PACKAGE_NAME = "com.rexxx004.livecanvas"
