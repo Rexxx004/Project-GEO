@@ -131,7 +131,7 @@ io.on("connection", socket => {
 async function startTikTokListener() {
   if (!TIKTOK_USERNAME) { listenerState = "disabled"; return; }
   listenerState = "connecting";
-  listener = new TikTokLiveConnection(TIKTOK_USERNAME);
+  listener = new TikTokLiveConnection(TIKTOK_USERNAME, { enableExtendedGiftInfo: true });
   listener.on(WebcastEvent.CHAT, async data => {
     const user = eventUser(data);
     const message = String(data.content || data.comment || "").trim();
@@ -156,9 +156,9 @@ async function startTikTokListener() {
   });
   listener.on(WebcastEvent.GIFT, data => {
     const user = eventUser(data);
-    publishLiveEvent("gift", { ...user, giftName: data.giftDetails?.giftName || data.giftName || String(data.giftId || "Gift"),
+    publishLiveEvent("gift", { ...user, giftName: data.gift?.name || data.extendedGiftInfo?.name || data.giftDetails?.giftName || data.giftName || String(data.giftId || "Gift"),
       giftCount: Number(data.repeatCount || data.count || 1),
-      diamondCount: Number(data.giftDetails?.diamondCount || data.diamondCount || 0) });
+      diamondCount: Number(data.gift?.diamondCount || data.extendedGiftInfo?.diamondCount || data.giftDetails?.diamondCount || data.diamondCount || 0) });
   });
   listener.on(WebcastEvent.FOLLOW, data => publishLiveEvent("follow", eventUser(data)));
   listener.on(WebcastEvent.SHARE, data => publishLiveEvent("share", eventUser(data)));
