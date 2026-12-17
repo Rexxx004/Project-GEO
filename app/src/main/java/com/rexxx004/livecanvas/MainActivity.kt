@@ -3,6 +3,8 @@ package com.rexxx004.livecanvas
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -51,7 +53,7 @@ private class Layer(val id: Int, val type: String) {
     var visible by mutableStateOf(true)
 }
 
-private class OverlayPreset(val name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
+private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,8 +151,9 @@ private fun GeoApp() {
                         Text("Preview editor dapat diuji tanpa stream key. Screen capture dan encoder masuk tahap integrasi berikutnya.", color = Muted, fontSize = 10.sp)
                     }
                     "Editor" -> Editor(
-                        w, h, layers, selected, presets.map { it.name }, activePresetIndex,
+                        w, h, layers, selected, presets.toList(), activePresetIndex,
                         onBack = { tab = "Studio" },
+                        onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
                         onDuplicate = {
@@ -294,74 +297,140 @@ private fun GeoApp() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
-    presetNames: List<String>, activePresetIndex: Int,
+    presets: List<OverlayPreset>, activePresetIndex: Int,
     onBack: () -> Unit, onPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
+    onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit
 ) {
+    var editing by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var browserUrl by remember { mutableStateOf("https://") }
     var presetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
+    var renameDialog by remember { mutableStateOf(false) }
+    var renameIndex by remember { mutableIntStateOf(-1) }
+    var renameText by remember { mutableStateOf("") }
+    var menuIndex by remember { mutableIntStateOf(-1) }
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
     val density = LocalDensity.current.density
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
-            Column(Modifier.weight(1f)) { Text("Overlay studio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text("Full-screen canvas editor", color = Muted, fontSize = 10.sp) }
-            IconButton(onClick = onDuplicate) { Icon(Icons.Default.ContentCopy, "Duplicate preset", tint = Muted) }
-            IconButton(onClick = onDeletePreset, enabled = presetNames.size > 1) { Icon(Icons.Default.Delete, "Delete preset", tint = Color(0xFFFF8585)) }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            presetNames.forEachIndexed { i, n -> FilterChip(selected = i == activePresetIndex, onClick = { onPreset(i) }, label = { Text(n) }, modifier = Modifier.padding(end = 6.dp)) }
-            FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "New preset") }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("CANVAS • $width × $height", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Text("SIZE") }
-            Button(onClick = { addDialog = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) { Icon(Icons.Default.Add, null); Text(" Source") }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF070A10), RoundedCornerShape(13.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
-            val ratio = (width.toFloat() / height.toFloat()).coerceIn(.1f, 10f)
-            val ch = maxHeight.coerceAtMost(maxWidth / ratio)
-            val cw = ch * ratio
-            Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp)).border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
-                Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
-                layers.forEach { layer -> if (layer.visible) Surface(
-                    color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
-                    modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
-                        .border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
-                        .pointerInput(layer.id, cw, ch) { detectDragGestures { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
-                ) { Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) } }
-                if (layers.isEmpty()) Text("Tap + Source to start", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
+
+    if (!editing) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Overlay presets", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", color = Muted, fontSize = 11.sp)
+                }
+                FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
+            }
+            Spacer(Modifier.height(14.dp))
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                presets.forEachIndexed { i, preset ->
+                    Surface(
+                        color = if (i == activePresetIndex) Color(0xFF292342) else Panel,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                            .combinedClickable(onClick = { onPreset(i); editing = true }, onLongClick = { menuIndex = i })
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BoxWithConstraints(Modifier.width(94.dp).height(126.dp).background(Color(0xFF070A10), RoundedCornerShape(8.dp)).padding(7.dp), contentAlignment = Alignment.Center) {
+                                val ratio = (preset.width.toFloat() / preset.height.toFloat()).coerceIn(.1f, 10f)
+                                val ph = maxHeight.coerceAtMost(maxWidth / ratio)
+                                val pw = ph * ratio
+                                Box(Modifier.width(pw).height(ph).background(Color(0xFF1B2635), RoundedCornerShape(4.dp)).clipToBounds()) {
+                                    preset.layers.filter { it.visible }.forEach { layer ->
+                                        Box(Modifier.offset(x = (layer.x * pw.value).dp, y = (layer.y * ph.value).dp).background(Accent.copy(alpha = .9f), RoundedCornerShape(2.dp)).padding(horizontal = 2.dp, vertical = 1.dp)) {
+                                            Text(when (layer.type) { "Text" -> "TXT"; "Browser Source" -> "WEB"; "Camera" -> "CAM"; "Screen Capture", "Game Capture" -> "GAME"; else -> "OBJ" }, color = Color.White, fontSize = 5.sp, maxLines = 1)
+                                        }
+                                    }
+                                    if (preset.layers.isEmpty()) Text("EMPTY", color = Muted, fontSize = 6.sp, modifier = Modifier.align(Alignment.Center))
+                                }
+                            }
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("\${preset.width} × \${preset.height} px", color = Muted, fontSize = 10.sp)
+                                Text("\${preset.layers.size} overlay elements", color = Muted, fontSize = 10.sp)
+                                if (i == activePresetIndex) { Spacer(Modifier.height(5.dp)); Text("ACTIVE", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                        }
+                    }
+                }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) { Text("SOURCES & LAYERS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${layers.size} items", color = Muted, fontSize = 10.sp) }
-        Column(Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
-            layers.forEachIndexed { i, layer ->
-                Surface(color = if (selected == layer.id) Color(0xFF292342) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { select(layer.id) }) { Icon(iconFor(layer.type), null, tint = Accent) }
-                        Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                        IconButton(onClick = { reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                        IconButton(onClick = { reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                        IconButton(onClick = { toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                        IconButton(onClick = { delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+    } else {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { editing = false }) { Icon(Icons.Default.Close, "Exit editor", tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("CANVAS • $width × $height", color = Muted, fontSize = 9.sp)
+                }
+                IconButton(onClick = {}, enabled = false) { Icon(Icons.Default.Undo, "Undo", tint = Muted) }
+                IconButton(onClick = {}) { Icon(Icons.Default.Save, "Save", tint = Accent) }
+                IconButton(onClick = { addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("OVERLAY CANVAS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Text("SIZE") }
+                Text("\${layers.size} layers", color = Muted, fontSize = 10.sp)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF070A10), RoundedCornerShape(13.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
+                val ratio = (width.toFloat() / height.toFloat()).coerceIn(.1f, 10f)
+                val ch = maxHeight.coerceAtMost(maxWidth / ratio)
+                val cw = ch * ratio
+                Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp)).border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
+                    Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
+                    layers.forEach { layer -> if (layer.visible) Surface(
+                        color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp).border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
+                            .pointerInput(layer.id, cw, ch) { detectDragGestures { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
+                    ) { Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) } }
+                    if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("LAYERS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("Select a layer to manage it", color = Muted, fontSize = 9.sp) }
+            Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
+                layers.forEachIndexed { i, layer ->
+                    Surface(color = if (selected == layer.id) Color(0xFF292342) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { select(layer.id) }) { Icon(iconFor(layer.type), null, tint = Accent) }
+                            Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
+                            IconButton(onClick = { reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                            IconButton(onClick = { reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                            IconButton(onClick = { toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                            IconButton(onClick = { delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                        }
                     }
                 }
             }
         }
     }
+
+    if (menuIndex >= 0) AlertDialog(onDismissRequest = { menuIndex = -1 }, title = { Text(presets.getOrNull(menuIndex)?.name ?: "Preset options") },
+        text = { Column {
+            TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text("Set as active preset") }
+            TextButton(onClick = { renameIndex = menuIndex; renameText = presets.getOrNull(menuIndex)?.name ?: ""; renameDialog = true; menuIndex = -1 }) { Text("Rename") }
+            TextButton(onClick = { onPreset(menuIndex); onDuplicate(); menuIndex = -1 }) { Text("Duplicate") }
+            TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text("Delete", color = Color(0xFFFF8585)) }
+        } }, confirmButton = { TextButton(onClick = { menuIndex = -1 }) { Text("Close") } }, containerColor = Panel)
     if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Create overlay preset") },
         text = { OutlinedTextField(presetName, { presetName = it }, label = { Text("Preset name") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onNewPreset(presetName); presetDialog = false }) { Text("Create") } },
         dismissButton = { TextButton(onClick = { presetDialog = false }) { Text("Cancel") } }, containerColor = Panel)
+    if (renameDialog) AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename preset") },
+        text = { OutlinedTextField(renameText, { renameText = it }, label = { Text("Preset name") }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { if (renameText.isNotBlank()) onRenamePreset(renameIndex, renameText.trim()); renameDialog = false }) { Text("Save name") } },
+        dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } }, containerColor = Panel)
     if (sizeDialog) AlertDialog(onDismissRequest = { sizeDialog = false }, title = { Text("Canvas size") },
         text = { Column {
             OutlinedTextField(widthText, { widthText = it.filter(Char::isDigit).take(4) }, label = { Text("Width") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -369,15 +438,13 @@ private fun Editor(
         } },
         confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
-    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add source") },
+    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add overlay element") },
         text = { Column {
             sourceTypes.forEach { type -> TextButton(onClick = { if (type != "Browser Source") { add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
             OutlinedTextField(browserUrl, { browserUrl = it }, label = { Text("Browser URL (donation / alert widget)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             TextButton(onClick = { add("Browser Source|$browserUrl"); addDialog = false }, enabled = browserUrl.startsWith("https://") || browserUrl.startsWith("http://")) { Text("Add Browser Source") }
-        } },
-        confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Close") } }, containerColor = Panel)
+        } }, confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Close") } }, containerColor = Panel)
 }
-
 private fun iconFor(type: String) = when (type) {
     "Game / Screen", "Screen Capture", "Game Capture" -> Icons.Default.PhoneAndroid
     "Browser Source" -> Icons.Default.Language
