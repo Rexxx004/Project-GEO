@@ -302,20 +302,11 @@ private data class LayerSnapshot(
     val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
-private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
+private data class SongRequest(val title: String, val artist: String, val requester: String, val sourceUri: String = "")
 
-private fun searchAppleMusicPreview(query: String): SongRequest? {
-    val encoded = URLEncoder.encode(query, "UTF-8")
-    val connection = (URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=8").openConnection() as HttpURLConnection).apply { connectTimeout = 9000; readTimeout = 9000; requestMethod = "GET" }
-    return try {
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val results = JSONObject(body).optJSONArray("results") ?: return null
-        if (results.length() == 0) return null
-        val item = results.getJSONObject(0)
-        val preview = item.optString("previewUrl", "")
-        if (preview.isBlank()) return null
-        SongRequest(item.optString("trackName", query), item.optString("artistName", "Unknown artist"), "viewer", preview)
-    } finally { connection.disconnect() }
+private fun createYouTubeMusicRequest(query: String, requester: String = "viewer"): SongRequest {
+    val cleanQuery = query.trim()
+    return SongRequest(cleanQuery, "YouTube Music", requester, "ytmusic:$cleanQuery")
 }
 
 private const val GEOZEN_QRIS_PAYLOAD = "00020101021126570011ID.DANA.WWW011893600915383718666302098371866630303UMI51440014ID.CO.QRIS.WWW0215ID10253766863880303UMI5204594553033605802ID5911Kuli Teyvat6015Kota Bengkulu S6105385136304ECCF"
@@ -673,12 +664,21 @@ private fun GeoApp(
     fun stopSongPlayer() { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null; songPlaying = false }
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
-        if (track.previewUrl.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
+        if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
         val player = MediaPlayer()
         songPlayer = player
         try {
-            if (track.previewUrl.startsWith("local:")) player.setDataSource(context, Uri.parse(track.previewUrl.removePrefix("local:")))
-            else player.setDataSource(track.previewUrl)
+            if (track.sourceUri.startsWith("ytmusic:")) {
+                val query = track.sourceUri.removePrefix("ytmusic:").trim()
+                val musicUrl = Uri.parse("https://music.youtube.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
+                val appIntent = Intent(Intent.ACTION_VIEW, musicUrl).setPackage("com.google.android.apps.youtube.music")
+                try { context.startActivity(appIntent) } catch (_: Exception) { context.startActivity(Intent(Intent.ACTION_VIEW, musicUrl)) }
+                songPlaying = false
+                songCommandResult = "Pencarian dibuka di YouTube Music. Pilih lagu di aplikasi untuk memutarnya."
+                return
+            }
+            if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
+            else player.setDataSource(track.sourceUri)
             player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = if (track.previewUrl.startsWith("local:")) "Memutar file lokal penuh: " + track.title else "Memutar preview: " + track.title + " — " + track.artist } }
             player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Preview selesai. Antrean kosong." } } }
             player.setOnErrorListener { _, _, _ -> if (songPlayer === player) { stopSongPlayer(); songCommandResult = "Gagal memutar preview audio." }; true }
@@ -887,6 +887,39 @@ private fun GeoApp(
                         reorder = { id, d ->
                             val i = layers.indexOfFirst { it.id == id }; val j = i + d
                             if (i >= 0 && j in layers.indices) { val item = layers.removeAt(i); layers.add(j, item) }
+                        }
+                    )
+                    "Songs" -> SongRequestScreen(
+                        queue = songQueue.toList(), nowPlaying = songNowPlaying,
+                        commandInput = songCommandInput, onCommandInput = { songCommandInput = it }, commandResult = songCommandResult,
+                        role = songRole, onRole = { songRole = it }, playing = songPlaying,
+                        onTogglePlaying = {
+                            val current = songNowPlaying
+                            if (current?.sourceUri?.startsWith("ytmusic:") == true) startSongPlayback(current)
+                            else songPlayer?.let { player ->
+                                runCatching { if (player.isPlaying) { player.pause(); songPlaying = false } else { player.start(); songPlaying = true } }
+                                    .onFailure { songCommandResult = "Kontrol pemutar gagal: ${it.message ?: "error"}" }
+                            } ?: run { songCommandResult = "Belum ada lagu yang bisa diputar." }
+                        },
+                        enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
+                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it.coerceIn(1, 30) },
+                        cooldown = songCooldown, onCooldown = { songCooldown = it.coerceIn(0, 120) },
+                        rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
+                        onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
+                        onPickLocal = { localAudioPicker.launch(arrayOf("audio/*")) },
+                        onRunCommand = {
+                            val raw = songCommandInput.trim()
+                            val requestedTitle = raw.replace(Regex("^!play\\s*", RegexOption.IGNORE_CASE), "").trim()
+                            when {
+                                !songRequestsEnabled -> songCommandResult = "Song Request sedang nonaktif."
+                                !raw.startsWith("!play", ignoreCase = true) || requestedTitle.isBlank() -> songCommandResult = "Format: !play Judul Lagu - Penyanyi"
+                                songQueue.size >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
+                                songRejectDuplicates && (songNowPlaying?.title.equals(requestedTitle, true) || songQueue.any { it.title.equals(requestedTitle, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
+                                else -> {
+                                    songQueue.add(createYouTubeMusicRequest(requestedTitle, "uji lokal"))
+                                    if (songNowPlaying == null) playNextSong() else songCommandResult = "Request ditambahkan ke antrean."
+                                }
+                            }
                         }
                     )
                     "Account Management" -> Column(Modifier.fillMaxSize()) {
@@ -1328,7 +1361,7 @@ private fun SongRequestScreen(
                 OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
                 Text(commandResult, color = Accent, fontSize = 10.sp)
-                Text(if (searching) "Sedang mencari katalog Apple/iTunes…" else "Request katalog iTunes masih berupa preview. Untuk full track, pilih file audio lokal.", color = Muted, fontSize = 10.sp)
+                Text(if (searching) "Menyiapkan request…" else "Request membuka hasil pencarian YouTube Music. Pemutaran lagu dikendalikan oleh aplikasi YouTube Music.", color = Muted, fontSize = 10.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1336,12 +1369,19 @@ private fun SongRequestScreen(
             Column(Modifier.padding(12.dp)) {
                 Text("Music player & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
-                Text(if (playing) "Sedang diputar" else "Dijeda / berhenti", color = Muted, fontSize = 10.sp)
+                Text(when {
+                    nowPlaying?.sourceUri?.startsWith("ytmusic:") == true -> "Dipilih • buka dan putar melalui YouTube Music"
+                    playing -> "File lokal sedang diputar"
+                    else -> "Tidak ada audio lokal yang sedang diputar"
+                }, color = Muted, fontSize = 10.sp)
                 OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text("Putar file musik lokal • Full track") }
-                Text("File audio lokal diputar penuh dari perangkat. Hasil pencarian iTunes tetap berupa preview pendek.", color = Muted, fontSize = 10.sp)
+                Text("YouTube Music dibuka melalui tautan pencarian. GEOZEN tidak mengekstrak audio dari layanan tersebut.", color = Muted, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
-                    FilledTonalIconButton(onClick = onTogglePlaying) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume") }
+                    FilledTonalIconButton(onClick = onTogglePlaying) {
+                        if (nowPlaying?.sourceUri?.startsWith("ytmusic:") == true) Icon(Icons.Default.OpenInNew, "Open YouTube Music")
+                        else Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume")
+                    }
                     FilledTonalIconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next") }
                 }
                 Divider(color = Color(0xFF30394A))
