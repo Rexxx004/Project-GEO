@@ -284,6 +284,7 @@ private fun GeoApp() {
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
                         onBack = { tab = "Studio" },
+                        onNavigate = { destination -> tab = destination },
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
                             layers.clear()
@@ -639,7 +640,7 @@ private fun SongRequestScreen(
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
     presets: List<OverlayPreset>, activePresetIndex: Int, outputPresetIndex: Int,
-    onBack: () -> Unit, onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
+    onBack: () -> Unit, onNavigate: (String) -> Unit, onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
@@ -696,7 +697,7 @@ private fun Editor(
                 FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
             }
             Spacer(Modifier.height(14.dp))
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 presets.forEachIndexed { i, preset ->
                     Surface(
                         color = if (i == activePresetIndex) Color(0xFF3A3020) else Panel,
@@ -729,6 +730,19 @@ private fun Editor(
                             Icon(Icons.Default.ChevronRight, null, tint = Muted)
                         }
                     }
+                }
+            }
+            NavigationBar(containerColor = Panel) {
+                listOf("Studio", "Editor", "Stream", "Songs", "Settings").forEach { name ->
+                    val icon = when (name) {
+                        "Studio" -> Icons.Default.Home
+                        "Editor" -> Icons.Default.Layers
+                        "Stream" -> Icons.Default.LiveTv
+                        "Songs" -> Icons.Default.MusicNote
+                        else -> Icons.Default.Settings
+                    }
+                    NavigationBarItem(selected = name == "Editor", onClick = { if (name != "Editor") onNavigate(name) },
+                        icon = { Icon(icon, name) }, label = { Text(name, fontSize = 10.sp) })
                 }
             }
         }
