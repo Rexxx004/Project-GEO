@@ -351,7 +351,7 @@ private fun GeoApp() {
                                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(label, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                                Text("\${(value * 100).toInt()}%", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text("${(value * 100).toInt()}%", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                 TextButton(onClick = onMute) { Text(if (muted) "UNMUTE" else "MUTE") }
                                             }
                                             Slider(value = value, onValueChange = onValue, enabled = !muted)
@@ -370,7 +370,7 @@ private fun GeoApp() {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Checkbox(checked = noiseReduction, onCheckedChange = { noiseReduction = it })
                                             Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
-                                            Text("\${(noiseReductionLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                            Text("${(noiseReductionLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
                                         }
                                         Slider(value = noiseReductionLevel, onValueChange = { noiseReductionLevel = it }, enabled = noiseReduction)
                                         Divider(color = Color(0xFF30394A))
@@ -378,7 +378,7 @@ private fun GeoApp() {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Checkbox(checked = noiseGate, onCheckedChange = { noiseGate = it })
                                             Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
-                                            Text("\${(noiseGateLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                            Text("${(noiseGateLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
                                         }
                                         Slider(value = noiseGateLevel, onValueChange = { noiseGateLevel = it }, enabled = noiseGate)
                                         Divider(color = Color(0xFF30394A))
@@ -386,7 +386,7 @@ private fun GeoApp() {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Checkbox(checked = compressor, onCheckedChange = { compressor = it })
                                             Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
-                                            Text("\${(compressorLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                            Text("${(compressorLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
                                         }
                                         Slider(value = compressorLevel, onValueChange = { compressorLevel = it }, enabled = compressor)
                                         Divider(color = Color(0xFF30394A))
@@ -397,7 +397,7 @@ private fun GeoApp() {
                                         Text("Mic Gain", color = Muted, fontSize = 11.sp)
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Slider(value = micGain, onValueChange = { micGain = it }, modifier = Modifier.weight(1f))
-                                            Text("\${(micGain * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                            Text("${(micGain * 100).toInt()}%", color = Accent, fontSize = 11.sp)
                                         }
                                         Text("Filter UI saja; efek audio nyata perlu audio processing engine.", color = Muted, fontSize = 10.sp)
                                     }
@@ -516,8 +516,8 @@ private fun Editor(
                             Spacer(Modifier.width(13.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                Text("\${preset.width} × \${preset.height} px", color = Muted, fontSize = 10.sp)
-                                Text("\${preset.layers.size} overlay elements", color = Muted, fontSize = 10.sp)
+                                Text("${preset.width} × ${preset.height} px", color = Muted, fontSize = 10.sp)
+                                Text("${preset.layers.size} overlay elements", color = Muted, fontSize = 10.sp)
                                 if (i == activePresetIndex) { Spacer(Modifier.height(5.dp)); Text("ACTIVE", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
                             }
                             Icon(Icons.Default.ChevronRight, null, tint = Muted)
@@ -541,7 +541,7 @@ private fun Editor(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("OVERLAY CANVAS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Text("SIZE") }
-                Text("\${layers.size} layers", color = Muted, fontSize = 10.sp)
+                Text("${layers.size} layers", color = Muted, fontSize = 10.sp)
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF070A10)).padding(4.dp), contentAlignment = Alignment.Center) {
                 val ratio = (width.toFloat() / height.toFloat()).coerceIn(.1f, 10f)
