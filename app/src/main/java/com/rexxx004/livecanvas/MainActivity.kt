@@ -904,16 +904,41 @@ private fun GeoApp(
                         onPickLocal = { localAudioPicker.launch(arrayOf("audio/*")) },
                         onRunCommand = {
                             val raw = songCommandInput.trim()
-                            val requestedTitle = raw.replace(Regex("^!play\\s*", RegexOption.IGNORE_CASE), "").trim()
+                            val command = LiveCommandParser.parse(raw)
+                            val privileged = songRole != "Viewer belum follow"
                             when {
                                 !songRequestsEnabled -> songCommandResult = "Song Request sedang nonaktif."
-                                !raw.startsWith("!play", ignoreCase = true) || requestedTitle.isBlank() -> songCommandResult = "Format: !play Judul Lagu - Penyanyi"
-                                songQueue.size >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
-                                songRejectDuplicates && (songNowPlaying?.title.equals(requestedTitle, true) || songQueue.any { it.title.equals(requestedTitle, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
-                                else -> {
-                                    songQueue.add(createYouTubeMusicRequest(requestedTitle, "uji lokal"))
-                                    if (songNowPlaying == null) playNextSong() else songCommandResult = "Request ditambahkan ke antrean."
+                                command == null -> songCommandResult = "Command tidak dikenal. Ketik !help."
+                                command is LiveChatCommand.SongRequest -> {
+                                    val allowedRequest = privileged || raw.startsWith("!play ", ignoreCase = true)
+                                    when {
+                                        !allowedRequest -> songCommandResult = "Viewer belum follow hanya boleh memakai !play."
+                                        songQueue.size + if (songNowPlaying == null) 0 else 1 >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
+                                        songRejectDuplicates && (songNowPlaying?.title.equals(command.query, true) || songQueue.any { it.title.equals(command.query, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
+                                        else -> {
+                                            songQueue.add(createYouTubeMusicRequest(command.query, "uji lokal"))
+                                            if (songNowPlaying == null) playNextSong() else songCommandResult = "Request ditambahkan ke antrean demo."
+                                        }
+                                    }
                                 }
+                                command == LiveChatCommand.Skip -> if (privileged) playNextSong() else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
+                                command == LiveChatCommand.Pause -> if (privileged && songPlayer != null) {
+                                    runCatching { songPlayer?.pause() }
+                                    songPlaying = false
+                                    songCommandResult = "Pemutaran file lokal dijeda."
+                                } else songCommandResult = "Pause hanya mengontrol audio lokal GEOZEN pada mode demo."
+                                command == LiveChatCommand.Resume -> if (privileged && songPlayer != null) {
+                                    runCatching { songPlayer?.start() }
+                                    songPlaying = true
+                                    songCommandResult = "Pemutaran file lokal dilanjutkan."
+                                } else songCommandResult = "Tidak ada pemutar audio lokal yang bisa dilanjutkan."
+                                command == LiveChatCommand.ShowQueue -> songCommandResult = "Antrean: ${songQueue.size} lagu."
+                                command == LiveChatCommand.NowPlaying -> songCommandResult = songNowPlaying?.let { "Sedang dipilih: ${it.title} — ${it.artist}" } ?: "Belum ada lagu aktif."
+                                command == LiveChatCommand.ClearQueue -> if (privileged) {
+                                    songQueue.clear()
+                                    songCommandResult = "Antrean request dikosongkan."
+                                } else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
+                                command == LiveChatCommand.Help -> songCommandResult = "!play Judul Lagu • !req Judul Lagu • !skip • !pause • !resume • !queue • !np • !clear"
                             }
                         }
                     )
