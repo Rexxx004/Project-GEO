@@ -38,8 +38,7 @@ fun HomeDashboard(
     onGoLive: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenPerformance: () -> Unit,
-    onOpenIntegrations: () -> Unit,
-    onOpenLiveCenter: () -> Unit
+    onOpenIntegrations: () -> Unit
 ) {
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -65,12 +64,6 @@ fun HomeDashboard(
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Game / kategori (catatan GEOZEN)") }, placeholder = { Text("Catatan game untuk sesi LIVE") }
                 )
-                Text(stringResource(R.string.live_center_local_note), color = HomeMuted, fontSize = 9.sp)
-                OutlinedButton(onClick = onOpenLiveCenter, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.OpenInBrowser, null)
-                    Spacer(Modifier.width(7.dp))
-                    Text(stringResource(R.string.live_center_open))
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
                         SuggestionChip(onClick = { onLiveGameChange(game) }, label = { Text(game, fontSize = 9.sp) })
