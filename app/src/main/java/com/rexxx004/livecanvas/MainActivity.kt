@@ -1,6 +1,9 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.os.Build
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -30,6 +33,38 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+private fun scanDeviceCapabilities(): List<String> {
+    val lines = mutableListOf<String>()
+    lines += "Device: ${Build.MANUFACTURER} ${Build.MODEL}"
+    lines += "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+    val codecs = try { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder } } catch (_: Exception) { emptyList() }
+    fun inspect(mime: String, label: String) {
+        val matches = codecs.filter { info -> info.supportedTypes.any { it.equals(mime, true) } }
+        if (matches.isEmpty()) {
+            lines += "$label: tidak ditemukan"
+            return
+        }
+        val hardware = matches.filter { !it.name.startsWith("OMX.google.", true) && !it.name.startsWith("c2.android.", true) }
+        val sizes = matches.mapNotNull { info ->
+            try {
+                val caps = info.getCapabilitiesForType(mime).videoCapabilities
+                val supports720 = caps?.areSizeAndRateSupported(1280, 720, 30.0) == true
+                val supports1080 = caps?.areSizeAndRateSupported(1920, 1080, 30.0) == true
+                "${info.name}: 720p30=${if (supports720) "yes" else "no"}, 1080p30=${if (supports1080) "yes" else "no"}"
+            } catch (_: Exception) { null }
+        }
+        lines += "$label: tersedia"
+        lines += "  Hardware/vendor encoder: ${if (hardware.isNotEmpty()) "ada" else "tidak terdeteksi"}"
+        lines += sizes.take(3).map { "  $it" }
+    }
+    inspect(MediaFormat.MIMETYPE_VIDEO_AVC, "H.264")
+    inspect(MediaFormat.MIMETYPE_VIDEO_HEVC, "H.265")
+    val aac = codecs.any { info -> info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_AUDIO_AAC, true) } }
+    lines += "AAC audio encoder: ${if (aac) "tersedia" else "tidak ditemukan"}"
+    lines += "Catatan: hasil ini memeriksa dukungan codec, bukan uji performa atau suhu saat LIVE."
+    return lines
+}
 
 private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
@@ -84,6 +119,8 @@ private fun GeoApp() {
     var bitrate by remember { mutableStateOf("4500") }
     var codec by remember { mutableStateOf("H.264") }
     var encoder by remember { mutableStateOf("Auto") }
+    var deviceReport by remember { mutableStateOf<List<String>>(emptyList()) }
+    var deviceTestExpanded by remember { mutableStateOf(false) }
     var micVolume by remember { mutableFloatStateOf(.8f) }
     var gameVolume by remember { mutableFloatStateOf(.8f) }
     var musicVolume by remember { mutableFloatStateOf(.45f) }
@@ -255,6 +292,23 @@ private fun GeoApp() {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) { Text("Default canvas", color = Color.White); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
                                 TextButton(onClick = { resolutionDialog = true }) { Text("Change") }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Test Device", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Periksa dukungan encoder dan codec HP", color = Muted, fontSize = 10.sp)
+                                    }
+                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("SCAN") }
+                                }
+                                if (deviceTestExpanded) {
+                                    Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
+                                    deviceReport.forEach { Text(it, color = if (it.startsWith("Catatan:")) Muted else Color.White, fontSize = 10.sp) }
+                                    TextButton(onClick = { deviceTestExpanded = false }) { Text("Tutup hasil") }
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
