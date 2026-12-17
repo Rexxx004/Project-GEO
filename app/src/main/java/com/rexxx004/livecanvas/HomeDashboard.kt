@@ -16,6 +16,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 
 private val HomePanel = Color(0xFF171E2A)
 private val HomeAccent = Color(0xFFE0B15A)
@@ -43,7 +50,25 @@ fun HomeDashboard(
     onOpenPerformance: () -> Unit,
     onOpenIntegrations: () -> Unit
 ) {
+    val context = LocalContext.current
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
+    fun openTikTokLiveCenter() {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/producer")))
+        }.onFailure {
+            Toast.makeText(context, "Tidak bisa membuka TikTok LIVE Center.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun copyLiveDetails() {
+        val details = buildString {
+            append("Judul LIVE: ").append(liveTitle).append("\n")
+            append("Deskripsi: ").append(liveDescription).append("\n")
+            append("Game/Kategori: ").append(liveGame)
+        }
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Detail TikTok LIVE", details))
+        Toast.makeText(context, "Detail LIVE disalin. Tempelkan di TikTok LIVE Center.", Toast.LENGTH_SHORT).show()
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Surface(color = HomePanel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -65,7 +90,22 @@ fun HomeDashboard(
                 OutlinedTextField(
                     value = liveGame, onValueChange = onLiveGameChange,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(if (language == "en") "Game / category (GEOZEN note)" else "Game / kategori (catatan GEOZEN)") }, placeholder = { Text(if (language == "en") "Game note for this LIVE session" else "Catatan game untuk sesi LIVE") }
+                    label = { Text(if (language == "en") "Game / category (copy to TikTok LIVE Center)" else "Game / kategori TikTok (salin ke LIVE Center)") }, placeholder = { Text(if (language == "en") "Game category for this LIVE session" else "Kategori game untuk sesi LIVE") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = ::openTikTokLiveCenter, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(5.dp))
+                        Text(if (language == "en") "Open LIVE Center" else "Buka LIVE Center", fontSize = 10.sp)
+                    }
+                    OutlinedButton(onClick = ::copyLiveDetails, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(5.dp))
+                        Text(if (language == "en") "Copy details" else "Salin detail", fontSize = 10.sp)
+                    }
+                }
+                Text(
+                    if (language == "en") "Opens TikTok's official LIVE Center. GEOZEN can copy these details, but TikTok does not currently expose an official API for automatic title/category syncing here."
+                    else "Membuka LIVE Center resmi TikTok. GEOZEN bisa menyalin detail ini, tetapi belum tersedia API resmi untuk menyinkronkan judul/kategori secara otomatis.",
+                    color = HomeMuted, fontSize = 9.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
