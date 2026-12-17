@@ -9,6 +9,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import android.content.Context
+import android.net.wifi.WifiManager
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -157,24 +160,46 @@ private fun CustomWebhookManager() {
 }
 
 @Composable
-fun NetworkSpeedTest(onRecommendation: (String, String, String) -> Unit) {
+fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String, String, String) -> Unit) {
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var uploadMbps by remember { mutableStateOf<Double?>(null) }
     var downloadMbps by remember { mutableStateOf<Double?>(null) }
     var pingMs by remember { mutableStateOf<Long?>(null) }
+    var deviceReport by remember { mutableStateOf<List<String>>(emptyList()) }
+    var wifiRssi by remember { mutableStateOf<Int?>(null) }
+    var wifiLinkSpeed by remember { mutableStateOf<Int?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val info = runCatching { wifi.connectionInfo }.getOrNull()
+            wifiRssi = info?.rssi?.takeIf { it in -127..0 }
+            wifiLinkSpeed = info?.linkSpeed?.takeIf { it > 0 }
+            delay(1000)
+        }
+    }
     val scope = rememberCoroutineScope()
     Surface(color = IPanel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text("Network Test", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Throughput melalui endpoint Cloudflare. Ping adalah latensi HTTP perkiraan; jitter dan packet loss belum diukur.", color = IMuted, fontSize = 10.sp)
+            Text("Urutan otomatis: pemeriksaan encoder perangkat, lalu throughput internet dan sinyal Wi-Fi. Ping berupa latensi HTTP perkiraan; jitter dan packet loss belum diukur.", color = IMuted, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Upload", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
                 Metric("Download", downloadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
                 Metric("Ping", pingMs?.let { "$it ms" } ?: "—", Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Metric("Wi-Fi RSSI", wifiRssi?.let { "$it dBm" } ?: "—", Modifier.weight(1f))
+                Metric("Wi-Fi link", wifiLinkSpeed?.let { "$it Mbps" } ?: "—", Modifier.weight(1f))
+            }
+            if (deviceReport.isNotEmpty()) {
+                Text("HASIL DEVICE TEST", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                deviceReport.forEach { Text(it, color = IMuted, fontSize = 10.sp) }
+            }
             Button(onClick = {
+                deviceReport = onDeviceTest()
                 running = true
                 result = "Sedang menguji jaringan..."
                 scope.launch {
@@ -226,7 +251,7 @@ fun NetworkSpeedTest(onRecommendation: (String, String, String) -> Unit) {
                     running = false
                 }
             }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Testing..." else "Test Network")
+                Icon(Icons.Default.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Testing device → Wi-Fi..." else "Mulai Tes Device + Wi-Fi")
             }
             result?.let { Text(it, color = IMuted, fontSize = 10.sp) }
         }

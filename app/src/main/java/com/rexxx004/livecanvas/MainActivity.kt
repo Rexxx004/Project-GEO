@@ -1,6 +1,8 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.webkit.WebView
+import androidx.compose.ui.viewinterop.AndroidView
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import android.media.MediaPlayer
@@ -134,7 +136,14 @@ class MainActivity : ComponentActivity() {
 private fun GeoApp() {
     var tab by remember { mutableStateOf("Studio") }
     var capturePermissionGranted by remember { mutableStateOf(false) }
+    var tiktokConnected by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
+    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
+    val setupPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.all { it }) { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true }
+    }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         capturePermissionGranted = result.resultCode == Activity.RESULT_OK && result.data != null
         if (capturePermissionGranted) tab = "Stream"
@@ -232,15 +241,20 @@ private fun GeoApp() {
     var songRejectDuplicates by remember { mutableStateOf(true) }
     val webhookScope = rememberCoroutineScope()
 
+    if (!setupComplete) {
+        FirstLaunchSetup(onGrant = { permissions -> setupPermissionLauncher.launch(permissions.toTypedArray()) }, onContinue = { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true })
+        return
+    }
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Scaffold(containerColor = Bg, bottomBar = {
             if (tab != "Editor") NavigationBar(containerColor = Panel) {
-                listOf("Studio", "Editor", "Stream", "Songs", "Settings").forEach { name ->
+                listOf("Studio", "Editor", "Stream", "Songs", "LIVE Access", "Settings").forEach { name ->
                     val icon = when (name) {
                         "Studio" -> Icons.Default.Home
                         "Editor" -> Icons.Default.Layers
                         "Stream" -> Icons.Default.LiveTv
                         "Songs" -> Icons.Default.MusicNote
+                        "LIVE Access" -> Icons.Default.VerifiedUser
                         else -> Icons.Default.Settings
                     }
                     NavigationBarItem(selected = tab == name, onClick = { tab = name },
@@ -290,12 +304,13 @@ private fun GeoApp() {
                         select = { selected = it },
                         move = { id, dx, dy -> layers.firstOrNull { it.id == id && !it.locked }?.let { it.x = (it.x + dx).coerceIn(0f, .9f); it.y = (it.y + dy).coerceIn(0f, .9f) } },
                         toggle = { id -> layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible } },
-                        delete = { id -> layers.removeAll { it.id == id }; if (selected == id) selected = -1 },
+                        delete = { id -> if (layers.firstOrNull { it.id == id }?.locked != true) { layers.removeAll { it.id == id }; if (selected == id) selected = -1 } },
                         reorder = { id, d ->
                             val i = layers.indexOfFirst { it.id == id }; val j = i + d
                             if (i >= 0 && j in layers.indices) { val item = layers.removeAt(i); layers.add(j, item) }
                         }
                     )
+                    "LIVE Access" -> LiveAccessScreen()
                     "Songs" -> SongRequestScreen(
                         queue = songQueue, nowPlaying = songNowPlaying,
                         commandInput = songCommandInput, onCommandInput = { songCommandInput = it },
@@ -376,15 +391,20 @@ private fun GeoApp() {
                         Text("STREAMING ACCOUNT & METHOD", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
-                                Text("TikTok account", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text("Belum terhubung • Login Kit belum dikonfigurasi", color = Color(0xFFFFC16B), fontSize = 11.sp)
-                                Text("Login resmi perlu TikTok OAuth/SDK dan backend token yang aman. Login belum bisa diaktifkan tanpa Client Key, redirect URI, dan konfigurasi developer.", color = Muted, fontSize = 10.sp)
-                                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Login with TikTok • setup required") }
-                                Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
-                                Text("Streaming method", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                listOf("TikTok account", "Custom RTMP").forEach { option ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(streamMode == option, { streamMode = option }); Column { Text(option, color = Color.White); Text(if (option == "TikTok account") "Direct LIVE perlu izin publikasi resmi." else "Gunakan hanya jika akun menyediakan stream key.", color = Muted, fontSize = 10.sp) } }
+                                Text("Login Method", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "TikTok account" }.padding(vertical = 5.dp)) {
+                                    RadioButton(selected = streamMode == "TikTok account", onClick = { streamMode = "TikTok account" })
+                                    Column(Modifier.weight(1f)) { Text("TikTok account", color = Color.White); Text("Login melalui halaman otorisasi resmi TikTok", color = Muted, fontSize = 10.sp) }
                                 }
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "Custom RTMP" }.padding(vertical = 5.dp)) {
+                                    RadioButton(selected = streamMode == "Custom RTMP", onClick = { streamMode = "Custom RTMP" })
+                                    Column(Modifier.weight(1f)) { Text("Custom RTMP", color = Color.White); Text("Gunakan hanya jika akun menyediakan stream key", color = Muted, fontSize = 10.sp) }
+                                }
+                                Text(if (tiktokConnected) "TERKONEKSI • TikTok" else "BELUM TERKONEKSI • TikTok", color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("OAuth belum dapat dijalankan sebelum Client Key, redirect URI, backend token, dan scope aplikasi dikonfigurasi. GEOZEN tidak menyimpan password TikTok.", color = Muted, fontSize = 10.sp)
+                                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Connect TikTok • OAuth setup required") }
+                                OutlinedButton(onClick = { tab = "LIVE Access" }, modifier = Modifier.fillMaxWidth()) { Text("Request LIVE Access") }
+                                OutlinedButton(onClick = { showLogoutConfirm = true }, enabled = tiktokConnected, modifier = Modifier.fillMaxWidth()) { Text("Logout TikTok") }
                                 if (streamMode == "Custom RTMP") {
                                     OutlinedTextField(rtmpUrl, { rtmpUrl = it }, label = { Text("RTMP server URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     OutlinedTextField(streamKey, { streamKey = it }, label = { Text("Stream key") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
@@ -399,24 +419,7 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Performance Test • Device + Network", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("Pusat pemeriksaan perangkat dan koneksi untuk LIVE", color = Muted, fontSize = 10.sp)
-                                    }
-                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("TEST DEVICE") }
-                                }
-                                if (deviceTestExpanded) {
-                                    Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
-                                    deviceReport.forEach { Text(it, color = if (it.startsWith("Catatan:")) Muted else Color.White, fontSize = 10.sp) }
-                                    TextButton(onClick = { deviceTestExpanded = false }) { Text("Tutup hasil") }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        NetworkSpeedTest { recResolution, recFps, recBitrate ->
+                        NetworkSpeedTest(onDeviceTest = { scanDeviceCapabilities() }) { recResolution, recFps, recBitrate ->
                             recommendedResolution = recResolution
                             recommendedFps = recFps
                             recommendedBitrate = recBitrate
@@ -628,6 +631,7 @@ private fun SongRequestScreen(
             }
         }
     }
+    if (showLogoutConfirm) AlertDialog(onDismissRequest = { showLogoutConfirm = false }, title = { Text("Logout TikTok?") }, text = { Text("Sesi akun GEOZEN akan diputus dari perangkat.") }, confirmButton = { TextButton(onClick = { tiktokConnected = false; showLogoutConfirm = false }) { Text("Logout") } }, dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("Batal") } }, containerColor = Panel)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -646,6 +650,7 @@ private fun Editor(
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
     var saveStatus by remember { mutableStateOf("") }
     var addDialog by remember { mutableStateOf(false) }
+    var browserDialog by remember { mutableStateOf(false) }
     var browserUrl by remember { mutableStateOf("https://") }
     var presetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
@@ -739,14 +744,18 @@ private fun Editor(
                     layers.forEach { layer -> if (layer.visible) Surface(
                         color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
-                            .border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
+                            .border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
+                            .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
                             .pointerInput(layer.id, cw, ch, layer.locked) {
                                 if (!layer.locked) detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
                                     change.consume()
                                     move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value)
                                 }
                             }
-                    ) { Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) } }
+                    ) {
+                        if (layer.type == "Browser Source" && layer.detail.startsWith("https://")) AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } }, update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.width(210.dp).height(118.dp))
+                        else Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                    } }
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
@@ -777,15 +786,15 @@ private fun Editor(
                         if (editorTab == "Layers") {
                             layers.forEachIndexed { i, layer ->
                                 Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings" }) {
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }) {
                                     Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = { select(layer.id); editorTab = "Settings" }) { Icon(iconFor(layer.type), null, tint = Accent) }
                                         Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                                        IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
-                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                                        IconButton(onClick = { checkpoint(); layer.locked = !layer.locked; if (layer.locked && selected == layer.id) { select(-1); editorTab = "Layers" } }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0 && !layer.locked) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex && !layer.locked) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                                        IconButton(onClick = { if (!layer.locked) { checkpoint(); toggle(layer.id) } }, enabled = !layer.locked) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                                        IconButton(onClick = { if (!layer.locked) { checkpoint(); delete(layer.id) } }, enabled = !layer.locked) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
                                     }
                                 }
                             }
@@ -793,7 +802,11 @@ private fun Editor(
                         } else {
                             val item = layers.firstOrNull { it.id == selected }
                             if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
-                            else {
+                            else if (item.locked) {
+                                Text("LAYER TERKUNCI", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Unlock dari daftar Layers untuk mengedit atau menghapus elemen ini.", color = Muted, fontSize = 10.sp)
+                                TextButton(onClick = { editorTab = "Layers" }) { Text("Buka daftar Layers") }
+                            } else {
                                 Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
                                     label = { Text(if (item.type == "Browser Source") "URL / source link" else "Content / label") },
@@ -832,6 +845,7 @@ private fun Editor(
             TextButton(onClick = { onPreset(menuIndex); onDuplicate(); menuIndex = -1 }) { Text("Duplicate") }
             TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text("Delete", color = Color(0xFFFF8585)) }
         } }, confirmButton = { TextButton(onClick = { menuIndex = -1 }) { Text("Close") } }, containerColor = Panel)
+    if (browserDialog) AlertDialog(onDismissRequest = { browserDialog = false }, title = { Text("Add Browser Source") }, text = { Column { Text("Masukkan alamat HTTPS widget atau halaman web.", color = Muted, fontSize = 11.sp); OutlinedTextField(browserUrl, { browserUrl = it }, label = { Text("Browser URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true) } }, confirmButton = { TextButton(onClick = { if (browserUrl.startsWith("https://")) { checkpoint(); add("Browser Source|$browserUrl"); browserDialog = false } }) { Text("Add Source") } }, dismissButton = { TextButton(onClick = { browserDialog = false }) { Text("Cancel") } }, containerColor = Panel)
     if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Create overlay preset") },
         text = { OutlinedTextField(presetName, { presetName = it }, label = { Text("Preset name") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onNewPreset(presetName); presetDialog = false }) { Text("Create") } },
@@ -849,9 +863,8 @@ private fun Editor(
         dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add overlay element") },
         text = { Column {
-            sourceTypes.forEach { type -> TextButton(onClick = { if (type != "Browser Source") { checkpoint(); add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
-            OutlinedTextField(browserUrl, { browserUrl = it }, label = { Text("Browser URL (donation / alert widget)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            TextButton(onClick = { checkpoint(); add("Browser Source|$browserUrl"); addDialog = false }, enabled = browserUrl.startsWith("https://") || browserUrl.startsWith("http://")) { Text("Add Browser Source") }
+            sourceTypes.forEach { type -> TextButton(onClick = { if (type == "Browser Source") { browserUrl = "https://"; addDialog = false; browserDialog = true } else { checkpoint(); add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
+
         } }, confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Close") } }, containerColor = Panel)
 }
 private fun iconFor(type: String) = when (type) {

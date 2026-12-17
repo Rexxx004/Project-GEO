@@ -1,5 +1,6 @@
 package com.rexxx004.livecanvas
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,7 +8,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,21 +20,7 @@ private val HomeAccent = Color(0xFFE0B15A)
 private val HomeMuted = Color(0xFF929DB0)
 
 @Composable
-fun HomeDashboard(
-    outputName: String,
-    resolution: String,
-    captureReady: Boolean,
-    onGoLive: () -> Unit,
-    onOpenEditor: () -> Unit,
-    onOpenPerformance: () -> Unit,
-    onOpenIntegrations: () -> Unit
-) {
-    var comment by remember { mutableStateOf("") }
-    var demoComments by remember { mutableStateOf(listOf("viewer01: Bang, game apa nih?", "viewer02: Semangat live-nya!", "viewer03: Coba setting grafik tinggi.")) }
-    var simulatedViewers by remember { mutableIntStateOf(128) }
-    var simulatedLikes by remember { mutableIntStateOf(12500) }
-    var simulatedGifts by remember { mutableIntStateOf(3) }
-    var lastAlert by remember { mutableStateOf("Belum ada alert simulasi") }
+fun HomeDashboard(outputName: String, resolution: String, captureReady: Boolean, onGoLive: () -> Unit, onOpenEditor: () -> Unit, onOpenPerformance: () -> Unit, onOpenIntegrations: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(color = HomePanel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp)) {
@@ -42,74 +28,69 @@ fun HomeDashboard(
                 Text("Siap untuk LIVE?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Text("Preset output: $outputName • Canvas $resolution", color = HomeMuted, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
-                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold)
-                }
-                Text(if (captureReady) "Izin tangkap layar diberikan untuk sesi ini. Publishing masih menunggu koneksi LIVE resmi." else "Android akan meminta izin tangkap layar saat lu memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
+                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold) }
+                Text(if (captureReady) "Izin screen capture diberikan untuk sesi ini. Status publikasi LIVE menunggu akses resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
             }
         }
-        Text("QUICK STATUS", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeMetric("Device", "Terdeteksi", Modifier.weight(1f))
-            HomeMetric("Network", "Belum dites", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeMetric("Overlay", outputName, Modifier.weight(1f))
-            HomeMetric("Integrasi", "Perlu koneksi", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = onOpenEditor, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Layers, null); Text("Overlay") }
-            OutlinedButton(onClick = onOpenPerformance, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Speed, null); Text("Performance") }
-            OutlinedButton(onClick = onOpenIntegrations, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Link, null); Text("Integrasi") }
-        }
+        Text("STATUS SISTEM", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("LIVE INTERACTION CENTER", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("SIMULATOR", color = Color(0xFFFFC16B), fontSize = 9.sp)
-                }
-                Text("Angka dan komentar berikut adalah data simulasi, bukan metrik LIVE asli.", color = HomeMuted, fontSize = 10.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    HomeMetric("Viewer", simulatedViewers.toString(), Modifier.weight(1f))
-                    HomeMetric("Likes", "%,d".format(simulatedLikes), Modifier.weight(1f))
-                    HomeMetric("Gift", simulatedGifts.toString(), Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { simulatedViewers++; lastAlert = "Simulasi: viewer baru bergabung" }, modifier = Modifier.weight(1f)) { Text("+ Viewer", fontSize = 10.sp) }
-                    OutlinedButton(onClick = { simulatedLikes += 10; lastAlert = "Simulasi: +10 likes" }, modifier = Modifier.weight(1f)) { Text("+ Likes", fontSize = 10.sp) }
-                    OutlinedButton(onClick = { simulatedGifts++; lastAlert = "Simulasi: gift diterima" }, modifier = Modifier.weight(1f)) { Text("Gift", fontSize = 10.sp) }
-                }
-                OutlinedButton(onClick = { lastAlert = "Simulasi: follower baru"; demoComments = demoComments + "system: follower baru" }, modifier = Modifier.fillMaxWidth()) { Text("Test Follow / Share Alert") }
-                Text(lastAlert, color = HomeAccent, fontSize = 10.sp)
-                Divider(color = Color(0xFF30394A))
-                Text("LIVE CHAT / HOST COMMENT", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                demoComments.takeLast(6).forEach { Text(it, color = Color.White, fontSize = 11.sp) }
-                OutlinedTextField(comment, { comment = it }, label = { Text("Tulis komentar simulasi host") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Button(onClick = { if (comment.isNotBlank()) { demoComments = demoComments + "Host: $comment"; comment = "" } }, modifier = Modifier.weight(1f), enabled = comment.isNotBlank()) { Text("Kirim ke simulasi") }
-                    OutlinedButton(onClick = { demoComments = demoComments + "Host: Terima kasih sudah mampir!" }, modifier = Modifier.weight(1f)) { Text("Quick Reply") }
-                }
-                Text("Chat asli dan pengiriman komentar ke TikTok memerlukan akses resmi. Panel ini hanya simulasi dan belum mengirim komentar ke TikTok.", color = HomeMuted, fontSize = 10.sp)
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusLine("Perangkat", "Terdeteksi")
+                StatusLine("Koneksi Wi-Fi", "Belum dimonitor")
+                StatusLine("Preset overlay", outputName)
+                StatusLine("Integrasi LIVE", "Menunggu otorisasi resmi")
+                StatusLine("Akun TikTok", "Belum terhubung")
             }
         }
         Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("CHECKLIST SEBELUM LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                listOf("Izin Screen Capture", "Mikrofon dan audio game", "Koneksi internet", "Resolusi / FPS / bitrate", "Overlay dan notifikasi").forEach {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.CheckCircleOutline, null, tint = HomeMuted, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)); Text(it, color = Color.White, fontSize = 11.sp) }
-                }
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("HASIL SESI LIVE TERAKHIR", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Belum ada riwayat LIVE.", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Jumlah penonton, likes, gift, dan statistik lainnya akan ditampilkan setelah sesi LIVE selesai dan data aslinya tersedia.", color = HomeMuted, fontSize = 10.sp)
             }
         }
         Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
-
 @Composable
-private fun HomeMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = modifier) {
-        Column(Modifier.padding(9.dp)) {
-            Text(label, color = HomeMuted, fontSize = 9.sp)
-            Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+private fun StatusLine(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = HomeMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+@Composable
+private fun FirstLaunchSetup(onGrant: (List<String>) -> Unit, onContinue: () -> Unit) {
+    val permissions = buildList {
+        add(android.Manifest.permission.RECORD_AUDIO)
+        add(android.Manifest.permission.CAMERA)
+        if (android.os.Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0F16)).padding(22.dp), contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("GEOZEN", color = HomeAccent, fontSize = 27.sp, fontWeight = FontWeight.Black)
+            Text("Persiapan awal", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Izin mikrofon, kamera, dan notifikasi digunakan oleh fitur terkait. Izin screen capture dan tampil di atas aplikasi lain akan diminta saat fitur tersebut digunakan.", color = HomeMuted, fontSize = 12.sp)
+            Button(onClick = { onGrant(permissions) }, modifier = Modifier.fillMaxWidth()) { Text("Minta izin yang diperlukan") }
+            OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Lanjutkan tanpa semua izin") }
+            Text("Izin yang ditolak bisa diminta lagi saat fitur terkait digunakan.", color = HomeMuted, fontSize = 10.sp)
         }
+    }
+}
+@Composable
+private fun LiveAccessScreen() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("TikTok LIVE Access", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("STATUS AKSES LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Belum diverifikasi", color = Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold)
+                Text("Login TikTok tidak otomatis memberi izin untuk menyiarkan LIVE dari aplikasi pihak ketiga. Akses LIVE Studio/publishing harus tersedia untuk akun dan integrasi GEOZEN secara resmi.", color = HomeMuted, fontSize = 11.sp)
+                Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.tiktok.com/live/creator-center"))) }, modifier = Modifier.fillMaxWidth()) { Text("Buka TikTok LIVE Center") }
+                OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developers.tiktok.com/"))) }, modifier = Modifier.fillMaxWidth()) { Text("TikTok for Developers") }
+            }
+        }
+        Text("Jika akun belum memenuhi syarat LIVE atau akses pihak ketiga belum disetujui, GEOZEN tidak akan menampilkan status seolah-olah sudah bisa siaran.", color = HomeMuted, fontSize = 11.sp)
     }
 }
