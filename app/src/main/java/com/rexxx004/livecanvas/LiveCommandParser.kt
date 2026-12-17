@@ -13,6 +13,8 @@ sealed interface LiveChatCommand {
     data object Pause : LiveChatCommand
     data object Resume : LiveChatCommand
     data object ShowQueue : LiveChatCommand
+    data object NowPlaying : LiveChatCommand
+    data object ClearQueue : LiveChatCommand
     data object Help : LiveChatCommand
 }
 
@@ -21,8 +23,8 @@ object LiveCommandParser {
 
     /**
      * Returns null for ordinary chat or malformed commands.
-     * Supported viewer commands: !req, !request, !skip, !next,
-     * !pause, !play, !resume, !queue, and !help.
+     * Supported commands: !req/!request/!play <song>, !skip/!next,
+     * !pause, !resume, !play (resume), !queue, !np, !clear, and !help.
      */
     fun parse(message: String, prefix: String = "!"): LiveChatCommand? {
         val cleanPrefix = prefix.trim().takeIf { it.isNotEmpty() } ?: return null
@@ -41,9 +43,15 @@ object LiveCommandParser {
                 query.takeIf { it.isNotEmpty() }?.let { LiveChatCommand.SongRequest(it) }
             }
             "skip", "next" -> LiveChatCommand.Skip.takeIf { argument.isEmpty() }
+            "play" -> if (argument.isEmpty()) LiveChatCommand.Resume else {
+                val query = argument.take(MAX_REQUEST_LENGTH).trim()
+                query.takeIf { it.isNotEmpty() }?.let { LiveChatCommand.SongRequest(it) }
+            }
             "pause" -> LiveChatCommand.Pause.takeIf { argument.isEmpty() }
-            "play", "resume" -> LiveChatCommand.Resume.takeIf { argument.isEmpty() }
+            "resume" -> LiveChatCommand.Resume.takeIf { argument.isEmpty() }
             "queue" -> LiveChatCommand.ShowQueue.takeIf { argument.isEmpty() }
+            "np" -> LiveChatCommand.NowPlaying.takeIf { argument.isEmpty() }
+            "clear" -> LiveChatCommand.ClearQueue.takeIf { argument.isEmpty() }
             "help" -> LiveChatCommand.Help.takeIf { argument.isEmpty() }
             else -> null
         }
