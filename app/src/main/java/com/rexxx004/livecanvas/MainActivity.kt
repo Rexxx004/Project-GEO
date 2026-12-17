@@ -34,6 +34,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -898,8 +903,11 @@ private fun Editor(
                                 }
                             }
                     ) {
-                        if (layer.type == "Browser Source" && layer.detail.startsWith("https://")) AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } }, update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.width(210.dp).height(118.dp))
-                        else Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                        if (layer.type == "Browser Source" && layer.detail.startsWith("https://")) AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } }, update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.fillMaxSize())
+                        else if (layer.type == "Running Text") RunningTextPreview(layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" }, layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection)
+                        else Text(if (layer.type == "Text") layer.detail.ifBlank { "Your text" } else layer.title,
+                            color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
+                            fontSize = layer.textSize.coerceIn(7f, 96f).sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
                     } }
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
@@ -1093,5 +1101,31 @@ private fun EventSetting(label: String, checked: Boolean, onChecked: (Boolean) -
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String) {
+    val transition = rememberInfiniteTransition()
+    val duration = (12000f / speed.coerceAtLeast(1f)).toInt().coerceIn(1800, 20000)
+    val progress by transition.animateFloat(
+        initialValue = -1f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
+        label = "runningText"
+    )
+    val color = runCatching { Color(android.graphics.Color.parseColor(textColor)) }.getOrDefault(Color.White)
+    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.CenterStart) {
+        Text(
+            text = text, color = color, fontSize = textSize.coerceIn(8f, 96f).sp, maxLines = 1,
+            modifier = Modifier.graphicsLayer {
+                when (direction) {
+                    "Kanan ke kiri" -> translationX = -progress * size.width
+                    "Atas ke bawah" -> translationY = progress * size.height
+                    "Bawah ke atas" -> translationY = -progress * size.height
+                    "Diam" -> { translationX = 0f; translationY = 0f }
+                    else -> translationX = progress * size.width
+                }
+            }
+        )
     }
 }
