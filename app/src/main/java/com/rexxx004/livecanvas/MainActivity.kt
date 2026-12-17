@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -568,6 +569,8 @@ private fun GeoApp(
     var tab by remember { mutableStateOf("Studio") }
     var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
+    var broadcastStatus by remember { mutableStateOf("offline") }
+    var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
@@ -587,16 +590,59 @@ private fun GeoApp(
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
         capturePermissionGranted = approved
         if (approved) {
-            val serviceIntent = Intent(context, ScreenCaptureService::class.java)
-                .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
-                .putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
-            context.startForegroundService(serviceIntent)
-            // Keep the user on Home; capture consent must not change the selected tab.
+            val endpoint = rtmpUrl.trim().trimEnd('/') + "/" + streamKey.trim().trimStart('/')
+            val serviceIntent = Intent(context, LiveBroadcastService::class.java)
+                .setAction(LiveBroadcastService.ACTION_START)
+                .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, result.resultCode)
+                .putExtra(LiveBroadcastService.EXTRA_DATA, result.data)
+                .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
+                .putExtra(LiveBroadcastService.EXTRA_WIDTH, when (outputResolution) { "480p" -> 854; "1080p" -> 1080; else -> 720 })
+                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, when (outputResolution) { "480p" -> 480; "1080p" -> 1920; else -> 1280 })
+                .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
+                .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
+            try {
+                context.startForegroundService(serviceIntent)
+                broadcastStatus = "connecting"
+                broadcastMessage = "Izin layar diterima. Menghubungkan encoder ke endpoint RTMP fallback…"
+            } catch (error: Exception) {
+                broadcastStatus = "error"
+                broadcastMessage = error.message ?: "Gagal memulai layanan siaran."
+                Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            }
+        } else {
+            broadcastStatus = "offline"
+            broadcastMessage = "Izin screen capture dibatalkan."
         }
     }
     fun requestScreenCapture() {
         val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+    fun startLiveFlow() {
+        if (streamMode != "Custom RTMP (fallback)") {
+            Toast.makeText(context, "Login TikTok belum memberikan izin publikasi LIVE. Jalur akun langsung belum tersedia; jangan anggap screen capture sebagai LIVE.", Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/producer")))
+            return
+        }
+        if (!rtmpConfigSaved || rtmpUrl.isBlank() || streamKey.isBlank() ||
+            !(rtmpUrl.startsWith("rtmp://") || rtmpUrl.startsWith("rtmps://"))) {
+            Toast.makeText(context, "Simpan URL RTMP dan stream key fallback di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        requestScreenCapture()
+    }
+    fun stopLiveFlow() {
+        context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
+        broadcastStatus = "stopping"
+        broadcastMessage = "Menghentikan siaran…"
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val livePrefs = context.getSharedPreferences(LiveBroadcastService.PREFS, android.content.Context.MODE_PRIVATE)
+            broadcastStatus = livePrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+            broadcastMessage = livePrefs.getString(LiveBroadcastService.KEY_MESSAGE, "Belum ada sesi siaran.") ?: "Belum ada sesi siaran."
+            delay(1000)
+        }
     }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
@@ -799,7 +845,10 @@ private fun GeoApp(
                         onLiveDescriptionChange = { liveDescription = it; setupPrefs.edit().putString("live_description", it).apply() },
                         liveGame = liveGame,
                         onLiveGameChange = { liveGame = it; setupPrefs.edit().putString("live_game", it).apply() },
-                        onGoLive = { requestScreenCapture() },
+                        broadcastStatus = broadcastStatus,
+                        broadcastMessage = broadcastMessage,
+                        onGoLive = { startLiveFlow() },
+                        onStopLive = { stopLiveFlow() },
                         onOpenEditor = { tab = "Editor" },
                         onOpenPerformance = { tab = "Settings" },
                         onOpenIntegrations = { tab = "Stream" },
@@ -991,6 +1040,36 @@ private fun GeoApp(
                                         fps = recommendedFps
                                         bitrate = recommendedBitrate
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Apply Recommended Settings") }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("METODE PUBLIKASI", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Jalur utama: akun TikTok", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Login TikTok hanya menghubungkan identitas akun. Akses publikasi LIVE langsung belum diberikan oleh integrasi resmi GEOZEN, jadi tombol Go LIVE tidak akan berpura-pura memulai siaran akun.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    FilterChip(selected = streamMode == "TikTok account", onClick = { streamMode = "TikTok account"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }, label = { Text("Akun TikTok") })
+                                    FilterChip(selected = streamMode == "Custom RTMP (fallback)", onClick = { streamMode = "Custom RTMP (fallback)"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }, label = { Text("RTMP fallback") })
+                                }
+                                if (streamMode == "Custom RTMP (fallback)") {
+                                    OutlinedTextField(value = rtmpUrl, onValueChange = { rtmpUrl = it; rtmpConfigSaved = false }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Server URL (rtmp:// atau rtmps://)") })
+                                    OutlinedTextField(value = streamKey, onValueChange = { streamKey = it; rtmpConfigSaved = false }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Stream key") }, visualTransformation = PasswordVisualTransformation())
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(onClick = {
+                                            if ((rtmpUrl.startsWith("rtmp://") || rtmpUrl.startsWith("rtmps://")) && streamKey.isNotBlank()) {
+                                                setupPrefs.edit().putString("rtmp_url", rtmpUrl.trim()).putString("rtmp_key", streamKey.trim()).putBoolean("rtmp_saved", true).apply()
+                                                rtmpConfigSaved = true
+                                                Toast.makeText(context, "Konfigurasi fallback disimpan di perangkat.", Toast.LENGTH_SHORT).show()
+                                            } else Toast.makeText(context, "Masukkan URL RTMP/RTMPS dan stream key.", Toast.LENGTH_LONG).show()
+                                        }, modifier = Modifier.weight(1f)) { Text("Simpan fallback") }
+                                        OutlinedButton(onClick = {
+                                            rtmpUrl = ""; streamKey = ""; rtmpConfigSaved = false
+                                            setupPrefs.edit().remove("rtmp_url").remove("rtmp_key").putBoolean("rtmp_saved", false).apply()
+                                        }, modifier = Modifier.weight(1f)) { Text("Hapus") }
+                                    }
+                                    Text(if (rtmpConfigSaved) "Konfigurasi tersimpan lokal. Server belum diuji sampai sesi siaran dimulai." else "Belum tersimpan. RTMP hanya jalur cadangan, bukan koneksi TikTok otomatis.", color = if (rtmpConfigSaved) Color(0xFF80D6A2) else Muted, fontSize = 10.sp)
                                 }
                             }
                         }
