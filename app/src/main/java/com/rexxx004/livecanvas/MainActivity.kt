@@ -665,18 +665,18 @@ private fun GeoApp(
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
+        if (track.sourceUri.startsWith("ytmusic:")) {
+            val query = track.sourceUri.removePrefix("ytmusic:").trim()
+            val musicUrl = Uri.parse("https://music.youtube.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
+            val appIntent = Intent(Intent.ACTION_VIEW, musicUrl).setPackage("com.google.android.apps.youtube.music")
+            try { context.startActivity(appIntent) } catch (_: Exception) { context.startActivity(Intent(Intent.ACTION_VIEW, musicUrl)) }
+            songPlaying = false
+            songCommandResult = "Pencarian dibuka di YouTube Music. Pilih lagu di aplikasi untuk memutarnya."
+            return
+        }
         val player = MediaPlayer()
         songPlayer = player
         try {
-            if (track.sourceUri.startsWith("ytmusic:")) {
-                val query = track.sourceUri.removePrefix("ytmusic:").trim()
-                val musicUrl = Uri.parse("https://music.youtube.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
-                val appIntent = Intent(Intent.ACTION_VIEW, musicUrl).setPackage("com.google.android.apps.youtube.music")
-                try { context.startActivity(appIntent) } catch (_: Exception) { context.startActivity(Intent(Intent.ACTION_VIEW, musicUrl)) }
-                songPlaying = false
-                songCommandResult = "Pencarian dibuka di YouTube Music. Pilih lagu di aplikasi untuk memutarnya."
-                return
-            }
             if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
             else player.setDataSource(track.sourceUri)
             player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Memutar file lokal penuh: " + track.title } }
