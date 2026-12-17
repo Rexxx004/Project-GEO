@@ -36,3 +36,16 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 ## Local checks
 
 `npx wrangler dev` starts a local Worker. Use Cloudflare's local D1 support and set local secrets through Wrangler's supported local secret workflow. Do not use production credentials in local tests.
+
+## Android App Links association
+
+The Worker serves `/.well-known/assetlinks.json` so Android can verify the HTTPS callback host. Configure the SHA-256 fingerprint for the exact signing certificate used by the APK:
+
+`npx wrangler secret put ANDROID_SHA256_CERT_FINGERPRINTS`
+
+Paste the fingerprint in Android App Links format (colon-separated SHA-256 hex). For a release build, use the release signing certificate; for the GitHub Actions debug APK, use its debug signing certificate. If both builds need to be tested, provide a comma-separated list of fingerprints.
+
+The redirect URI should use the same Worker host, for example:
+`https://YOUR-WORKER.workers.dev/oauth/tiktok/callback`
+
+Register that exact HTTPS URI in TikTok Login Kit. Set the same exact string as the Worker variable `TIKTOK_REDIRECT_URI` and GitHub Actions repository variable `TIKTOK_REDIRECT_URI`. The Android manifest host/path are generated from that Gradle property. Android App Links verification also depends on the Worker returning the matching package name and certificate fingerprint.
