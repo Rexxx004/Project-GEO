@@ -3,7 +3,7 @@
 Node.js sidecar implementing the first backend slice of the proposed architecture:
 
 - TikTok LIVE chat listener (`tiktok-live-connector` 2.6.0)
-- `!req`, `!request`, and `!lagu` comment parsing
+- `!play` as the primary request command, with aliases `!req`, `!request`, `!lagu`, `!song`, and `!sr`
 - YouTube search metadata via `yt-search` 2.13.1
 - FIFO queue, duplicate checks, and a 20-item limit
 - Socket.IO queue broadcasts and host controls
