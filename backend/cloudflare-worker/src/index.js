@@ -98,6 +98,14 @@ async function requireSession(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/.well-known/assetlinks.json") {
+      const fingerprints = String(env.ANDROID_SHA256_CERT_FINGERPRINTS || "").split(",").map(x => x.trim()).filter(Boolean);
+      if (!env.ANDROID_PACKAGE_NAME || fingerprints.length === 0) return json({ error: "asset_links_not_configured" }, 503);
+      return json([{
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: { namespace: "android_app", package_name: env.ANDROID_PACKAGE_NAME, sha256_cert_fingerprints: fingerprints }
+      }]);
+    }
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "geozen-oauth", configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB) });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
       try {
