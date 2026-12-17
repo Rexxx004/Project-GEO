@@ -141,15 +141,10 @@ private fun GeoApp() {
     var musicMuted by remember { mutableStateOf(false) }
     var audioMixerExpanded by remember { mutableStateOf(false) }
     var micFiltersExpanded by remember { mutableStateOf(false) }
-    var noiseReduction by remember { mutableStateOf(true) }
-    var noiseGate by remember { mutableStateOf(false) }
-    var compressor by remember { mutableStateOf(false) }
-    var limiter by remember { mutableStateOf(false) }
-    var micGain by remember { mutableFloatStateOf(.5f) }
-    var noiseReductionLevel by remember { mutableFloatStateOf(.65f) }
-    var noiseGateLevel by remember { mutableFloatStateOf(.35f) }
-    var compressorLevel by remember { mutableFloatStateOf(.5f) }
-    var limiterThreshold by remember { mutableFloatStateOf(.85f) }
+    var noiseReductionMode by remember { mutableStateOf("Medium") }
+    var noiseGateMode by remember { mutableStateOf("Off") }
+    var compressorMode by remember { mutableStateOf("Off") }
+    var micAmplifierMode by remember { mutableStateOf("Off") }
     var webhookUrl by remember { mutableStateOf("") }
     var webhookStatus by remember { mutableStateOf("Belum diuji") }
     var webhookGift by remember { mutableStateOf(true) }
@@ -225,7 +220,9 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = { tab = "Editor" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.Layers, null); Text("  Open Canvas Editor") }
+                        Button(onClick = { tab = "Stream" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text("  Go LIVE / Start setup") }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { tab = "Editor" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.Layers, null); Text("  Open Canvas Editor") }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = { tab = "Stream" }, Modifier.fillMaxWidth()) { Icon(Icons.Default.LiveTv, null); Text("  Stream setup") }
                         Spacer(Modifier.height(10.dp))
@@ -462,42 +459,30 @@ private fun GeoApp() {
                                         }
                                     }
                                     if (micFiltersExpanded) {
-                                        Text("Noise Reduction", color = Muted, fontSize = 11.sp)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(checked = noiseReduction, onCheckedChange = { noiseReduction = it })
-                                            Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
-                                            Text("${(noiseReductionLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                        @Composable
+                                        fun filterMode(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+                                            var expanded by remember(label) { mutableStateOf(false) }
+                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                                Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                                Box {
+                                                    OutlinedButton(onClick = { expanded = true }) {
+                                                        Text(value, fontSize = 11.sp)
+                                                        Icon(Icons.Default.ArrowDropDown, null)
+                                                    }
+                                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                                        options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
+                                                    }
+                                                }
+                                            }
                                         }
-                                        Slider(value = noiseReductionLevel, onValueChange = { noiseReductionLevel = it }, enabled = noiseReduction)
+                                        filterMode("Noise Reduction", noiseReductionMode, listOf("Automatic", "Low", "Medium", "High", "Off")) { noiseReductionMode = it }
                                         Divider(color = Color(0xFF30394A))
-                                        Text("Noise Gate", color = Muted, fontSize = 11.sp)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(checked = noiseGate, onCheckedChange = { noiseGate = it })
-                                            Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
-                                            Text("${(noiseGateLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
-                                        }
-                                        Slider(value = noiseGateLevel, onValueChange = { noiseGateLevel = it }, enabled = noiseGate)
+                                        filterMode("Noise Gate", noiseGateMode, listOf("Automatic", "Low", "Medium", "High", "Off")) { noiseGateMode = it }
                                         Divider(color = Color(0xFF30394A))
-                                        Text("Compressor", color = Muted, fontSize = 11.sp)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(checked = compressor, onCheckedChange = { compressor = it })
-                                            Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
-                                            Text("${(compressorLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
-                                        }
-                                        Slider(value = compressorLevel, onValueChange = { compressorLevel = it }, enabled = compressor)
+                                        filterMode("Compressor", compressorMode, listOf("Light", "Medium", "Strong", "Off")) { compressorMode = it }
                                         Divider(color = Color(0xFF30394A))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Limiter", color = Color.White, modifier = Modifier.weight(1f))
-                                            Checkbox(checked = limiter, onCheckedChange = { limiter = it })
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Limiter threshold", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f)); Text("${(limiterThreshold * 100).toInt()}%", color = Accent, fontSize = 11.sp) }
-                                        Slider(value = limiterThreshold, onValueChange = { limiterThreshold = it }, enabled = limiter)
-                                        Text("Mic Gain", color = Muted, fontSize = 11.sp)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Slider(value = micGain, onValueChange = { micGain = it }, modifier = Modifier.weight(1f))
-                                            Text("${(micGain * 100).toInt()}%", color = Accent, fontSize = 11.sp)
-                                        }
-                                        Text("Filter UI saja; efek audio nyata perlu audio processing engine.", color = Muted, fontSize = 10.sp)
+                                        filterMode("Microphone Amplifier", micAmplifierMode, listOf("Off", "Low", "Medium", "High")) { micAmplifierMode = it }
+                                        Text("Pilihan filter tersimpan sebagai pengaturan UI. DSP audio nyata belum aktif.", color = Muted, fontSize = 10.sp)
                                     }
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                                     mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it }, { gameMuted = !gameMuted })
