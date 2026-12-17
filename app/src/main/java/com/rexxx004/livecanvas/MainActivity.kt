@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
             codeVerifier = verifier
         )
         runCatching { tiktokAuthApi.authorize(request, AuthApi.AuthMethod.TikTokApp) }
-            .onFailure { Toast.makeText(this, "TikTok Login gagal dibuka: \${it.message ?: "unknown error"}", Toast.LENGTH_LONG).show() }
+            .onFailure { Toast.makeText(this, "TikTok Login gagal dibuka: ${it.message ?: "unknown error"}", Toast.LENGTH_LONG).show() }
     }
 
     private fun handleTikTokAuthResponse(callbackIntent: Intent?) {
@@ -537,7 +537,7 @@ class MainActivity : ComponentActivity() {
                         requestMethod = "GET"
                         connectTimeout = 12000
                         readTimeout = 15000
-                        setRequestProperty("Authorization", "Bearer \${token}")
+                        setRequestProperty("Authorization", "Bearer ${token}")
                     }
                     val status = connection.responseCode
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -564,7 +564,7 @@ class MainActivity : ComponentActivity() {
                             requestMethod = "POST"
                             connectTimeout = 8000
                             readTimeout = 8000
-                            setRequestProperty("Authorization", "Bearer \${token}")
+                            setRequestProperty("Authorization", "Bearer ${token}")
                         }
                         connection.responseCode
                         connection.disconnect()
