@@ -555,9 +555,28 @@ private fun GeoApp() {
                         },
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
                         onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
-                        add = { source -> val type = source.substringBefore("|"); layers.add(Layer(nextId++, type).also { it.detail = source.substringAfter("|", ""); selected = it.id }) },
+                        add = { source ->
+                            val type = source.substringBefore("|")
+                            layers.add(Layer(nextId++, type).also {
+                                it.detail = source.substringAfter("|", "")
+                                if (type == "Game Capture") {
+                                    it.width = .92f
+                                    it.height = ((.92f * w.toFloat() * 9f / 16f) / h.toFloat()).coerceIn(.08f, .92f)
+                                    it.x = (1f - it.width) / 2f
+                                    it.y = (1f - it.height) / 2f
+                                } else if (type == "Screen Capture") {
+                                    it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
+                                }
+                                selected = it.id
+                            })
+                        },
                         select = { selected = it },
-                        move = { id, dx, dy -> layers.firstOrNull { it.id == id && !it.locked }?.let { it.x = (it.x + dx).coerceIn(0f, .9f); it.y = (it.y + dy).coerceIn(0f, .9f) } },
+                        move = { id, dx, dy -> layers.firstOrNull { it.id == id && !it.locked }?.let {
+                            val maxX = (1f - it.width).coerceAtLeast(0f)
+                            val maxY = (1f - it.height).coerceAtLeast(0f)
+                            it.x = (it.x + dx).coerceIn(0f, maxX)
+                            it.y = (it.y + dy).coerceIn(0f, maxY)
+                        } },
                         toggle = { id -> layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible } },
                         delete = { id -> if (layers.firstOrNull { it.id == id }?.locked != true) { layers.removeAll { it.id == id }; if (selected == id) selected = -1 } },
                         reorder = { id, d ->
@@ -1212,6 +1231,13 @@ private fun Editor(
                                     }
                                     SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%", "Atur tingkat transparansi elemen.")
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text("Tengah horizontal", fontSize = 9.sp) }
+                                    OutlinedButton(onClick = { checkpoint(); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text("Tengah vertikal", fontSize = 9.sp) }
+                                }
+                                OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.CenterFocusStrong, null); Spacer(Modifier.width(6.dp)); Text("Posisikan di tengah canvas")
+                                }
                                 when (item.type) {
                                     "Text" -> {
                                         OverlaySettingsGroup("Tipografi", "Pengaturan khusus teks agar mudah dibaca di siaran.") {
@@ -1260,12 +1286,16 @@ private fun Editor(
                                         }
                                     }
                                     "Screen Capture", "Game Capture" -> {
+                                        OverlaySettingsGroup("Posisi & Ukuran", "Gunakan tombol tengah untuk merapikan posisi layer.") {
+                                            SettingSlider("Lebar layer", item.width * 100f, 5f, 100f, { checkpoint(); item.width = it / 100f }, "%", "Lebar area sumber pada canvas.")
+                                            SettingSlider("Tinggi layer", item.height * 100f, 5f, 100f, { checkpoint(); item.height = it / 100f }, "%", "Tinggi area sumber pada canvas.")
+                                        }
                                         OverlaySettingsGroup("Tampilan Capture", "Atur cara gambar layar mengisi area layer di canvas.") {
                                             ChoiceSetting("Area tangkapan", item.captureArea, listOf("Seluruh layar"), "Tangkap seluruh tampilan perangkat, termasuk game dan elemen layar yang terlihat.") { checkpoint(); item.captureArea = it }
                                             ChoiceSetting("Mode tampilan", captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { captureFitMode = it }
                                             Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Area yang ditangkap adalah seluruh layar, bukan hanya satu aplikasi.", color = Muted, fontSize = 9.sp)
                                         }
-                                        Text("Preview ini hanya gambar contoh. Capture layar asli akan dimulai saat alur LIVE diaktifkan.", color = Muted, fontSize = 9.sp)
+                                        Text(if (item.type == "Game Capture") "Game Capture dibuat landscape 16:9, lebar dan rata tengah secara otomatis. Atur lebar/tinggi bila diperlukan." else "Screen Capture mengikuti seluruh layar perangkat. Preview ini hanya gambar contoh; capture asli berjalan saat LIVE.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Image / Logo" -> {
                                         OverlaySettingsGroup("Gambar / Logo", "Pilih file gambar, lalu atur tampilannya.") {
