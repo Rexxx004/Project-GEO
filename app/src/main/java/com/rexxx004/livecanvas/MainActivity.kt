@@ -429,7 +429,19 @@ private fun GeoApp() {
     val webhookScope = rememberCoroutineScope()
 
     if (!setupComplete) {
-        FirstLaunchSetup(onGrant = { permissions -> setupPermissionLauncher.launch(permissions.toTypedArray()) }, onContinue = { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true })
+        GeozenFirstLaunchSetup(
+            language = selectedLanguage,
+            onLanguageChange = { code ->
+                selectedLanguage = code
+                setupPrefs.edit().putString("language", code).apply()
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
+            },
+            onTikTokLogin = { tab = "Settings" },
+            onContinue = {
+                setupPrefs.edit().putBoolean("complete", true).putString("language", selectedLanguage).apply()
+                setupComplete = true
+            }
+        )
         return
     }
     DisposableEffect(Unit) {
@@ -619,7 +631,7 @@ private fun GeoApp() {
                         Spacer(Modifier.height(12.dp))
                         Surface(color = Color(0xFF3A3020), shape = RoundedCornerShape(9.dp)) { Text("Webhook test tersedia; forwarding event LIVE menunggu integrasi resmi.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp)) }
                     }
-                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    "Settings" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Text(stringResource(R.string.settings_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1254,5 +1266,78 @@ private fun RunningTextPreview(text: String, textSize: Float, textColor: String,
                 }
             }
         )
+    }
+}
+
+
+@Composable
+private fun GeozenFirstLaunchSetup(
+    language: String,
+    onLanguageChange: (String) -> Unit,
+    onTikTokLogin: () -> Unit,
+    onContinue: () -> Unit
+) {
+    val isEnglish = language == "en"
+    MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
+        Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("GEOZEN", color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Text(
+                    if (isEnglish) "Mobile LIVE Studio" else "Studio LIVE untuk Android",
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(22.dp))
+                Text(
+                    if (isEnglish) "Welcome to GEOZEN" else "Selamat datang di GEOZEN",
+                    color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (isEnglish) "Choose your language, then connect your TikTok account to prepare your LIVE workspace."
+                    else "Pilih bahasa, lalu hubungkan akun TikTok untuk menyiapkan ruang kerja LIVE.",
+                    color = Muted, fontSize = 12.sp
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilterChip(selected = language == "id", onClick = { onLanguageChange("id") }, label = { Text("Bahasa Indonesia") })
+                    FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
+                }
+                Spacer(Modifier.height(18.dp))
+                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(
+                            if (isEnglish) "TikTok account" else "Akun TikTok",
+                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
+                        )
+                        Text(
+                            if (isEnglish) "Official TikTok OAuth is not configured yet. GEOZEN will not ask for or store your TikTok password. Account login will be enabled after the official Client Key, redirect URI, and backend token exchange are configured."
+                            else "Login resmi TikTok melalui OAuth belum dikonfigurasi. GEOZEN tidak akan meminta atau menyimpan password TikTok. Login akan diaktifkan setelah Client Key resmi, redirect URI, dan pertukaran token backend dikonfigurasi.",
+                            color = Muted, fontSize = 11.sp
+                        )
+                        OutlinedButton(
+                            onClick = onTikTokLogin,
+                            enabled = false,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Lock, null)
+                            Spacer(Modifier.width(7.dp))
+                            Text(if (isEnglish) "TikTok login not configured" else "Login TikTok belum tersedia")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Continue in limited mode" else "Lanjutkan dalam mode terbatas")
+                }
+                Text(
+                    if (isEnglish) "You can explore GEOZEN. Starting LIVE will remain blocked until the required TikTok login and official LIVE authorization are available."
+                    else "Lu tetap bisa menjelajahi GEOZEN. Memulai LIVE akan tetap dibatasi sampai login TikTok dan otorisasi LIVE resmi tersedia.",
+                    color = Muted, fontSize = 10.sp
+                )
+            }
+        }
     }
 }
