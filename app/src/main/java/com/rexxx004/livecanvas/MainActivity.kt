@@ -2273,7 +2273,7 @@ private fun GeozenFirstLaunchSetup(
                 }
                 Text(
                     if (isEnglish) "TikTok login and official LIVE authorization are not configured yet. GEOZEN can be explored in limited mode."
-                    else "Login TikTok dan otorisasi LIVE resmi belum dikonfigurasi. GEOZEN tetap bisa dijelajahi dalam mode terbatas.",
+                    else "Login TikTok dibuka melalui browser. Akses publikasi dan fitur LIVE tetap mengikuti izin resmi TikTok.",
                     color = Muted, fontSize = 10.sp
                 )
             }
