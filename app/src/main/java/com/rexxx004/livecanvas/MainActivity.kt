@@ -908,6 +908,25 @@ private fun GeoApp(
                         },
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
                         onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
+                        onApplyTemplate = { name, items ->
+                            val preset = OverlayPreset(name)
+                            items.forEach { source ->
+                                val type = source.substringBefore("|")
+                                preset.layers.add(Layer(nextId++, type).also { layer ->
+                                    layer.detail = source.substringAfter("|", "")
+                                    when (type) {
+                                        "Screen Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
+                                        "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
+                                        "Music Widget" -> { layer.x = .04f; layer.y = .82f; layer.width = .68f; layer.height = .12f }
+                                        "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
+                                        else -> { layer.x = .06f; layer.y = .12f; layer.width = .55f; layer.height = .1f }
+                                    }
+                                })
+                            }
+                            presets.add(preset)
+                            activePresetIndex = presets.lastIndex
+                            w = preset.width; h = preset.height; selected = -1
+                        },
                         add = { source ->
                             val type = source.substringBefore("|")
                             layers.add(Layer(nextId++, type).also {
@@ -1403,6 +1422,7 @@ private fun Editor(
     onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
+    onApplyTemplate: (String, List<String>) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit
 ) {
@@ -1416,6 +1436,7 @@ private fun Editor(
     var browserDialog by remember { mutableStateOf(false) }
     var browserUrl by remember { mutableStateOf("https://") }
     var presetDialog by remember { mutableStateOf(false) }
+    var templateDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
     var renameDialog by remember { mutableStateOf(false) }
     var renameIndex by remember { mutableIntStateOf(-1) }
@@ -1473,7 +1494,10 @@ private fun Editor(
                     Text("Overlay presets", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", color = Muted, fontSize = 11.sp)
                 }
-                FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(onClick = { templateDialog = true }) { Icon(Icons.Default.Apps, null); Spacer(Modifier.width(5.dp)); Text("Library", fontSize = 11.sp) }
+                    FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
+                }
             }
             Spacer(Modifier.height(14.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1840,6 +1864,37 @@ private fun Editor(
             TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text("Delete", color = Color(0xFFFF8585)) }
         } }, confirmButton = { TextButton(onClick = { menuIndex = -1 }) { Text("Close") } }, containerColor = Panel)
     if (browserDialog) AlertDialog(onDismissRequest = { browserDialog = false }, title = { Text("Add Browser Source") }, text = { Column { Text("Masukkan alamat HTTPS widget atau halaman web.", color = Muted, fontSize = 11.sp); OutlinedTextField(browserUrl, { browserUrl = it }, label = { Text("Browser URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true) } }, confirmButton = { TextButton(onClick = { if (browserUrl.startsWith("https://")) { checkpoint(); add("Browser Source|$browserUrl"); browserDialog = false } }) { Text("Add Source") } }, dismissButton = { TextButton(onClick = { browserDialog = false }) { Text("Cancel") } }, containerColor = Panel)
+    if (templateDialog) AlertDialog(
+        onDismissRequest = { templateDialog = false },
+        title = { Text("GEOZEN Template Library") },
+        text = {
+            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", color = Muted, fontSize = 10.sp)
+                val templates = listOf(
+                    Triple("Gaming Minimal", "Screen Capture + header running text + LIVE alert", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
+                    Triple("Chat Focus", "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
+                    Triple("Gift & Follow", "Alert gift dan follower baru", listOf("Screen Capture", "LIVE Alert|{username} • {event}")),
+                    Triple("Music Corner", "Overlay pemutar musik di bagian bawah", listOf("Screen Capture", "Music Widget")),
+                    Triple("Streamer Essentials", "Header, event alert, dan music widget", listOf("Screen Capture", "Running Text|GEOZEN • LIVE", "LIVE Alert", "Music Widget")),
+                    Triple("Clean Gameplay", "Hanya tampilan game tanpa elemen tambahan", listOf("Screen Capture"))
+                )
+                templates.forEach { (name, description, elements) ->
+                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(description, color = Muted, fontSize = 9.sp)
+                                Text("${elements.size} elemen", color = Accent, fontSize = 9.sp)
+                            }
+                            TextButton(onClick = { onApplyTemplate(name, elements); templateDialog = false }) { Text("Pakai") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { templateDialog = false }) { Text("Tutup") } },
+        containerColor = Panel
+    )
     if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Create overlay preset") },
         text = { OutlinedTextField(presetName, { presetName = it }, label = { Text("Preset name") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onNewPreset(presetName); presetDialog = false }) { Text("Create") } },
