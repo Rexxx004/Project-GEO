@@ -3,14 +3,14 @@
 ## Current state
 The Android project is prepared for the integration workflow, but TikTok sign-in is not active yet. The app must not display a connected state until the official SDK callback succeeds and the backend confirms the account session.
 
-Android package: `com.rexxx004.livecanvas`  
+Android package: `com.geozen.live`  
 Minimum Android: API 26  
 TikTok product: Login Kit (Android OpenSDK, current v2 flow)
 
 ## One-time developer setup required
 1. Create/register GEOZEN in [TikTok for Developers](https://developers.tiktok.com/).
 2. Add **Login Kit** under Products and enable the Android platform.
-3. Register package name `com.rexxx004.livecanvas`.
+3. Register package name `com.geozen.live`.
 4. Register the app signing certificate fingerprints. TikTok's Android quickstart currently asks for MD5 and SHA-256. Debug and release signatures differ; use the signature of the APK being tested.
 5. Register an HTTPS redirect URI / Android App Link that GEOZEN and its backend will both use.
 6. Request only `user.info.basic` initially. Additional scopes require approval.
