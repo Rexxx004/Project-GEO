@@ -62,6 +62,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
         if (stream != null) return START_STICKY
         val endpoint = intent?.getStringExtra(EXTRA_ENDPOINT).orEmpty()
+        val videoWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
+        val videoHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
+        val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
+        val targetFps = intent?.getIntExtra(EXTRA_FPS, DEFAULT_FPS) ?: DEFAULT_FPS
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
@@ -90,12 +94,12 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 NoVideoSource(),
                 MicrophoneSource()
             )
-            candidate.getGlInterface().setForceRender(true, TARGET_FPS)
+            candidate.getGlInterface().setForceRender(true, targetFps)
 
             val prepared = candidate.prepareVideo(
-                VIDEO_WIDTH,
-                VIDEO_HEIGHT,
-                VIDEO_BITRATE,
+                videoWidth,
+                videoHeight,
+                videoBitrate,
                 rotation = VIDEO_ROTATION
             ) && candidate.prepareAudio(
                 AUDIO_SAMPLE_RATE,
@@ -216,17 +220,21 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val EXTRA_RESULT_CODE = "broadcast_result_code"
         const val EXTRA_DATA = "broadcast_result_data"
         const val EXTRA_ENDPOINT = "broadcast_endpoint"
+        const val EXTRA_WIDTH = "broadcast_width"
+        const val EXTRA_HEIGHT = "broadcast_height"
+        const val EXTRA_VIDEO_BITRATE = "broadcast_video_bitrate"
+        const val EXTRA_FPS = "broadcast_fps"
         const val PREFS = "geozen_broadcast"
         const val KEY_STATUS = "broadcast_status"
         const val KEY_MESSAGE = "broadcast_message"
         const val KEY_BITRATE = "broadcast_bitrate"
         const val NOTIFICATION_ID = 4202
         private const val CHANNEL_ID = "geozen_broadcast"
-        private const val VIDEO_WIDTH = 1280
-        private const val VIDEO_HEIGHT = 720
-        private const val VIDEO_BITRATE = 2_500_000
+        private const val DEFAULT_WIDTH = 720
+        private const val DEFAULT_HEIGHT = 1280
+        private const val DEFAULT_VIDEO_BITRATE = 2_500_000
         private const val VIDEO_ROTATION = 0
-        private const val TARGET_FPS = 30
+        private const val DEFAULT_FPS = 30
         private const val AUDIO_SAMPLE_RATE = 44_100
         private const val AUDIO_BITRATE = 128_000
     }
