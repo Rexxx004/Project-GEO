@@ -17,11 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
-import android.content.Intent
-import android.net.Uri
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 
 private val HomePanel = Color(0xFF171E2A)
@@ -55,23 +50,6 @@ fun HomeDashboard(
 ) {
     val context = LocalContext.current
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
-    fun openTikTokLiveCenter() {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/producer")))
-        }.onFailure {
-            Toast.makeText(context, "Tidak bisa membuka TikTok LIVE Center.", Toast.LENGTH_SHORT).show()
-        }
-    }
-    fun copyLiveDetails() {
-        val details = buildString {
-            append("Judul LIVE: ").append(liveTitle).append("\n")
-            append("Deskripsi: ").append(liveDescription).append("\n")
-            append("Game/Kategori: ").append(liveGame)
-        }
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Detail TikTok LIVE", details))
-        Toast.makeText(context, "Detail LIVE disalin. Tempelkan di TikTok LIVE Center.", Toast.LENGTH_SHORT).show()
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Surface(color = HomePanel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,21 +73,6 @@ fun HomeDashboard(
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(if (language == "en") "Game / category (copy to TikTok LIVE Center)" else "Game / kategori TikTok (salin ke LIVE Center)") }, placeholder = { Text(if (language == "en") "Game category for this LIVE session" else "Kategori game untuk sesi LIVE") }
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = ::openTikTokLiveCenter, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.OpenInNew, null); Spacer(Modifier.width(5.dp))
-                        Text(if (language == "en") "Open LIVE Center" else "Buka LIVE Center", fontSize = 10.sp)
-                    }
-                    OutlinedButton(onClick = ::copyLiveDetails, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(5.dp))
-                        Text(if (language == "en") "Copy details" else "Salin detail", fontSize = 10.sp)
-                    }
-                }
-                Text(
-                    if (language == "en") "Opens TikTok's official LIVE Center. GEOZEN can copy these details, but TikTok does not currently expose an official API for automatic title/category syncing here."
-                    else "Membuka LIVE Center resmi TikTok. GEOZEN bisa menyalin detail ini, tetapi belum tersedia API resmi untuk menyinkronkan judul/kategori secara otomatis.",
-                    color = HomeMuted, fontSize = 9.sp
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
                         SuggestionChip(onClick = { onLiveGameChange(game) }, label = { Text(game, fontSize = 9.sp) })
@@ -118,18 +81,18 @@ fun HomeDashboard(
                 if (broadcastStatus == "live" || broadcastStatus == "connecting") {
                     OutlinedButton(onClick = onStopLive, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Stop, null); Spacer(Modifier.width(7.dp))
-                        Text(if (language == "en") "STOP OUTPUT" else "HENTIKAN OUTPUT", fontWeight = FontWeight.Bold)
+                        Text(if (language == "en") "END LIVE" else "AKHIRI LIVE", fontWeight = FontWeight.Bold)
                     }
                 } else {
                     Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth(), enabled = liveTitle.isNotBlank() && broadcastStatus != "stopping") {
-                        Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "GO LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold)
                     }
                 }
                 Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("OUTPUT STATUS • " + broadcastStatus.uppercase(), color = if (broadcastStatus == "live") Color(0xFF80D6A2) else HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text(broadcastMessage, color = Color.White, fontSize = 10.sp)
-                        Text(if (captureReady) "Izin screen capture pernah diberikan pada sesi ini." else "Izin screen capture akan diminta saat memulai jalur RTMP fallback.", color = HomeMuted, fontSize = 9.sp)
+                        Text(if (captureReady) "Izin screen capture pernah diberikan pada sesi ini." else "Izin screen capture akan diminta hanya saat jalur output yang didukung tersedia.", color = HomeMuted, fontSize = 9.sp)
                     }
                 }
                 Text(stringResource(R.string.live_center_api_note), color = HomeMuted, fontSize = 9.sp)
