@@ -679,7 +679,7 @@ private fun GeoApp(
             }
             if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
             else player.setDataSource(track.sourceUri)
-            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = if (track.previewUrl.startsWith("local:")) "Memutar file lokal penuh: " + track.title else "Memutar preview: " + track.title + " — " + track.artist } }
+            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Memutar file lokal penuh: " + track.title } }
             player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Preview selesai. Antrean kosong." } } }
             player.setOnErrorListener { _, _, _ -> if (songPlayer === player) { stopSongPlayer(); songCommandResult = "Gagal memutar preview audio." }; true }
             player.prepareAsync()
