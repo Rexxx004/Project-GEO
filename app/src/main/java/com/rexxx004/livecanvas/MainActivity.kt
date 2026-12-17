@@ -765,7 +765,7 @@ private fun GeoApp(
                         "Editor" -> Icons.Default.Layers
                         "Stream" -> Icons.Default.LiveTv
                         "Songs" -> Icons.Default.MusicNote
-                        "Account Management" -> Icons.Default.ManageAccounts
+                        "Account Management" -> Icons.Default.VerifiedUser
                         else -> Icons.Default.Settings
                     }
                     NavigationBarItem(selected = tab == name, onClick = { tab = name },
@@ -893,139 +893,6 @@ private fun GeoApp(
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                             Text(if (selectedLanguage == "en") "Account Management" else "Manajemen Akun", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Text(if (selectedLanguage == "en") "ACCOUNT & STREAMING METHOD" else "AKUN DAN METODE SIARAN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(if (selectedLanguage == "en") "Login Method" else "Metode Login", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "TikTok account"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }.padding(vertical = 5.dp)) {
-                                    RadioButton(selected = streamMode == "TikTok account", onClick = { streamMode = "TikTok account" })
-                                    Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Color.White); Text(if (selectedLanguage == "en") "Sign in through TikTok official authorization" else "Login melalui halaman otorisasi resmi TikTok", color = Muted, fontSize = 10.sp) }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "Custom RTMP"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }.padding(vertical = 5.dp)) {
-                                    RadioButton(selected = streamMode == "Custom RTMP", onClick = { streamMode = "Custom RTMP" })
-                                    Column(Modifier.weight(1f)) { Text("Custom RTMP", color = Color.White); Text(if (selectedLanguage == "en") "Use only if your account provides a stream key" else "Gunakan hanya jika akun menyediakan stream key", color = Muted, fontSize = 10.sp) }
-                                }
-                                if (streamMode == "TikTok account") {
-                                    Text(if (tiktokConnected) { if (selectedLanguage == "en") "CONNECTED • TikTok" else "TERKONEKSI • TikTok" } else { if (selectedLanguage == "en") "NOT CONNECTED • TikTok" else "BELUM TERKONEKSI • TikTok" }, color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    if (tiktokConnected && tiktokDisplayName.isNotBlank()) Text(tiktokDisplayName, color = Color.White, fontSize = 12.sp)
-                                    if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
-                                    OutlinedButton(
-                                        onClick = onTikTokLogin,
-                                        enabled = !tiktokConnected && BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() && BuildConfig.TIKTOK_REDIRECT_URI.startsWith("https://") && BuildConfig.GEOZEN_OAUTH_BASE_URL.startsWith("https://"),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text(if (tiktokConnected) { if (selectedLanguage == "en") "TikTok connected" else "TikTok terhubung" } else if (selectedLanguage == "en") "Connect TikTok account" else "Hubungkan akun TikTok") }
-                                    OutlinedButton(onClick = { tab = "Account Management" }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Request LIVE Access" else "Ajukan Akses LIVE") }
-                                    OutlinedButton(onClick = { showLogoutConfirm = true }, enabled = tiktokConnected, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Log out of TikTok" else "Keluar dari TikTok") }
-                                } else {
-                                    OutlinedTextField(rtmpUrl, { rtmpUrl = it; rtmpConfigSaved = false }, label = { Text(if (selectedLanguage == "en") "RTMP server URL" else "URL Server RTMP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    OutlinedTextField(streamKey, { streamKey = it; rtmpConfigSaved = false }, label = { Text(if (selectedLanguage == "en") "Stream key" else "Kunci Stream") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
-                                    Button(onClick = {
-                                        val validUrl = rtmpUrl.trim().startsWith("rtmp://", true) || rtmpUrl.trim().startsWith("rtmps://", true)
-                                        if (!validUrl || streamKey.isBlank()) {
-                                            android.widget.Toast.makeText(context, if (selectedLanguage == "en") "Enter a valid RTMP URL (rtmp:// or rtmps://) and stream key." else "Masukkan URL RTMP (rtmp:// atau rtmps://) dan Stream Key.", android.widget.Toast.LENGTH_LONG).show()
-                                        } else {
-                                            setupPrefs.edit().putString("rtmp_url", rtmpUrl.trim()).putString("rtmp_key", streamKey.trim()).putBoolean("rtmp_saved", true).putString("stream_mode", "Custom RTMP").apply()
-                                            rtmpConfigSaved = true
-                                            android.widget.Toast.makeText(context, if (selectedLanguage == "en") "RTMP configuration saved on this device." else "Konfigurasi RTMP tersimpan di perangkat.", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Save & Apply RTMP" else "Simpan & Terapkan RTMP") }
-                                    Text(if (rtmpConfigSaved) { if (selectedLanguage == "en") "CONFIGURATION SAVED • connection not tested" else "KONFIGURASI TERSIMPAN • belum dites koneksi" } else { if (selectedLanguage == "en") "Not saved" else "Belum disimpan" }, color = if (rtmpConfigSaved) Color(0xFF70D6A3) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Text(if (selectedLanguage == "en") "The stream key is stored in the app private storage. Do not share screenshots while the key is visible." else "Stream Key disimpan di penyimpanan privat aplikasi. Jangan bagikan screenshot saat kunci ditampilkan.", color = Muted, fontSize = 9.sp)
-                                }
-                            }
-                        }
-                        }
-                        Box(Modifier.fillMaxWidth().weight(1f)) { LiveAccessScreen() }
-                    }
-                    "Songs" -> SongRequestScreen(
-                        queue = songQueue, nowPlaying = songNowPlaying,
-                        commandInput = songCommandInput, onCommandInput = { songCommandInput = it },
-                        commandResult = songCommandResult, role = songRole, onRole = { songRole = it },
-                        playing = songPlaying, onTogglePlaying = { if (songPlaying) { songPlayer?.pause(); songPlaying = false } else { songPlayer?.let { runCatching { it.start(); songPlaying = true } } ?: songNowPlaying?.let { startSongPlayback(it) } } },
-                        onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
-                        onPickLocal = { localAudioPicker.launch(arrayOf("audio/*")) },
-                        enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
-                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it },
-                        cooldown = songCooldown, onCooldown = { songCooldown = it },
-                        rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
-                        onRunCommand = {
-                            val raw = songCommandInput.trim()
-                            val parts = raw.split(Regex("\\s+"), limit = 2)
-                            val cmd = parts.firstOrNull()?.lowercase().orEmpty()
-                            val arg = parts.getOrNull(1)?.trim().orEmpty()
-                            val fullAccess = songRole != "Viewer belum follow"
-                            when (cmd) {
-                                "!play" -> {
-                                    if (!songRequestsEnabled) songCommandResult = "Song Request sedang nonaktif."
-                                    else if (arg.isBlank()) songCommandResult = "Format: !play Judul Lagu - Penyanyi"
-                                    else if (songQueue.size >= songMaxQueue) songCommandResult = "Antrean penuh."
-                                    else {
-                                        val split = arg.lastIndexOf(" - ")
-                                        val query = if (split > 0) arg.substring(0, split).trim() + " " + arg.substring(split + 3).trim() else arg
-                                        songSearchBusy = true
-                                        songCommandResult = "Mencari lagu yang paling cocok…"
-                                        webhookScope.launch {
-                                            val match = withContext(Dispatchers.IO) { runCatching { searchAppleMusicPreview(query) }.getOrNull() }
-                                            songSearchBusy = false
-                                            if (match == null) songCommandResult = "Lagu tidak ditemukan atau preview tidak tersedia. Coba judul + penyanyi."
-                                            else if (songRejectDuplicates && (songQueue.any { it.title.equals(match.title, true) } || songNowPlaying?.title.equals(match.title, true))) songCommandResult = match.title + " sudah ada di antrean atau sedang diputar."
-                                            else { songQueue.add(match); songCommandResult = "Request cocok: " + match.title + " — " + match.artist + " (preview tersedia)."; if (songNowPlaying == null) playNextSong() }
-                                        }
-                                    }
-                                }
-                                "!skip", "!next" -> if (!f                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("id")); languageMenuExpanded = false
-                                        })
-                                        DropdownMenuItem(text = { Text("English") }, onClick = {
-                                            selectedLanguage = "en"; setupPrefs.edit().putString("language", "en").apply()
-                                            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en")); languageMenuExpanded = false
-                                        })
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text(if (selectedLanguage == "en") "ACCOUNT & STREAMING METHOD" else "AKUN DAN METODE SIARAN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(if (selectedLanguage == "en") "Login Method" else "Metode Login", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "TikTok account"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }.padding(vertical = 5.dp)) {
-                                    RadioButton(selected = streamMode == "TikTok account", onClick = { streamMode = "TikTok account" })
-                                    Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Color.White); Text(if (selectedLanguage == "en") "Sign in through TikTok official authorization" else "Login melalui halaman otorisasi resmi TikTok", color = Muted, fontSize = 10.sp) }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "Custom RTMP"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }.padding(vertical = 5.dp)) {
-                                    RadioButton(selected = streamMode == "Custom RTMP", onClick = { streamMode = "Custom RTMP" })
-                                    Column(Modifier.weight(1f)) { Text("Custom RTMP", color = Color.White); Text(if (selectedLanguage == "en") "Use only if your account provides a stream key" else "Gunakan hanya jika akun menyediakan stream key", color = Muted, fontSize = 10.sp) }
-                                }
-                                if (streamMode == "TikTok account") {
-                                    Text(if (tiktokConnected) { if (selectedLanguage == "en") "CONNECTED • TikTok" else "TERKONEKSI • TikTok" } else { if (selectedLanguage == "en") "NOT CONNECTED • TikTok" else "BELUM TERKONEKSI • TikTok" }, color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    if (tiktokConnected && tiktokDisplayName.isNotBlank()) Text(tiktokDisplayName, color = Color.White, fontSize = 12.sp)
-                                    if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
-                                    OutlinedButton(
-                                        onClick = onTikTokLogin,
-                                        enabled = !tiktokConnected && BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() && BuildConfig.TIKTOK_REDIRECT_URI.startsWith("https://") && BuildConfig.GEOZEN_OAUTH_BASE_URL.startsWith("https://"),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text(if (tiktokConnected) { if (selectedLanguage == "en") "TikTok connected" else "TikTok terhubung" } else if (selectedLanguage == "en") "Connect TikTok account" else "Hubungkan akun TikTok") }
-                                    OutlinedButton(onClick = { tab = "LIVE Access" }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Request LIVE Access" else "Ajukan Akses LIVE") }
-                                    OutlinedButton(onClick = { showLogoutConfirm = true }, enabled = tiktokConnected, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Log out of TikTok" else "Keluar dari TikTok") }
-                                } else {
-                                    OutlinedTextField(rtmpUrl, { rtmpUrl = it; rtmpConfigSaved = false }, label = { Text(if (selectedLanguage == "en") "RTMP server URL" else "URL Server RTMP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    OutlinedTextField(streamKey, { streamKey = it; rtmpConfigSaved = false }, label = { Text(if (selectedLanguage == "en") "Stream key" else "Kunci Stream") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
-                                    Button(onClick = {
-                                        val validUrl = rtmpUrl.trim().startsWith("rtmp://", true) || rtmpUrl.trim().startsWith("rtmps://", true)
-                                        if (!validUrl || streamKey.isBlank()) {
-                                            android.widget.Toast.makeText(context, if (selectedLanguage == "en") "Enter a valid RTMP URL (rtmp:// or rtmps://) and stream key." else "Masukkan URL RTMP (rtmp:// atau rtmps://) dan Stream Key.", android.widget.Toast.LENGTH_LONG).show()
-                                        } else {
-                                            setupPrefs.edit().putString("rtmp_url", rtmpUrl.trim()).putString("rtmp_key", streamKey.trim()).putBoolean("rtmp_saved", true).putString("stream_mode", "Custom RTMP").apply()
-                                            rtmpConfigSaved = true
-                                            android.widget.Toast.makeText(context, if (selectedLanguage == "en") "RTMP configuration saved on this device." else "Konfigurasi RTMP tersimpan di perangkat.", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Save & Apply RTMP" else "Simpan & Terapkan RTMP") }
-                                    Text(if (rtmpConfigSaved) { if (selectedLanguage == "en") "CONFIGURATION SAVED • connection not tested" else "KONFIGURASI TERSIMPAN • belum dites koneksi" } else { if (selectedLanguage == "en") "Not saved" else "Belum disimpan" }, color = if (rtmpConfigSaved) Color(0xFF70D6A3) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Text(if (selectedLanguage == "en") "The stream key is stored in the app private storage. Do not share screenshots while the key is visible." else "Stream Key disimpan di penyimpanan privat aplikasi. Jangan bagikan screenshot saat kunci ditampilkan.", color = Muted, fontSize = 9.sp)
-                                }
-                            }
-                        }
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
