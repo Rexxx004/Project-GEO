@@ -145,6 +145,7 @@ private class Layer(val id: Int, val type: String) {
     var cameraFacing by mutableStateOf("Back")
     var cameraShape by mutableStateOf("Rectangle")
     var browserRefreshSeconds by mutableFloatStateOf(0f)
+    var captureArea by mutableStateOf("Seluruh layar")
     var visible by mutableStateOf(true)
     var locked by mutableStateOf(false)
 }
@@ -161,7 +162,7 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("scrollDirection", layer.scrollDirection).put("entranceAnimation", layer.entranceAnimation).put("exitAnimation", layer.exitAnimation)
                     .put("durationSeconds", layer.durationSeconds.toDouble()).put("eventGift", layer.eventGift).put("eventFollow", layer.eventFollow)
                     .put("eventLike", layer.eventLike).put("eventShare", layer.eventShare).put("eventComment", layer.eventComment).put("eventJoin", layer.eventJoin)
-                    .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble())
+                    .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble()).put("captureArea", layer.captureArea)
                     .put("visible", layer.visible).put("locked", layer.locked))
             }
         }))
@@ -187,7 +188,7 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.eventGift = v.optBoolean("eventGift", true); it.eventFollow = v.optBoolean("eventFollow", true); it.eventLike = v.optBoolean("eventLike", false)
                     it.eventShare = v.optBoolean("eventShare", false); it.eventComment = v.optBoolean("eventComment", false); it.eventJoin = v.optBoolean("eventJoin", false)
                     it.cameraFacing = v.optString("cameraFacing", "Back"); it.cameraShape = v.optString("cameraShape", "Rectangle")
-                    it.browserRefreshSeconds = v.optDouble("browserRefreshSeconds", 0.0).toFloat()
+                    it.browserRefreshSeconds = v.optDouble("browserRefreshSeconds", 0.0).toFloat(); it.captureArea = v.optString("captureArea", "Seluruh layar")
                     it.visible = v.optBoolean("visible", true); it.locked = v.optBoolean("locked", false)
                 }
                 preset.layers.add(layer)
@@ -203,7 +204,8 @@ private data class LayerSnapshot(
     val scrollDirection: String = "Kiri ke kanan", val entranceAnimation: String = "Fade", val exitAnimation: String = "Fade",
     val durationSeconds: Float = 5f, val eventGift: Boolean = true, val eventFollow: Boolean = true, val eventLike: Boolean = false,
     val eventShare: Boolean = false, val eventComment: Boolean = false, val eventJoin: Boolean = false,
-    val cameraFacing: String = "Back", val cameraShape: String = "Rectangle", val browserRefreshSeconds: Float = 0f
+    val cameraFacing: String = "Back", val cameraShape: String = "Rectangle", val browserRefreshSeconds: Float = 0f,
+    val captureArea: String = "Seluruh layar"
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
@@ -530,7 +532,7 @@ private fun GeoApp() {
                                 it.entranceAnimation = item.entranceAnimation; it.exitAnimation = item.exitAnimation; it.durationSeconds = item.durationSeconds
                                 it.eventGift = item.eventGift; it.eventFollow = item.eventFollow; it.eventLike = item.eventLike
                                 it.eventShare = item.eventShare; it.eventComment = item.eventComment; it.eventJoin = item.eventJoin
-                                it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds
+                                it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds; it.captureArea = item.captureArea
                             }) }
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
@@ -546,7 +548,7 @@ private fun GeoApp() {
                                 it.entranceAnimation = oldLayer.entranceAnimation; it.exitAnimation = oldLayer.exitAnimation; it.durationSeconds = oldLayer.durationSeconds
                                 it.eventGift = oldLayer.eventGift; it.eventFollow = oldLayer.eventFollow; it.eventLike = oldLayer.eventLike
                                 it.eventShare = oldLayer.eventShare; it.eventComment = oldLayer.eventComment; it.eventJoin = oldLayer.eventJoin
-                                it.cameraFacing = oldLayer.cameraFacing; it.cameraShape = oldLayer.cameraShape; it.browserRefreshSeconds = oldLayer.browserRefreshSeconds
+                                it.cameraFacing = oldLayer.cameraFacing; it.cameraShape = oldLayer.cameraShape; it.browserRefreshSeconds = oldLayer.browserRefreshSeconds; it.captureArea = oldLayer.captureArea
                             }) }
                             presets.add(cp); activePresetIndex = presets.lastIndex; selected = -1
                         },
@@ -1010,7 +1012,7 @@ private fun Editor(
     fun capture() = EditorSnapshot(width, height, layers.map { it -> LayerSnapshot(
         it.id, it.type, it.detail, it.x, it.y, it.visible, it.locked, it.width, it.height, it.scale, it.rotation, it.opacity,
         it.textSize, it.textColor, it.scrollSpeed, it.scrollDirection, it.entranceAnimation, it.exitAnimation, it.durationSeconds,
-        it.eventGift, it.eventFollow, it.eventLike, it.eventShare, it.eventComment, it.eventJoin, it.cameraFacing, it.cameraShape, it.browserRefreshSeconds
+        it.eventGift, it.eventFollow, it.eventLike, it.eventShare, it.eventComment, it.eventJoin, it.cameraFacing, it.cameraShape, it.browserRefreshSeconds, it.captureArea
     ) })
     fun checkpoint() {
         undoStack.add(capture())
@@ -1256,8 +1258,9 @@ private fun Editor(
                                     }
                                     "Screen Capture", "Game Capture" -> {
                                         OverlaySettingsGroup("Tampilan Capture", "Atur cara gambar layar mengisi area layer di canvas.") {
+                                            ChoiceSetting("Area tangkapan", item.captureArea, listOf("Seluruh layar"), "Tangkap seluruh tampilan perangkat, termasuk game dan elemen layar yang terlihat.") { checkpoint(); item.captureArea = it }
                                             ChoiceSetting("Mode tampilan", captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { captureFitMode = it }
-                                            Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Game Capture ditujukan untuk menampilkan gameplay saat LIVE.", color = Muted, fontSize = 9.sp)
+                                            Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Area yang ditangkap adalah seluruh layar, bukan hanya satu aplikasi.", color = Muted, fontSize = 9.sp)
                                         }
                                         OverlaySettingsGroup("Catatan Sumber", "Status kemampuan sumber video saat ini.") {
                                             Text("Preview Editor hanya placeholder 2D. Saat alur LIVE diaktifkan, GEOZEN akan meminta izin Android lalu menjalankan capture otomatis sebagai sumber overlay. Integrasi ke komposisi dan encoder LIVE masih perlu diselesaikan.", color = Muted, fontSize = 9.sp)
