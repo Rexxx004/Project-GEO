@@ -56,5 +56,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.zxing:core:3.5.3")
+    // Android screen/audio encoding and RTMP transport engine (custom RTMP fallback).
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
