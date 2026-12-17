@@ -133,6 +133,10 @@ private fun GeoApp() {
     var encoder by remember { mutableStateOf("Auto") }
     var deviceReport by remember { mutableStateOf<List<String>>(emptyList()) }
     var deviceTestExpanded by remember { mutableStateOf(false) }
+    var recommendedResolution by remember { mutableStateOf("720p") }
+    var recommendedFps by remember { mutableStateOf("30") }
+    var recommendedBitrate by remember { mutableStateOf("2500") }
+    var hasNetworkRecommendation by remember { mutableStateOf(false) }
     var micVolume by remember { mutableFloatStateOf(.8f) }
     var gameVolume by remember { mutableFloatStateOf(.8f) }
     var musicVolume by remember { mutableFloatStateOf(.45f) }
@@ -301,42 +305,7 @@ private fun GeoApp() {
                         Text("Stream", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Kontrol integrasi LIVE dan webhook.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(13.dp))
-                        Text("WEBHOOKS & INTEGRATIONS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("Webhook endpoint", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                OutlinedTextField(webhookUrl, { webhookUrl = it; webhookStatus = "Belum diuji" }, label = { Text("https://your-server.com/webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                Spacer(Modifier.height(8.dp))
-                                Text("Events to forward", color = Muted, fontSize = 11.sp)
-                                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(webhookGift, { webhookGift = it }); Text("Gift", color = Color.White); Spacer(Modifier.width(10.dp)); Checkbox(webhookFollow, { webhookFollow = it }); Text("Follow", color = Color.White) }
-                                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(webhookLike, { webhookLike = it }); Text("Like", color = Color.White); Spacer(Modifier.width(10.dp)); Checkbox(webhookShare, { webhookShare = it }); Text("Share", color = Color.White) }
-                                Button(onClick = {
-                                    if (!webhookUrl.startsWith("https://")) webhookStatus = "Gunakan URL HTTPS yang valid."
-                                    else {
-                                        webhookStatus = "Mengirim test..."
-                                        webhookScope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                try {
-                                                    val connection = URL(webhookUrl).openConnection() as HttpURLConnection
-                                                    connection.requestMethod = "POST"
-                                                    connection.connectTimeout = 7000
-                                                    connection.readTimeout = 7000
-                                                    connection.doOutput = true
-                                                    connection.setRequestProperty("Content-Type", "application/json")
-                                                    connection.outputStream.use { it.write("{\"event\":\"geo.webhook.test\",\"source\":\"GEOZEN\"}".toByteArray()) }
-                                                    val code = connection.responseCode
-                                                    connection.disconnect()
-                                                    "HTTP $code"
-                                                } catch (e: Exception) { "Gagal: " + (e.message ?: "koneksi error") }
-                                            }
-                                            webhookStatus = result
-                                        }
-                                    }
-                                }, enabled = webhookUrl.startsWith("https://")) { Text("Test Webhook") }
-                                Text("Status: $webhookStatus", color = Muted, fontSize = 10.sp)
-                                Text("Test ini mengirim payload uji. Event Gift/Follow/Like/Share LIVE belum diteruskan sampai sumber event TikTok resmi terhubung.", color = Muted, fontSize = 10.sp)
-                            }
-                        }
+                        IntegrationCenter()
                         Spacer(Modifier.height(12.dp))
                         Text("LIVE CONNECTION", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
@@ -400,6 +369,27 @@ private fun GeoApp() {
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                                     deviceReport.forEach { Text(it, color = if (it.startsWith("Catatan:")) Muted else Color.White, fontSize = 10.sp) }
                                     TextButton(onClick = { deviceTestExpanded = false }) { Text("Tutup hasil") }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        NetworkSpeedTest { recResolution, recFps, recBitrate ->
+                            recommendedResolution = recResolution
+                            recommendedFps = recFps
+                            recommendedBitrate = recBitrate
+                            hasNetworkRecommendation = true
+                        }
+                        if (hasNetworkRecommendation) {
+                            Surface(color = Color(0xFF30291D), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("REKOMENDASI JARINGAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Rekomendasi berdasarkan hasil upload speed saja. Kemampuan encoder HP tetap harus diperiksa terpisah.", color = Muted, fontSize = 10.sp)
+                                    Button(onClick = {
+                                        outputResolution = recommendedResolution
+                                        fps = recommendedFps
+                                        bitrate = recommendedBitrate
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Apply Network Recommendation") }
                                 }
                             }
                         }
