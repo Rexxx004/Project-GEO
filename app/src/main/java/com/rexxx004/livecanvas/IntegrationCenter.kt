@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -12,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -25,24 +28,28 @@ private val IPanel = Color(0xFF171E2A)
 private val IAccent = Color(0xFFE0B15A)
 private val IMuted = Color(0xFF929DB0)
 
+private data class HookConfig(val id: Int, val name: String, val endpoint: String, val key: String)
+
 @Composable
 fun IntegrationCenter() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("INTEGRASI TERPISAH", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text("Setiap layanan punya status, pilihan event, dan Auto Activate sendiri. Koneksi produksi memerlukan API/akses resmi dari masing-masing penyedia.", color = IMuted, fontSize = 11.sp)
-        ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.")
-        ProviderIntegrationCard("Saweria", "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), "Integrasi API Saweria perlu kredensial resmi.")
-        ProviderIntegrationCard("Socialbus", "Alert dan event layanan", listOf("Support / Donation", "Milestone"), "Integrasi Socialbus perlu dokumentasi dan kredensial resmi.")
-        ProviderIntegrationCard("Tako", "Alert donasi dan event", listOf("Donation", "Membership / Event"), "Integrasi Tako perlu API atau konektor resmi.")
-        ProviderIntegrationCard("Custom Webhook", "Endpoint milik sendiri", listOf("Test event"), "Endpoint dapat diuji terpisah; event LIVE belum otomatis tersedia.")
+        Text("Setiap layanan memiliki URL dan key sendiri. Simpan kredensial hanya di perangkat; koneksi LIVE tetap memerlukan API resmi penyedia.", color = IMuted, fontSize = 11.sp)
+        ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
+        ProviderIntegrationCard("Saweria", "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true)
+        ProviderIntegrationCard("Socialbus", "Alert dan event layanan", listOf("Support / Donation", "Milestone"), "Perlu URL webhook dan kredensial sesuai dokumentasi Socialbus.", true)
+        ProviderIntegrationCard("Tako", "Alert donasi dan event", listOf("Donation", "Membership / Event"), "Perlu URL webhook dan kredensial sesuai dokumentasi Tako.", true)
+        CustomWebhookManager()
     }
 }
 
 @Composable
-private fun ProviderIntegrationCard(name: String, subtitle: String, events: List<String>, note: String) {
+private fun ProviderIntegrationCard(name: String, subtitle: String, events: List<String>, note: String, credentialFields: Boolean) {
     var expanded by remember(name) { mutableStateOf(false) }
     var autoActivate by remember(name) { mutableStateOf(true) }
     var endpoint by remember(name) { mutableStateOf("") }
+    var apiKey by remember(name) { mutableStateOf("") }
+    var revealKey by remember(name) { mutableStateOf(false) }
     var status by remember(name) { mutableStateOf("Belum terhubung") }
     var selectedEvents by remember(name) { mutableStateOf(events.toSet()) }
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -53,10 +60,10 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     Text(subtitle, color = IMuted, fontSize = 10.sp)
                     Text(status, color = Color(0xFFFFC16B), fontSize = 10.sp)
                 }
-                Switch(checked = autoActivate, onCheckedChange = { autoActivate = it }, enabled = true)
+                Switch(checked = autoActivate, onCheckedChange = { autoActivate = it })
                 IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
             }
-            Text(if (autoActivate) "Auto Activate: ON saat LIVE (jika sudah terhubung)" else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
+            Text(if (autoActivate) "Auto Activate: ON (setelah koneksi tersedia)" else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
             if (expanded) {
                 Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                 events.forEach { event ->
@@ -67,17 +74,85 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                         Text(event, color = Color.White, fontSize = 11.sp)
                     }
                 }
-                if (name == "Custom Webhook") {
-                    OutlinedTextField(endpoint, { endpoint = it; status = "Belum diuji" }, label = { Text("HTTPS endpoint") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (credentialFields) {
+                    OutlinedTextField(endpoint, { endpoint = it; status = "Belum diuji" }, label = { Text("Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(apiKey, { apiKey = it; status = "Belum diuji" }, label = { Text("API / Secret Key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
+                    Text(note, color = IMuted, fontSize = 10.sp)
                     OutlinedButton(onClick = {
-                        status = if (endpoint.startsWith("https://")) "Endpoint tersimpan lokal; test koneksi belum dijalankan." else "Masukkan URL HTTPS."
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Simpan endpoint") }
+                        status = when {
+                            !endpoint.startsWith("https://") -> "Masukkan URL HTTPS yang valid."
+                            else -> "Konfigurasi tersimpan di sesi ini; belum diverifikasi ke API penyedia."
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Simpan konfigurasi") }
                 } else {
                     Text(note, color = IMuted, fontSize = 10.sp)
-                    OutlinedButton(onClick = { status = "Menunggu API / kredensial resmi" }, modifier = Modifier.fillMaxWidth()) { Text("Connect account • setup required") }
+                    OutlinedButton(onClick = { status = "Menunggu OAuth / akses LIVE Events resmi" }, modifier = Modifier.fillMaxWidth()) { Text("Hubungkan akun TikTok") }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CustomWebhookManager() {
+    var hooks by remember { mutableStateOf(listOf(HookConfig(1, "Webhook 1", "", ""))) }
+    var nextId by remember { mutableIntStateOf(2) }
+    var status by remember { mutableStateOf("Belum diuji") }
+    val scope = rememberCoroutineScope()
+    var testingId by remember { mutableIntStateOf(-1) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        hooks.forEachIndexed { index, hook ->
+            var expanded by remember(hook.id) { mutableStateOf(true) }
+            var reveal by remember(hook.id) { mutableStateOf(false) }
+            Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(hook.name, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
+                        IconButton(onClick = { hooks = hooks.filterNot { it.id == hook.id } }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                    }
+                    if (expanded) {
+                        OutlinedTextField(hook.name, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(name = value) else it } }, label = { Text("Nama webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(hook.endpoint, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(endpoint = value) else it }; status = "Belum diuji" }, label = { Text("HTTPS endpoint") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(hook.key, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(key = value) else it } }, label = { Text("Secret / API key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") } })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (testingId == hook.id) "Testing..." else status, color = IMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            OutlinedButton(onClick = {
+                                if (!hook.endpoint.startsWith("https://")) status = "URL HTTPS tidak valid."
+                                else {
+                                    testingId = hook.id
+                                    scope.launch {
+                                        val response = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val conn = URL(hook.endpoint).openConnection() as HttpURLConnection
+                                                conn.requestMethod = "GET"
+                                                conn.connectTimeout = 5000
+                                                conn.readTimeout = 5000
+                                                if (hook.key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer ${hook.key}")
+                                                val code = conn.responseCode
+                                                conn.disconnect()
+                                                code
+                                            }
+                                        }
+                                        status = if (response.isSuccess) "HTTP ${response.getOrNull()} • endpoint merespons (GET)" else "Test gagal: ${response.exceptionOrNull()?.message ?: "koneksi gagal"}"
+                                        testingId = -1
+                                    }
+                                }
+                            }, enabled = testingId != hook.id) { Text("Test") }
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = { hooks = hooks + HookConfig(nextId++, "Webhook ${nextId - 1}", "", "") }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Tambah Custom Webhook")
+        }
+        Text("Test hanya memeriksa respons HTTP GET. Ini belum membuktikan format event atau autentikasi POST kompatibel dengan layanan.", color = IMuted, fontSize = 10.sp)
     }
 }
 
@@ -91,8 +166,8 @@ fun NetworkSpeedTest(onRecommendation: (String, String, String) -> Unit) {
     val scope = rememberCoroutineScope()
     Surface(color = IPanel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text("Wi-Fi Upload Speed Test", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Mengukur throughput internet melalui endpoint uji Cloudflare. Hasil bergantung pada rute server dan kondisi jaringan.", color = IMuted, fontSize = 10.sp)
+            Text("Network Test", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Throughput melalui endpoint Cloudflare. Ping adalah latensi HTTP perkiraan; jitter dan packet loss belum diukur.", color = IMuted, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Upload", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
@@ -146,17 +221,14 @@ fun NetworkSpeedTest(onRecommendation: (String, String, String) -> Unit) {
                             else -> Triple("480p", "24", "700")
                         }
                         onRecommendation(rec.first, rec.second, rec.third)
-                        result = "Tes selesai. Rekomendasi awal memakai 65% dari upload terukur sebagai cadangan."
-                    } else {
-                        result = "Tes gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
-                    }
+                        result = "Tes selesai. Rekomendasi memakai 65% dari upload terukur sebagai cadangan."
+                    } else result = "Tes gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
                     running = false
                 }
             }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Testing..." else "Test Upload & Download")
+                Icon(Icons.Default.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Testing..." else "Test Network")
             }
             result?.let { Text(it, color = IMuted, fontSize = 10.sp) }
-            Text("Catatan: hasil speed test bukan jaminan kestabilan LIVE. Tes ulang pada jaringan dan lokasi yang akan dipakai siaran.", color = IMuted, fontSize = 10.sp)
         }
     }
 }
