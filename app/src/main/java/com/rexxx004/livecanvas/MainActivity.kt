@@ -33,6 +33,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 private fun scanDeviceCapabilities(): List<String> {
     val lines = mutableListOf<String>()
@@ -70,7 +75,7 @@ private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
 private val Accent = Color(0xFF8B6CFF)
 private val Muted = Color(0xFF929DB0)
-private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background")
+private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background", "TikTok LIVE Event", "Now Playing", "Song Queue", "Song Request Alert")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -81,6 +86,10 @@ private class Layer(val id: Int, val type: String) {
         "Camera" -> "CAMERA • permission required"
         "Image / Logo" -> "IMAGE • choose file next"
         "Alert" -> "NEW FOLLOWER • preview"
+        "TikTok LIVE Event" -> "LIVE EVENT • Gift / Follow"
+        "Now Playing" -> "NOW PLAYING • About You — The 1975"
+        "Song Queue" -> "SONG QUEUE • upcoming requests"
+        "Song Request Alert" -> "SONG REQUEST • @viewer"
         else -> "BACKGROUND"
     }
     var x by mutableFloatStateOf(.08f)
@@ -91,6 +100,7 @@ private class Layer(val id: Int, val type: String) {
 private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
 private data class LayerSnapshot(val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean)
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
+private data class SongRequest(val title: String, val artist: String, val requester: String)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,6 +116,7 @@ private fun GeoApp() {
     var resolutionDialog by remember { mutableStateOf(false) }
     val presets = remember { mutableStateListOf(OverlayPreset("Main")) }
     var activePresetIndex by remember { mutableIntStateOf(0) }
+    var outputPresetIndex by remember { mutableIntStateOf(0) }
     val activePreset = presets[activePresetIndex.coerceIn(0, presets.lastIndex)]
     val layers = activePreset.layers
     var nextId by remember { mutableIntStateOf(1) }
@@ -137,15 +148,34 @@ private fun GeoApp() {
     var noiseReductionLevel by remember { mutableFloatStateOf(.65f) }
     var noiseGateLevel by remember { mutableFloatStateOf(.35f) }
     var compressorLevel by remember { mutableFloatStateOf(.5f) }
+    var limiterThreshold by remember { mutableFloatStateOf(.85f) }
+    var webhookUrl by remember { mutableStateOf("") }
+    var webhookStatus by remember { mutableStateOf("Belum diuji") }
+    var webhookGift by remember { mutableStateOf(true) }
+    var webhookFollow by remember { mutableStateOf(true) }
+    var webhookLike by remember { mutableStateOf(false) }
+    var webhookShare by remember { mutableStateOf(false) }
+    val songQueue = remember { mutableStateListOf<SongRequest>() }
+    var songNowPlaying by remember { mutableStateOf<SongRequest?>(null) }
+    var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
+    var songCommandResult by remember { mutableStateOf("Mode demo: komentar LIVE belum terhubung.") }
+    var songRole by remember { mutableStateOf("Viewer belum follow") }
+    var songPlaying by remember { mutableStateOf(true) }
+    var songRequestsEnabled by remember { mutableStateOf(true) }
+    var songMaxQueue by remember { mutableIntStateOf(10) }
+    var songCooldown by remember { mutableIntStateOf(30) }
+    var songRejectDuplicates by remember { mutableStateOf(true) }
+    val webhookScope = rememberCoroutineScope()
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Scaffold(containerColor = Bg, bottomBar = {
             if (tab != "Editor") NavigationBar(containerColor = Panel) {
-                listOf("Studio", "Editor", "Stream", "Settings").forEach { name ->
+                listOf("Studio", "Editor", "Stream", "Songs", "Settings").forEach { name ->
                     val icon = when (name) {
                         "Studio" -> Icons.Default.Home
                         "Editor" -> Icons.Default.Layers
                         "Stream" -> Icons.Default.LiveTv
+                        "Songs" -> Icons.Default.MusicNote
                         else -> Icons.Default.Settings
                     }
                     NavigationBarItem(selected = tab == name, onClick = { tab = name },
@@ -200,7 +230,7 @@ private fun GeoApp() {
                         Text("Preview editor dapat diuji tanpa stream key. Screen capture dan encoder masuk tahap integrasi berikutnya.", color = Muted, fontSize = 10.sp)
                     }
                     "Editor" -> Editor(
-                        w, h, layers, selected, presets.toList(), activePresetIndex,
+                        w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
                         onBack = { tab = "Studio" },
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
@@ -209,6 +239,7 @@ private fun GeoApp() {
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
+                        onSetOutputPreset = { i -> outputPresetIndex = i },
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
                         onDuplicate = {
                             val cp = OverlayPreset("${activePreset.name} Copy", w, h)
@@ -227,67 +258,129 @@ private fun GeoApp() {
                             if (i >= 0 && j in layers.indices) { val item = layers.removeAt(i); layers.add(j, item) }
                         }
                     )
-                    "Stream" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Text("Stream setup", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("TikTok account sebagai jalur utama, RTMP sebagai alternatif.", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.height(13.dp))
-                        listOf("TikTok account", "Custom RTMP").forEach { option ->
-                            Surface(color = if (streamMode == option) Color(0xFF292342) else Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    RadioButton(streamMode == option, { streamMode = option })
-                                    Column {
-                                        Text(option, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text(if (option == "TikTok account") "Login resmi; LIVE publishing perlu akses resmi TikTok." else "Masukkan URL dan key jika akun menyediakannya.", color = Muted, fontSize = 10.sp)
+                    "Songs" -> SongRequestScreen(
+                        queue = songQueue, nowPlaying = songNowPlaying,
+                        commandInput = songCommandInput, onCommandInput = { songCommandInput = it },
+                        commandResult = songCommandResult, role = songRole, onRole = { songRole = it },
+                        playing = songPlaying, onTogglePlaying = { songPlaying = !songPlaying },
+                        enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
+                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it },
+                        cooldown = songCooldown, onCooldown = { songCooldown = it },
+                        rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
+                        onRunCommand = {
+                            val raw = songCommandInput.trim()
+                            val parts = raw.split(Regex("\\s+"), limit = 2)
+                            val cmd = parts.firstOrNull()?.lowercase().orEmpty()
+                            val arg = parts.getOrNull(1)?.trim().orEmpty()
+                            val fullAccess = songRole != "Viewer belum follow"
+                            when (cmd) {
+                                "!play" -> {
+                                    if (!songRequestsEnabled) songCommandResult = "Song Request sedang nonaktif."
+                                    else if (arg.isBlank()) songCommandResult = "Format: !play Judul Lagu - Penyanyi"
+                                    else if (songQueue.size >= songMaxQueue) songCommandResult = "Antrean penuh."
+                                    else {
+                                        val split = arg.lastIndexOf(" - ")
+                                        val title = if (split > 0) arg.substring(0, split).trim() else arg
+                                        val artist = if (split > 0) arg.substring(split + 3).trim() else "Penyanyi tidak disebutkan"
+                                        if (songRejectDuplicates && (songQueue.any { it.title.equals(title, true) } || songNowPlaying?.title.equals(title, true))) songCommandResult = "Lagu sudah ada di antrean atau sedang diputar."
+                                        else { songQueue.add(SongRequest(title, artist, "viewer")); songCommandResult = "Request diterima: " + title + " — " + artist }
                                     }
                                 }
-                            }
-                            Spacer(Modifier.height(7.dp))
-                        }
-                        if (streamMode == "TikTok account") {
-                            Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp)) {
-                                    Text("TikTok account", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("Belum terhubung", color = Color(0xFFFFC16B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Text("Login Kit belum dikonfigurasi. Login TikTok juga tidak otomatis memberi izin untuk memulai LIVE dari aplikasi pihak ketiga.", color = Muted, fontSize = 11.sp)
-                                    Spacer(Modifier.height(8.dp))
-                                    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("TikTok Login • setup required") }
-                                }
-                            }
-                        } else {
-                            Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    OutlinedTextField(rtmpUrl, { rtmpUrl = it }, label = { Text("RTMP server URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    Spacer(Modifier.height(7.dp))
-                                    OutlinedTextField(streamKey, { streamKey = it }, label = { Text("Stream key") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                        visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                                        trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
-                                    Text("Belum tersimpan permanen dan belum digunakan untuk streaming.", color = Muted, fontSize = 10.sp)
-                                }
+                                "!skip" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songCommandResult = "Skip diproses (demo)." }
+                                "!queue" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else songCommandResult = if (songQueue.isEmpty()) "Antrean kosong." else songQueue.mapIndexed { i, q -> (i + 1).toString() + ". " + q.title + " — " + q.artist }.joinToString("\n")
+                                "!np" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else songCommandResult = songNowPlaying?.let { "Now playing: " + it.title + " — " + it.artist } ?: "Belum ada lagu yang diputar."
+                                "!remove" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else if (songQueue.isNotEmpty()) { songQueue.removeAt(songQueue.lastIndex); songCommandResult = "Request terakhir dihapus (demo)." } else songCommandResult = "Antrean kosong."
+                                "!clear" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songQueue.clear(); songCommandResult = "Antrean dikosongkan (demo)." }
+                                "!pause" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songPlaying = false; songCommandResult = "Playback dijeda (demo)." }
+                                "!resume" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songPlaying = true; songCommandResult = "Playback dilanjutkan (demo)." }
+                                "!help" -> songCommandResult = if (fullAccess) "Command: !play, !skip, !queue, !np, !remove, !clear, !pause, !resume, !help" else "Command tersedia: !play. Follow untuk akses penuh."
+                                else -> songCommandResult = "Command tidak dikenal. Gunakan !help."
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                    )
+                    "Stream" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Text("Stream", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Kontrol integrasi LIVE dan webhook.", color = Muted, fontSize = 11.sp)
+                        Spacer(Modifier.height(13.dp))
+                        Text("WEBHOOKS & INTEGRATIONS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Webhook endpoint", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                OutlinedTextField(webhookUrl, { webhookUrl = it; webhookStatus = "Belum diuji" }, label = { Text("https://your-server.com/webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Spacer(Modifier.height(8.dp))
+                                Text("Events to forward", color = Muted, fontSize = 11.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(webhookGift, { webhookGift = it }); Text("Gift", color = Color.White); Spacer(Modifier.width(10.dp)); Checkbox(webhookFollow, { webhookFollow = it }); Text("Follow", color = Color.White) }
+                                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(webhookLike, { webhookLike = it }); Text("Like", color = Color.White); Spacer(Modifier.width(10.dp)); Checkbox(webhookShare, { webhookShare = it }); Text("Share", color = Color.White) }
+                                Button(onClick = {
+                                    if (!webhookUrl.startsWith("https://")) webhookStatus = "Gunakan URL HTTPS yang valid."
+                                    else {
+                                        webhookStatus = "Mengirim test..."
+                                        webhookScope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                try {
+                                                    val connection = URL(webhookUrl).openConnection() as HttpURLConnection
+                                                    connection.requestMethod = "POST"
+                                                    connection.connectTimeout = 7000
+                                                    connection.readTimeout = 7000
+                                                    connection.doOutput = true
+                                                    connection.setRequestProperty("Content-Type", "application/json")
+                                                    connection.outputStream.use { it.write("{\"event\":\"geo.webhook.test\",\"source\":\"Project GEO\"}".toByteArray()) }
+                                                    val code = connection.responseCode
+                                                    connection.disconnect()
+                                                    "HTTP $code"
+                                                } catch (e: Exception) { "Gagal: " + (e.message ?: "koneksi error") }
+                                            }
+                                            webhookStatus = result
+                                        }
+                                    }
+                                }, enabled = webhookUrl.startsWith("https://")) { Text("Test Webhook") }
+                                Text("Status: $webhookStatus", color = Muted, fontSize = 10.sp)
+                                Text("Test ini mengirim payload uji. Event Gift/Follow/Like/Share LIVE belum diteruskan sampai sumber event TikTok resmi terhubung.", color = Muted, fontSize = 10.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("LIVE CONNECTION", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Status: OFFLINE", color = Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold)
+                                Text("Pilih akun TikTok atau RTMP di Settings. Publishing LIVE dan event chat membutuhkan izin/API resmi.", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Text("TIKTOK LIVE EVENTS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
-                                Text("Event connection: Not connected", color = Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text("Event source: Not connected", color = Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 listOf("Gift / Coins", "New follower", "Like / interaction", "Share").forEach { event ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Notifications, null, tint = Accent, modifier = Modifier.size(17.dp))
-                                        Spacer(Modifier.width(8.dp)); Text(event, color = Color.White, fontSize = 11.sp)
-                                        Spacer(Modifier.weight(1f)); Text("Waiting for official API", color = Muted, fontSize = 9.sp)
-                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Notifications, null, tint = Accent, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)); Text(event, color = Color.White, fontSize = 11.sp); Spacer(Modifier.weight(1f)); Text("API access required", color = Muted, fontSize = 9.sp) }
                                 }
-                                Text("Event preview is placeholder until TikTok LIVE Events access is approved and connected.", color = Muted, fontSize = 10.sp)
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Surface(color = Color(0xFF292342), shape = RoundedCornerShape(9.dp)) {
-                            Text("STATUS: OFFLINE • Belum ada koneksi siaran aktif.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp))
-                        }
+                        Surface(color = Color(0xFF292342), shape = RoundedCornerShape(9.dp)) { Text("Webhook test tersedia; forwarding event LIVE menunggu integrasi resmi.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp)) }
                     }
-                    else -> Column(Modifier.fillMaxSize()) {
+                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(12.dp))
+                        Text("STREAMING ACCOUNT & METHOD", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("TikTok account", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Belum terhubung • Login Kit belum dikonfigurasi", color = Color(0xFFFFC16B), fontSize = 11.sp)
+                                Text("Login resmi perlu TikTok OAuth/SDK dan backend token yang aman. Login belum bisa diaktifkan tanpa Client Key, redirect URI, dan konfigurasi developer.", color = Muted, fontSize = 10.sp)
+                                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Login with TikTok • setup required") }
+                                Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
+                                Text("Streaming method", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                listOf("TikTok account", "Custom RTMP").forEach { option ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(streamMode == option, { streamMode = option }); Column { Text(option, color = Color.White); Text(if (option == "TikTok account") "Direct LIVE perlu izin publikasi resmi." else "Gunakan hanya jika akun menyediakan stream key.", color = Muted, fontSize = 10.sp) } }
+                                }
+                                if (streamMode == "Custom RTMP") {
+                                    OutlinedTextField(rtmpUrl, { rtmpUrl = it }, label = { Text("RTMP server URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    OutlinedTextField(streamKey, { streamKey = it }, label = { Text("Stream key") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) { Text("Default canvas", color = Color.White); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
@@ -346,6 +439,7 @@ private fun GeoApp() {
                                     }
                                 }
                                 if (audioMixerExpanded) {
+                                    Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                                     @Composable
                                     fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onMute: () -> Unit) {
                                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -394,6 +488,8 @@ private fun GeoApp() {
                                             Text("Limiter", color = Color.White, modifier = Modifier.weight(1f))
                                             Checkbox(checked = limiter, onCheckedChange = { limiter = it })
                                         }
+                                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Limiter threshold", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f)); Text("${(limiterThreshold * 100).toInt()}%", color = Accent, fontSize = 11.sp) }
+                                        Slider(value = limiterThreshold, onValueChange = { limiterThreshold = it }, enabled = limiter)
                                         Text("Mic Gain", color = Muted, fontSize = 11.sp)
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Slider(value = micGain, onValueChange = { micGain = it }, modifier = Modifier.weight(1f))
@@ -404,6 +500,7 @@ private fun GeoApp() {
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                                     mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it }, { gameMuted = !gameMuted })
                                     mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it }, { musicMuted = !musicMuted })
+                                    }
                                 }
                             }
                         }
@@ -433,12 +530,89 @@ private fun GeoApp() {
     }
 }
 
+@Composable
+private fun SongRequestScreen(
+    queue: List<SongRequest>, nowPlaying: SongRequest?,
+    commandInput: String, onCommandInput: (String) -> Unit, commandResult: String,
+    role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
+    enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
+    cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
+    onRunCommand: () -> Unit
+) {
+    var roleMenu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp)) {
+        Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("Command penonton dan antrean lagu.", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold); Text(if (enabled) "Aktif (demo lokal)" else "Nonaktif", color = Muted, fontSize = 10.sp) }
+                    Switch(checked = enabled, onCheckedChange = onEnabled)
+                }
+                Text("Hak akses command", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Host dan moderator: full akses. Viewer yang follow: full akses. Viewer belum follow: hanya !play.", color = Muted, fontSize = 10.sp)
+                Box {
+                    OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Simulasi role: " + role, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null) }
+                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                        listOf("Host", "Moderator", "Viewer sudah follow", "Viewer belum follow").forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { onRole(item); roleMenu = false }) }
+                    }
+                }
+                OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
+                Text(commandResult, color = Accent, fontSize = 10.sp)
+                Text("Mode demo: command diproses dari input ini. Membaca komentar LIVE otomatis belum aktif karena API komentar TikTok belum terhubung.", color = Muted, fontSize = 10.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Playback & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (playing) "Playback demo berjalan" else "Playback demo dijeda", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onTogglePlaying) { Text(if (playing) "Pause" else "Resume") }
+                }
+                Divider(color = Color(0xFF30394A))
+                Text("UP NEXT • " + queue.size, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (queue.isEmpty()) Text("Belum ada request.", color = Muted, fontSize = 11.sp)
+                queue.forEachIndexed { index, item ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((index + 1).toString() + ".", color = Muted, fontSize = 11.sp)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(item.title, color = Color.White, fontSize = 12.sp)
+                            Text(item.artist + " • " + item.requester, color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Request rules", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Maksimal antrean: " + maxQueue, color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..30f, modifier = Modifier.weight(1f)) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cooldown: " + cooldown + " detik", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, modifier = Modifier.weight(1f)) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Tolak lagu duplikat", color = Color.White, modifier = Modifier.weight(1f), fontSize = 11.sp); Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Commands", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("!play Judul Lagu - Penyanyi  •  !play Judul Lagu\n!skip  •  !queue  •  !np  •  !remove\n!clear  •  !pause  •  !resume  •  !help", color = Muted, fontSize = 11.sp)
+                Text("Selain !play, command memerlukan role host, moderator, atau viewer yang sudah follow.", color = Muted, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
-    presets: List<OverlayPreset>, activePresetIndex: Int,
-    onBack: () -> Unit, onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
+    presets: List<OverlayPreset>, activePresetIndex: Int, outputPresetIndex: Int,
+    onBack: () -> Unit, onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
@@ -518,7 +692,8 @@ private fun Editor(
                                 Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text("${preset.width} × ${preset.height} px", color = Muted, fontSize = 10.sp)
                                 Text("${preset.layers.size} overlay elements", color = Muted, fontSize = 10.sp)
-                                if (i == activePresetIndex) { Spacer(Modifier.height(5.dp)); Text("ACTIVE", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                                if (i == activePresetIndex) { Spacer(Modifier.height(5.dp)); Text("EDITING", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                                if (i == outputPresetIndex) Text("OUTPUT", color = Color(0xFF70D6A3), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             }
                             Icon(Icons.Default.ChevronRight, null, tint = Muted)
                         }
@@ -558,7 +733,7 @@ private fun Editor(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("LAYERS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("Select a layer to manage it", color = Muted, fontSize = 9.sp) }
-            Column(Modifier.fillMaxWidth().heightIn(max = 158.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 132.dp).verticalScroll(rememberScrollState())) {
                 layers.forEachIndexed { i, layer ->
                     Surface(color = if (selected == layer.id) Color(0xFF292342) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -572,12 +747,14 @@ private fun Editor(
                     }
                 }
             }
+            Text(if (selected >= 0) "Elemen terpilih: geser di canvas untuk mengubah posisi." else "Pilih elemen untuk mengedit posisi dan visibilitas.", color = Muted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp))
         }
     }
 
     if (menuIndex >= 0) AlertDialog(onDismissRequest = { menuIndex = -1 }, title = { Text(presets.getOrNull(menuIndex)?.name ?: "Preset options") },
         text = { Column {
-            TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text("Set as active preset") }
+            TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text("Set as output preset") }
+            TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text("Edit preset") }
             TextButton(onClick = { renameIndex = menuIndex; renameText = presets.getOrNull(menuIndex)?.name ?: ""; renameDialog = true; menuIndex = -1 }) { Text("Rename") }
             TextButton(onClick = { onPreset(menuIndex); onDuplicate(); menuIndex = -1 }) { Text("Duplicate") }
             TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text("Delete", color = Color(0xFFFF8585)) }
@@ -610,6 +787,7 @@ private fun iconFor(type: String) = when (type) {
     "Camera" -> Icons.Default.Videocam
     "Image / Logo" -> Icons.Default.Image
     "Text" -> Icons.Default.TextFields
-    "Alert" -> Icons.Default.Notifications
+    "Alert", "TikTok LIVE Event", "Song Request Alert" -> Icons.Default.Notifications
+    "Now Playing", "Song Queue" -> Icons.Default.MusicNote
     else -> Icons.Default.Layers
 }
