@@ -56,7 +56,7 @@ class SongRequestQueue(
         if (preventDuplicates && allRequests().any { it.id == request.id }) {
             return SongRequestResult.Rejected("Lagu sudah ada di antrean.")
         }
-        if (state.upcoming.size + if (state.current == null) 0 else 1 >= state.maxQueueSize) {
+        if ((state.upcoming.size + (if (state.current == null) 0 else 1)) >= state.maxQueueSize) {
             return SongRequestResult.Rejected("Antrean lagu sudah penuh.")
         }
 
