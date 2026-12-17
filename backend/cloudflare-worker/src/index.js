@@ -95,9 +95,39 @@ async function requireSession(request, env) {
     .bind(await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, hash).run();
   return { hash, tokens };
 }
+
+const LEGAL_EMAIL = "rexlapis04@gmail.com";
+function legalPage(title, body) {
+  return new Response(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — GEOZEN</title>
+<style>body{font:16px/1.65 system-ui,-apple-system,Segoe UI,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#202124}h1,h2{line-height:1.25}a{color:#1769e0}small{color:#666}</style></head>
+<body><header><h1>${title}</h1><p><strong>GEOZEN</strong> · Last updated: December 18, 2026</p></header>${body}
+<footer><hr><p>Contact: <a href="mailto:${LEGAL_EMAIL}">${LEGAL_EMAIL}</a></p></footer></body></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=3600"}});
+}
+const TERMS_PAGE = `
+<h2>1. About GEOZEN</h2><p>GEOZEN is an application for configuring and managing live-streaming workflows. Features may change as the application is developed.</p>
+<h2>2. Account connection</h2><p>You may connect a TikTok account using TikTok Login Kit. You must use an account you own or are authorized to use, and you are responsible for activity on that account. GEOZEN does not ask for or store your TikTok password.</p>
+<h2>3. Acceptable use</h2><p>Do not use GEOZEN to violate laws, platform rules, intellectual-property rights, or another person's rights; interfere with the service; or attempt unauthorized access.</p>
+<h2>4. Third-party services</h2><p>TikTok and other third-party services are operated independently and are subject to their own terms and policies. GEOZEN is not affiliated with, endorsed by, or sponsored by TikTok. Connecting a TikTok account does not guarantee access to TikTok LIVE or any publishing feature.</p>
+<h2>5. Availability and changes</h2><p>GEOZEN is provided as available. Features may be modified, suspended, or discontinued. We do not guarantee uninterrupted or error-free operation.</p>
+<h2>6. Limitation</h2><p>To the extent permitted by applicable law, GEOZEN is not liable for indirect or consequential loss arising from use of the application or third-party services.</p>
+<h2>7. Termination and contact</h2><p>You may disconnect your account through the application where that feature is available, or contact us to request assistance with account-session deletion. Questions about these terms can be sent to the contact email below.</p>
+`;
+const PRIVACY_PAGE = `
+<h2>1. Information we process</h2><p>When you choose to connect TikTok, GEOZEN may receive the authorization information returned by TikTok and basic profile fields permitted by your granted scope, such as TikTok open ID, display name, and profile image URL. GEOZEN also creates an application session token.</p>
+<h2>2. How information is used</h2><p>We use this information to sign you in, display your connected basic profile, maintain your GEOZEN session, refresh authorization when supported, and provide account connection and logout functions.</p>
+<h2>3. Token security and storage</h2><p>TikTok access and refresh tokens are sent to the GEOZEN backend and encrypted before storage. The backend stores a hash of the GEOZEN session token rather than the session token itself. The TikTok client secret is kept on the backend and is not embedded in the Android application.</p>
+<h2>4. Service providers and sharing</h2><p>GEOZEN uses Cloudflare infrastructure to operate its backend and database. Information is processed by that infrastructure to provide the service. We do not sell personal information. We do not share it with other parties except as needed to operate the service, comply with law, or protect the service and its users.</p>
+<h2>5. Retention and deletion</h2><p>Session records are retained while needed to provide the connected-account session and are removed when you log out or when the session expires, subject to operational backup and security requirements. You can contact us to request deletion assistance.</p>
+<h2>6. Your choices</h2><p>You choose whether to connect TikTok and grant the requested permissions. You can stop using GEOZEN and revoke permissions through TikTok's account settings. You may also contact us with privacy questions or deletion requests.</p>
+<h2>7. Children and changes</h2><p>GEOZEN is not intended for children under 13. We may update this policy as the application changes. The latest version will be published at this URL.</p>
+`;
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/terms") return legalPage("Terms of Service", TERMS_PAGE);
+    if (request.method === "GET" && url.pathname === "/privacy") return legalPage("Privacy Policy", PRIVACY_PAGE);
     if (request.method === "GET" && url.pathname === "/.well-known/assetlinks.json") {
       const fingerprints = String(env.ANDROID_SHA256_CERT_FINGERPRINTS || "").split(",").map(x => x.trim()).filter(Boolean);
       if (!env.ANDROID_PACKAGE_NAME || fingerprints.length === 0) return json({ error: "asset_links_not_configured" }, 503);
