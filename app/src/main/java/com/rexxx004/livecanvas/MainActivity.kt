@@ -6,11 +6,7 @@ import android.widget.Toast
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.lifecycle.lifecycleScope
-import com.tiktok.open.sdk.auth.AuthApi
-import com.tiktok.open.sdk.auth.AuthRequest
-import com.tiktok.open.sdk.auth.utils.PKCEUtils
 import java.security.KeyStore
-import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
@@ -395,7 +391,6 @@ private fun HomeAccentOrAccent() = Accent
 
 
 class MainActivity : ComponentActivity() {
-    private lateinit var tiktokAuthApi: AuthApi
     private val tiktokConnectedState = mutableStateOf(false)
     private val tiktokDisplayNameState = mutableStateOf("")
     private val tiktokStatusState = mutableStateOf("")
@@ -403,7 +398,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tiktokAuthApi = AuthApi(activity = this)
         setContent {
             GeoApp(
                 onTikTokLogin = { startTikTokLogin() },
@@ -413,64 +407,43 @@ class MainActivity : ComponentActivity() {
                 onTikTokLogout = { logoutTikTok() }
             )
         }
-        handleTikTokAuthResponse(intent)
+        handleWebOAuthIntent(intent)
         verifySavedTikTokSession()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleTikTokAuthResponse(intent)
+        handleWebOAuthIntent(intent)
     }
 
     private fun startTikTokLogin() {
-        if (BuildConfig.TIKTOK_CLIENT_KEY.isBlank() ||
-            !BuildConfig.TIKTOK_REDIRECT_URI.startsWith("https://") ||
-            BuildConfig.GEOZEN_OAUTH_BASE_URL.isBlank()
-        ) {
-            Toast.makeText(this, "Setup TikTok Developer dan backend GEOZEN belum lengkap.", Toast.LENGTH_LONG).show()
+        val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/')
+        if (!base.startsWith("https://")) {
+            Toast.makeText(this, "Backend OAuth GEOZEN belum dikonfigurasi.", Toast.LENGTH_LONG).show()
             return
         }
-        val verifier = PKCEUtils.generateCodeVerifier()
-        val state = UUID.randomUUID().toString()
-        authPrefs.edit().putString("pending_code_verifier", verifier).putString("pending_state", state).apply()
-        val request = AuthRequest(
-            clientKey = BuildConfig.TIKTOK_CLIENT_KEY,
-            scope = "user.info.basic",
-            redirectUri = BuildConfig.TIKTOK_REDIRECT_URI,
-            codeVerifier = verifier,
-            state = state
-        )
-        val launched = runCatching { tiktokAuthApi.authorize(request, AuthApi.AuthMethod.TikTokApp) }.getOrDefault(false)
-        if (!launched) Toast.makeText(this, "TikTok tidak dapat membuka proses login. Coba browser atau periksa konfigurasi aplikasi.", Toast.LENGTH_LONG).show()
+        val loginUrl = Uri.parse("$base/oauth/tiktok/start")
+        runCatching {
+            androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(this, loginUrl)
+        }.onFailure {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, loginUrl)) }
+                .onFailure { Toast.makeText(this, "Browser tidak dapat dibuka.", Toast.LENGTH_LONG).show() }
+        }
     }
 
-    private fun handleTikTokAuthResponse(callbackIntent: Intent?) {
-        if (callbackIntent == null || BuildConfig.TIKTOK_REDIRECT_URI.isBlank()) return
-        val response = runCatching {
-            tiktokAuthApi.getAuthResponseFromIntent(callbackIntent, BuildConfig.TIKTOK_REDIRECT_URI)
-        }.getOrNull() ?: return
-        val expectedState = authPrefs.getString("pending_state", null)
-        if (expectedState.isNullOrBlank() || response.state != expectedState) {
-            authPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
-            Toast.makeText(this, "Callback TikTok tidak cocok dengan sesi login. Coba lagi.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (response.authCode.isBlank()) {
-            authPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
-            val message = response.authErrorDescription ?: response.authError ?: "Login dibatalkan atau ditolak TikTok."
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-            return
-        }
-        val verifier = authPrefs.getString("pending_code_verifier", null)
-        if (verifier.isNullOrBlank()) {
-            Toast.makeText(this, "PKCE verifier tidak ditemukan. Silakan login ulang.", Toast.LENGTH_LONG).show()
+    private fun handleWebOAuthIntent(callbackIntent: Intent?) {
+        val data = callbackIntent?.data ?: return
+        if (data.scheme != "geozen" || data.host != "oauth" || data.path != "/tiktok/callback") return
+        val ticket = data.getQueryParameter("ticket").orEmpty()
+        if (ticket.length < 32) {
+            Toast.makeText(this, "Tiket login tidak valid. Silakan coba lagi.", Toast.LENGTH_LONG).show()
             return
         }
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val endpoint = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/oauth/exchange"
+                    val endpoint = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/oauth/complete"
                     val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 15000
@@ -478,7 +451,7 @@ class MainActivity : ComponentActivity() {
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                     }
-                    val payload = JSONObject().put("code", response.authCode).put("codeVerifier", verifier).toString()
+                    val payload = JSONObject().put("ticket", ticket).toString()
                     connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                     val status = connection.responseCode
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -488,15 +461,15 @@ class MainActivity : ComponentActivity() {
                         val errorBody = runCatching { JSONObject(body) }.getOrNull()
                         throw IllegalStateException(errorBody?.optString("detail")?.takeIf { it.isNotBlank() }
                             ?: errorBody?.optString("error")?.takeIf { it.isNotBlank() }
-                            ?: "Backend OAuth menolak login.")
+                            ?: "Backend tidak dapat menyelesaikan login TikTok.")
                     }
                     JSONObject(body)
                 }
                 saveEncryptedSessionToken(result.getString("sessionToken"))
-                authPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                 tiktokConnectedState.value = true
                 tiktokDisplayNameState.value = result.optJSONObject("profile")?.optString("displayName").orEmpty()
                 tiktokStatusState.value = "Akun TikTok berhasil dihubungkan."
+                Toast.makeText(this@MainActivity, "TikTok berhasil terhubung.", Toast.LENGTH_SHORT).show()
             } catch (error: Exception) {
                 tiktokStatusState.value = error.message ?: "Login TikTok gagal."
                 Toast.makeText(this@MainActivity, tiktokStatusState.value, Toast.LENGTH_LONG).show()
@@ -2258,18 +2231,18 @@ private fun GeozenFirstLaunchSetup(
                             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
                         )
                         Text(
-                            if (isEnglish) "Official TikTok OAuth is not configured yet. GEOZEN will not ask for or store your TikTok password. Account login will be enabled after the official Client Key, redirect URI, and backend token exchange are configured."
-                            else "Login resmi TikTok melalui OAuth belum dikonfigurasi. GEOZEN tidak akan meminta atau menyimpan password TikTok. Login akan diaktifkan setelah Client Key resmi, redirect URI, dan pertukaran token backend dikonfigurasi.",
+                            if (isEnglish) "Connect your TikTok account securely in your browser. GEOZEN never asks for or stores your TikTok password."
+                            else "Hubungkan akun TikTok dengan aman melalui browser. GEOZEN tidak meminta atau menyimpan password TikTok.",
                             color = Muted, fontSize = 11.sp
                         )
                         OutlinedButton(
                             onClick = onTikTokLogin,
-                            enabled = false,
+                            enabled = true,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Lock, null)
+                            Icon(Icons.Default.Language, null)
                             Spacer(Modifier.width(7.dp))
-                            Text(if (isEnglish) "TikTok login not configured" else "Login TikTok belum tersedia")
+                            Text(if (isEnglish) "Continue with TikTok in browser" else "Lanjutkan dengan TikTok di browser")
                         }
                     }
                 }
