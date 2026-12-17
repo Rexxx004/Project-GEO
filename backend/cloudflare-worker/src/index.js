@@ -36,15 +36,15 @@ async function readBody(request) {
   if (raw.length > 12000) throw new Error("Request body too large");
   return JSON.parse(raw);
 }
-async function exchangeCode(env, code, codeVerifier) {
+async function exchangeCode(env, code, codeVerifier, redirectUri = env.TIKTOK_REDIRECT_URI) {
   const form = new URLSearchParams({
     client_key: env.TIKTOK_CLIENT_KEY,
     client_secret: env.TIKTOK_CLIENT_SECRET,
     code,
     grant_type: "authorization_code",
-    redirect_uri: env.TIKTOK_REDIRECT_URI,
-    code_verifier: codeVerifier
+    redirect_uri: redirectUri
   });
+  if (codeVerifier) form.set("code_verifier", codeVerifier);
   const response = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-cache" },
@@ -96,6 +96,22 @@ async function requireSession(request, env) {
   return { hash, tokens };
 }
 
+
+async function signState(state, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(state))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+async function verifyState(state, signature, secret) {
+  const expected = await signState(state, secret);
+  if (expected.length !== signature.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  return diff === 0;
+}
+function htmlResult(title, message) {
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — GEOZEN</title><body style="font:16px system-ui;max-width:520px;margin:15vh auto;padding:24px;color:#211d1b"><h2>${title}</h2><p>${message}</p></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
 const LEGAL_EMAIL = "rexlapis04@gmail.com";
 function legalPage(title, body) {
   return new Response(`<!doctype html>
@@ -136,8 +152,50 @@ export default {
         target: { namespace: "android_app", package_name: env.ANDROID_PACKAGE_NAME, sha256_cert_fingerprints: fingerprints }
       }]);
     }
+    if (request.method === "GET" && url.pathname === "/oauth/tiktok/start") {
+      if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !env.TIKTOK_WEB_REDIRECT_URI) return htmlResult("GEOZEN Login belum siap", "Konfigurasi Login Kit Web di backend belum lengkap.");
+      const state = randomToken();
+      const signature = await signState(state, env.TIKTOK_CLIENT_SECRET);
+      const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
+      authorize.search = new URLSearchParams({
+        client_key: env.TIKTOK_CLIENT_KEY,
+        response_type: "code",
+        scope: "user.info.basic",
+        redirect_uri: env.TIKTOK_WEB_REDIRECT_URI,
+        state
+      }).toString();
+      return new Response(null, { status: 302, headers: {
+        location: authorize.toString(),
+        "set-cookie": `geozen_oauth_state=${state}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/oauth/tiktok; Max-Age=600`,
+        "cache-control": "no-store"
+      }});
+    }
     if (request.method === "GET" && url.pathname === "/oauth/tiktok/callback") {
-      return new Response("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>GEOZEN Login</title><main style=\"font:16px system-ui;max-width:520px;margin:15vh auto;padding:24px\"><h2>Login TikTok GEOZEN</h2><p>Jika aplikasi GEOZEN terpasang, kembali ke aplikasi untuk menyelesaikan login. Jika tidak, buka GEOZEN dan coba hubungkan akun lagi.</p></main>", { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      const state = url.searchParams.get("state") || "";
+      const code = url.searchParams.get("code") || "";
+      const error = url.searchParams.get("error_description") || url.searchParams.get("error") || "";
+      const cookie = (request.headers.get("cookie") || "").split(";").map(v => v.trim()).find(v => v.startsWith("geozen_oauth_state="))?.slice("geozen_oauth_state=".length) || "";
+      const [cookieState, signature] = cookie.split(".");
+      const clearCookie = "geozen_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/oauth/tiktok; Max-Age=0";
+      if (error) return new Response(htmlResult("Login TikTok gagal", "TikTok tidak menyelesaikan otorisasi. Silakan kembali ke GEOZEN dan coba lagi.").body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
+      if (!state || !code || !cookieState || cookieState !== state || !signature || !env.TIKTOK_CLIENT_SECRET || !await verifyState(state, signature, env.TIKTOK_CLIENT_SECRET)) {
+        return new Response(htmlResult("Permintaan login tidak valid", "Verifikasi keamanan gagal atau sesi login kedaluwarsa. Silakan mulai login lagi dari GEOZEN.").body, { status: 400, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
+      }
+      if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_WEB_REDIRECT_URI || !env.TOKEN_ENCRYPTION_KEY || !env.DB) return htmlResult("GEOZEN Login belum siap", "Konfigurasi backend belum lengkap.");
+      try {
+        const result = await exchangeCode(env, code, null, env.TIKTOK_WEB_REDIRECT_URI);
+        if (result.error) return new Response(htmlResult("Login TikTok gagal", "TikTok tidak menerima pertukaran kode autentikasi. Silakan coba lagi.").body, { status: 401, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
+        const tokens = result.token;
+        const profile = await getProfile(tokens.access_token);
+        const now = Date.now();
+        const sessionToken = randomToken();
+        const sessionHash = await sha256(sessionToken);
+        await env.DB.prepare("INSERT INTO tiktok_sessions (session_hash, encrypted_tokens, access_expires_at, refresh_expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(sessionHash, await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, now).run();
+        return new Response(htmlResult("TikTok berhasil terhubung", `Akun TikTok ${String(profile.display_name || "Anda").replace(/[&<>"]/g, "")} berhasil diotorisasi untuk GEOZEN. Anda dapat kembali ke aplikasi.`).body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
+      } catch {
+        return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
+      }
     }
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "geozen-oauth", configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB) });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
