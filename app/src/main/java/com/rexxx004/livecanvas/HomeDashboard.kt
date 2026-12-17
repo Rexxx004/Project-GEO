@@ -47,25 +47,25 @@ fun HomeDashboard(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Surface(color = HomePanel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("LIVE CONTROL CENTER", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Siap untuk LIVE?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                Text(if (language == "en") "LIVE CONTROL CENTER" else "PUSAT KONTROL LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (language == "en") "Ready to go LIVE?" else "Siap untuk LIVE?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Text("Preset output: $outputName • Canvas $resolution", color = HomeMuted, fontSize = 11.sp)
                 HorizontalDivider(color = Color.White.copy(alpha = .08f))
-                Text("PENGATURAN LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (language == "en") "LIVE SETTINGS" else "PENGATURAN LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = liveTitle, onValueChange = onLiveTitleChange,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Judul LIVE") }, placeholder = { Text("Contoh: Push rank bareng viewer") }
+                    label = { Text(if (language == "en") "LIVE title" else "Judul LIVE") }, placeholder = { Text(if (language == "en") "Example: Rank push with viewers" else "Contoh: Push rank bareng viewer") }
                 )
                 OutlinedTextField(
                     value = liveDescription, onValueChange = onLiveDescriptionChange,
                     modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
-                    label = { Text("Deskripsi LIVE") }, placeholder = { Text("Tulis deskripsi untuk penonton...") }
+                    label = { Text(if (language == "en") "LIVE description" else "Deskripsi LIVE") }, placeholder = { Text(if (language == "en") "Write a description for viewers..." else "Tulis deskripsi untuk penonton...") }
                 )
                 OutlinedTextField(
                     value = liveGame, onValueChange = onLiveGameChange,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Game / kategori (catatan GEOZEN)") }, placeholder = { Text("Catatan game untuk sesi LIVE") }
+                    label = { Text(if (language == "en") "Game / category (GEOZEN note)" else "Game / kategori (catatan GEOZEN)") }, placeholder = { Text(if (language == "en") "Game note for this LIVE session" else "Catatan game untuk sesi LIVE") }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
@@ -73,7 +73,7 @@ fun HomeDashboard(
                     }
                 }
                 Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth(), enabled = liveTitle.isNotBlank()) {
-                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "GO LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold)
                 }
                 Text(if (captureReady) "Izin screen capture tersedia untuk sesi ini. Publikasi LIVE masih menunggu integrasi resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
                 Text(stringResource(R.string.live_center_api_note), color = HomeMuted, fontSize = 9.sp)
@@ -81,15 +81,15 @@ fun HomeDashboard(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("PRESET OUTPUT", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = onOpenEditor) { Text("Buka preset", color = HomeAccent); Icon(Icons.Default.ChevronRight, null, tint = HomeAccent) }
+            Text(if (language == "en") "OUTPUT PRESET" else "PRESET OUTPUT", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onOpenEditor) { Text(if (language == "en") "Open preset" else "Buka preset", color = HomeAccent); Icon(Icons.Default.ChevronRight, null, tint = HomeAccent) }
         }
         Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(outputName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text("$resolution px • Preview overlay aktif", color = HomeMuted, fontSize = 10.sp)
+                        Text(if (language == "en") "$resolution px • Overlay preview active" else "$resolution px • Preview overlay aktif", color = HomeMuted, fontSize = 10.sp)
                     }
                     Icon(Icons.Default.Layers, null, tint = HomeAccent)
                 }
@@ -130,23 +130,23 @@ fun HomeDashboard(
                         }
                     }
                 }
-                Text("Preview ini merepresentasikan susunan layer preset. Ini bukan capture output LIVE.", color = HomeMuted, fontSize = 9.sp)
+                Text(if (language == "en") "This preview shows the preset layer layout. It is not the actual LIVE capture output." else "Preview ini merepresentasikan susunan layer preset. Ini bukan capture output LIVE.", color = HomeMuted, fontSize = 9.sp)
             }
         }
 
-        Text("TIKTOK EVENT & COMMENT TEST", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(if (language == "en") "TIKTOK EVENT & COMMENT TEST" else "UJI EVENT & KOMENTAR TIKTOK", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("SIMULASI EVENT", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (language == "en") "EVENT SIMULATION" else "SIMULASI EVENT", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text("TEST ONLY", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 OutlinedTextField(
                     value = testComment, onValueChange = { testComment = it },
-                    label = { Text("Tulis komentar uji") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                    label = { Text(if (language == "en") "Enter a test comment" else "Tulis komentar uji") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                 )
                 Button(onClick = { onTestEvent("COMMENT • $testComment") }, modifier = Modifier.fillMaxWidth(), enabled = testComment.isNotBlank()) {
-                    Icon(Icons.Default.Chat, null); Spacer(Modifier.width(7.dp)); Text("Test comment")
+                    Icon(Icons.Default.Chat, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "Test comment" else "Uji komentar")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("GIFT", "FOLLOW", "LIKE", "SHARE").forEach { event ->
@@ -157,7 +157,7 @@ fun HomeDashboard(
                 }
                 Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("PREVIEW ALERT", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (language == "en") "ALERT PREVIEW" else "PREVIEW ALERT", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text(testEvent, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text("Event simulasi hanya untuk memeriksa tampilan. Event asli dan pengiriman ke LIVE memerlukan integrasi TikTok resmi yang saat ini belum aktif.", color = HomeMuted, fontSize = 9.sp)
                     }
@@ -165,7 +165,7 @@ fun HomeDashboard(
             }
         }
 
-        Text("STATUS SISTEM", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(if (language == "en") "SYSTEM STATUS" else "STATUS SISTEM", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusLine("Perangkat", "Terdeteksi")
@@ -177,14 +177,14 @@ fun HomeDashboard(
         }
         Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("HASIL SESI LIVE TERAKHIR", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Belum ada riwayat LIVE.", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(if (language == "en") "LAST LIVE SESSION" else "HASIL SESI LIVE TERAKHIR", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (language == "en") "No LIVE session history yet." else "Belum ada riwayat LIVE.", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Jumlah penonton, likes, gift, dan statistik lainnya akan ditampilkan setelah sesi LIVE selesai dan data aslinya tersedia.", color = HomeMuted, fontSize = 10.sp)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onOpenPerformance, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Speed, null); Spacer(Modifier.width(5.dp)); Text("Device & Wi-Fi") }
-            OutlinedButton(onClick = onOpenIntegrations, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Extension, null); Spacer(Modifier.width(5.dp)); Text("Integrasi") }
+            OutlinedButton(onClick = onOpenPerformance, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Speed, null); Spacer(Modifier.width(5.dp)); Text(if (language == "en") "Device & Wi-Fi" else "Perangkat & Wi-Fi") }
+            OutlinedButton(onClick = onOpenIntegrations, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Extension, null); Spacer(Modifier.width(5.dp)); Text(if (language == "en") "Integrations" else "Integrasi") }
         }
         Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
