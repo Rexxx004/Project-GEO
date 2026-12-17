@@ -192,7 +192,13 @@ export default {
         const sessionHash = await sha256(sessionToken);
         await env.DB.prepare("INSERT INTO tiktok_sessions (session_hash, encrypted_tokens, access_expires_at, refresh_expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
           .bind(sessionHash, await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, now).run();
-        return new Response(htmlResult("TikTok berhasil terhubung", `Akun TikTok ${String(profile.display_name || "Anda").replace(/[&<>"]/g, "")} berhasil diotorisasi untuk GEOZEN. Anda dapat kembali ke aplikasi.`).body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS tiktok_oauth_tickets (ticket_hash TEXT PRIMARY KEY, encrypted_payload TEXT NOT NULL, expires_at INTEGER NOT NULL)").run();
+        const ticket = randomToken();
+        await env.DB.prepare("INSERT INTO tiktok_oauth_tickets (ticket_hash, encrypted_payload, expires_at) VALUES (?, ?, ?)")
+          .bind(await sha256(ticket), await encrypt({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" } }, env.TOKEN_ENCRYPTION_KEY), now + 2 * 60 * 1000).run();
+        const deepLink = `geozen://oauth/tiktok/callback?ticket=${ticket}`;
+        const page = `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TikTok terhubung — GEOZEN</title><body style="font:16px system-ui;max-width:520px;margin:15vh auto;padding:24px;color:#211d1b"><h2>TikTok berhasil terhubung</h2><p>Akun TikTok berhasil diotorisasi. Kembali ke GEOZEN untuk menyelesaikan proses.</p><p><a href="${deepLink}">Kembali ke GEOZEN</a></p><script>location.replace("${deepLink}")</script></body></html>`;
+        return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       } catch {
         return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
@@ -217,6 +223,24 @@ export default {
         return json({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" }, scopes: tokens.scope || "", expiresIn: tokens.expires_in });
       } catch (error) {
         return json({ error: "oauth_exchange_error", detail: error instanceof Error ? error.message : "Unexpected error" }, 500);
+      }
+    }
+    if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/complete") {
+      try {
+        if (!env.DB || !env.TOKEN_ENCRYPTION_KEY) return json({ error: "server_not_configured" }, 503);
+        const body = await readBody(request);
+        const ticket = String(body.ticket || "");
+        if (ticket.length < 32 || ticket.length > 128) return json({ error: "invalid_ticket" }, 400);
+        const hash = await sha256(ticket);
+        const row = await env.DB.prepare("SELECT encrypted_payload, expires_at FROM tiktok_oauth_tickets WHERE ticket_hash = ?").bind(hash).first();
+        if (!row || Number(row.expires_at) < Date.now()) {
+          if (row) await env.DB.prepare("DELETE FROM tiktok_oauth_tickets WHERE ticket_hash = ?").bind(hash).run();
+          return json({ error: "ticket_expired_or_used" }, 401);
+        }
+        await env.DB.prepare("DELETE FROM tiktok_oauth_tickets WHERE ticket_hash = ?").bind(hash).run();
+        return json(await decrypt(row.encrypted_payload, env.TOKEN_ENCRYPTION_KEY));
+      } catch (error) {
+        return json({ error: "oauth_complete_error", detail: error instanceof Error ? error.message : "Unexpected error" }, 500);
       }
     }
     if (request.method === "GET" && url.pathname === "/v1/tiktok/session") {
