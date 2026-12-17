@@ -6,8 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("Studio", "Sources", "Layers", "Stream", "Settings")
+private val tabs = listOf("Studio", "Editor", "Stream", "Settings")
+private val availableSources = listOf("Game / Screen", "Camera", "Image / Logo", "Text", "Background", "Alert")
 
 @Composable
 fun LiveCanvasApp() {
@@ -49,6 +50,7 @@ fun LiveCanvasApp() {
     var showCustomResolution by remember { mutableStateOf(false) }
     val canvasWidth = widthText.toIntOrNull()?.coerceIn(1, 7680) ?: 1080
     val canvasHeight = heightText.toIntOrNull()?.coerceIn(1, 7680) ?: 1920
+    val layers = remember { mutableStateListOf<String>() }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Bg, surface = Panel, primary = Accent,
@@ -61,8 +63,7 @@ fun LiveCanvasApp() {
                     tabs.forEach { tab ->
                         val icon = when (tab) {
                             "Studio" -> Icons.Default.Home
-                            "Sources" -> Icons.Default.VideoLibrary
-                            "Layers" -> Icons.Default.Layers
+                            "Editor" -> Icons.Default.VideoLibrary
                             "Stream" -> Icons.Default.LiveTv
                             else -> Icons.Default.Settings
                         }
@@ -102,23 +103,17 @@ fun LiveCanvasApp() {
                     "Studio" -> StudioScreen(
                         width = canvasWidth, height = canvasHeight,
                         onCustomResolution = { showCustomResolution = true },
-                        onOpenSources = { selectedTab = "Sources" },
-                        onOpenLayers = { selectedTab = "Layers" },
+                        onOpenEditor = { selectedTab = "Editor" },
                         onGoLive = { selectedTab = "Stream" }
                     )
-                    "Sources" -> SimpleSection(
-                        title = "Sources",
-                        subtitle = "Tambahkan bahan untuk komposisi siaran.",
-                        items = listOf("Game / screen capture", "Camera", "Image & logo", "Text", "Background")
-                    )
-                    "Layers" -> SimpleSection(
-                        title = "Layers",
-                        subtitle = "Atur urutan dan visibilitas elemen canvas.",
-                        items = listOf("Belum ada layer", "Layer yang ditambahkan akan muncul di sini.")
+                    "Editor" -> EditorScreen(
+                        layers = layers,
+                        onAddSource = { source -> layers.add(source) },
+                        onRemoveLayer = { index -> if (index in layers.indices) layers.removeAt(index) }
                     )
                     "Stream" -> SimpleSection(
                         title = "Stream setup",
-                        subtitle = "Pengaturan siaran akan dipisahkan di halaman ini.",
+                        subtitle = "Pengaturan siaran.",
                         items = listOf("Platform: TikTok LIVE (akses resmi)", "Resolution: ${canvasWidth} × ${canvasHeight}", "FPS dan bitrate: tahap berikutnya", "Status: Offline")
                     )
                     else -> SimpleSection(
@@ -168,8 +163,7 @@ private fun StudioScreen(
     width: Int,
     height: Int,
     onCustomResolution: () -> Unit,
-    onOpenSources: () -> Unit,
-    onOpenLayers: () -> Unit,
+    onOpenEditor: () -> Unit,
     onGoLive: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -178,9 +172,6 @@ private fun StudioScreen(
             Text("● OFFLINE", color = Color(0xFFFFB454), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(10.dp))
-
-        // Fit the actual canvas aspect ratio inside the preview frame.
-        // The canvas is always centered and never allowed to exceed either bound.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -190,21 +181,11 @@ private fun StudioScreen(
                 .padding(12.dp),
             contentAlignment = Alignment.Center
         ) {
-            val ratio = width.toFloat() / height.toFloat()
-            val safeRatio = ratio.coerceIn(0.05f, 20f)
-            val availableWidth = maxWidth
-            val availableHeight = maxHeight
-            val fittedWidth = if (availableWidth / safeRatio <= availableHeight) {
-                availableWidth
-            } else {
-                availableHeight * safeRatio
-            }
-            val fittedHeight = fittedWidth / safeRatio
-
+            val ratio = (width.toFloat() / height.toFloat()).coerceIn(0.05f, 20f)
+            val fittedWidth = if (maxWidth / ratio <= maxHeight) maxWidth else maxHeight * ratio
+            val fittedHeight = fittedWidth / ratio
             Box(
-                modifier = Modifier
-                    .width(fittedWidth)
-                    .height(fittedHeight)
+                modifier = Modifier.width(fittedWidth).height(fittedHeight)
                     .background(Color(0xFF202938), RoundedCornerShape(10.dp))
                     .border(1.dp, Accent.copy(alpha = .7f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
@@ -220,7 +201,6 @@ private fun StudioScreen(
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
             }
         }
-
         Spacer(Modifier.height(12.dp))
         Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,15 +212,9 @@ private fun StudioScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onOpenSources, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(5.dp)); Text("Add source")
-            }
-            OutlinedButton(onClick = onOpenLayers, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Layers, contentDescription = null)
-                Spacer(Modifier.width(5.dp)); Text("Layers")
-            }
+        Button(onClick = onOpenEditor, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp)); Text("Open Canvas Editor")
         }
         Spacer(Modifier.height(12.dp))
         Button(
@@ -249,6 +223,62 @@ private fun StudioScreen(
         ) {
             Icon(Icons.Default.LiveTv, contentDescription = null)
             Spacer(Modifier.width(8.dp)); Text("Configure LIVE")
+        }
+    }
+}
+
+@Composable
+private fun EditorScreen(
+    layers: List<String>,
+    onAddSource: (String) -> Unit,
+    onRemoveLayer: (Int) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("Canvas editor", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Tambah sumber dan atur layer dari satu tempat.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("ADD SOURCE", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        availableSources.forEach { source ->
+            Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(source, color = Color.White, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onAddSource(source) }) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Text("Add")
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("LAYERS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("${layers.size} item", color = Muted, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (layers.isEmpty()) {
+            Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("Belum ada layer. Tambahkan source di atas.", color = Muted, modifier = Modifier.padding(16.dp))
+            }
+        } else {
+            layers.forEachIndexed { index, layer ->
+                Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Layers, contentDescription = null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text("${index + 1}. ${layer}", color = Color.White, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onRemoveLayer(index) }) { Text("Remove", color = Color(0xFFFF8B8B)) }
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
         }
     }
 }
