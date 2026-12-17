@@ -159,10 +159,21 @@ fun HomeDashboard(
                 Button(onClick = { onTestEvent("COMMENT • $testComment") }, modifier = Modifier.fillMaxWidth(), enabled = testComment.isNotBlank()) {
                     Icon(Icons.Default.Chat, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "Test comment" else "Uji komentar")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("GIFT", "FOLLOW", "LIKE", "SHARE").forEach { event ->
-                        OutlinedButton(onClick = { onTestEvent("$event • Event simulasi") }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp)) {
-                            Text(event, fontSize = 9.sp)
+                listOf(
+                    listOf("GIFT", "GIFT COMBO", "FOLLOW"),
+                    listOf("LIKE", "SHARE", "JOIN"),
+                    listOf("SUBSCRIBE", "QUESTION", "EMOTE"),
+                    listOf("GOAL", "FAN CLUB", "PK")
+                ).forEach { events ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        events.forEach { event ->
+                            OutlinedButton(
+                                onClick = { onTestEvent("$event • Event simulasi") },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 7.dp)
+                            ) {
+                                Text(event, fontSize = 8.sp, maxLines = 1)
+                            }
                         }
                     }
                 }
