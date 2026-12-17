@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -223,6 +226,8 @@ private fun GeoApp() {
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
+    var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
+    var languageMenuExpanded by remember { mutableStateOf(false) }
     var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
     val setupPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.all { it }) { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true }
@@ -523,6 +528,27 @@ private fun GeoApp() {
                     }
                     else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.language_label), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(if (selectedLanguage == "id") stringResource(R.string.language_indonesian) else stringResource(R.string.language_english), color = Muted, fontSize = 10.sp)
+                                }
+                                Box {
+                                    OutlinedButton(onClick = { languageMenuExpanded = true }) { Text(if (selectedLanguage == "id") "ID" else "EN"); Icon(Icons.Default.ArrowDropDown, null) }
+                                    DropdownMenu(expanded = languageMenuExpanded, onDismissRequest = { languageMenuExpanded = false }) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.language_indonesian)) }, onClick = {
+                                            selectedLanguage = "id"; setupPrefs.edit().putString("language", "id").apply()
+                                            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("id")); languageMenuExpanded = false
+                                        })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.language_english)) }, onClick = {
+                                            selectedLanguage = "en"; setupPrefs.edit().putString("language", "en").apply()
+                                            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en")); languageMenuExpanded = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                         Text("STREAMING ACCOUNT & METHOD", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
