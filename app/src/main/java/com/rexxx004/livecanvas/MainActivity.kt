@@ -586,6 +586,32 @@ private fun GeoApp(
             .apply()
         setupComplete = true
     }
+    var w by remember { mutableIntStateOf(1080) }
+    var h by remember { mutableIntStateOf(1920) }
+    var resolutionDialog by remember { mutableStateOf(false) }
+    val presets = remember {
+        mutableStateListOf<OverlayPreset>().apply {
+            addAll(restorePresets(setupPrefs.getString("presets", "").orEmpty()))
+            if (isEmpty()) add(OverlayPreset("Main"))
+        }
+    }
+    var activePresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("activePreset", 0).coerceIn(0, presets.lastIndex)) }
+    var outputPresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.lastIndex)) }
+    val activePreset = presets[activePresetIndex.coerceIn(0, presets.lastIndex)]
+    val outputPreset = presets[outputPresetIndex.coerceIn(0, presets.lastIndex)]
+    val layers = activePreset.layers
+    var nextId by remember { mutableIntStateOf(1) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var streamMode by remember { mutableStateOf(setupPrefs.getString("stream_mode", "TikTok account") ?: "TikTok account") }
+    var rtmpUrl by remember { mutableStateOf(setupPrefs.getString("rtmp_url", "") ?: "") }
+    var streamKey by remember { mutableStateOf(setupPrefs.getString("rtmp_key", "") ?: "") }
+    var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
+    var revealKey by remember { mutableStateOf(false) }
+    var outputResolution by remember { mutableStateOf("720p") }
+    var fps by remember { mutableStateOf("30") }
+    var bitrate by remember { mutableStateOf("4500") }
+    var codec by remember { mutableStateOf("H.264") }
+    var encoder by remember { mutableStateOf("Auto") }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
         capturePermissionGranted = approved
@@ -644,32 +670,6 @@ private fun GeoApp(
             delay(1000)
         }
     }
-    var w by remember { mutableIntStateOf(1080) }
-    var h by remember { mutableIntStateOf(1920) }
-    var resolutionDialog by remember { mutableStateOf(false) }
-    val presets = remember {
-        mutableStateListOf<OverlayPreset>().apply {
-            addAll(restorePresets(setupPrefs.getString("presets", "").orEmpty()))
-            if (isEmpty()) add(OverlayPreset("Main"))
-        }
-    }
-    var activePresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("activePreset", 0).coerceIn(0, presets.lastIndex)) }
-    var outputPresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.lastIndex)) }
-    val activePreset = presets[activePresetIndex.coerceIn(0, presets.lastIndex)]
-    val outputPreset = presets[outputPresetIndex.coerceIn(0, presets.lastIndex)]
-    val layers = activePreset.layers
-    var nextId by remember { mutableIntStateOf(1) }
-    var selected by remember { mutableIntStateOf(-1) }
-    var streamMode by remember { mutableStateOf(setupPrefs.getString("stream_mode", "TikTok account") ?: "TikTok account") }
-    var rtmpUrl by remember { mutableStateOf(setupPrefs.getString("rtmp_url", "") ?: "") }
-    var streamKey by remember { mutableStateOf(setupPrefs.getString("rtmp_key", "") ?: "") }
-    var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
-    var revealKey by remember { mutableStateOf(false) }
-    var outputResolution by remember { mutableStateOf("720p") }
-    var fps by remember { mutableStateOf("30") }
-    var bitrate by remember { mutableStateOf("4500") }
-    var codec by remember { mutableStateOf("H.264") }
-    var encoder by remember { mutableStateOf("Auto") }
     var deviceReport by remember { mutableStateOf<List<String>>(emptyList()) }
     var deviceTestExpanded by remember { mutableStateOf(false) }
     var recommendedResolution by remember { mutableStateOf("720p") }
