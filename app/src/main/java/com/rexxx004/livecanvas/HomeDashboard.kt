@@ -1,4 +1,4 @@
-package com.rexxx004.livecanvas
+package com.geozen.live
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
