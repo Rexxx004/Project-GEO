@@ -305,10 +305,6 @@ class MainActivity : ComponentActivity() {
 private fun GeoApp() {
     var tab by remember { mutableStateOf("Studio") }
     var immersiveEditor by remember { mutableStateOf(false) }
-    var capturePermissionGranted by remember { mutableStateOf(false) }
-    var captureIsActive by remember { mutableStateOf(false) }
-    var captureFrameCount by remember { mutableIntStateOf(0) }
-    var capturePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tiktokConnected by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -321,7 +317,6 @@ private fun GeoApp() {
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
-        capturePermissionGranted = approved
         if (approved) {
             val serviceIntent = Intent(context, ScreenCaptureService::class.java)
                 .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
@@ -333,15 +328,6 @@ private fun GeoApp() {
     fun requestScreenCapture() {
         val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
-    }
-    LaunchedEffect(context) {
-        val capturePrefs = context.getSharedPreferences("geozen_capture", android.content.Context.MODE_PRIVATE)
-        while (true) {
-            captureIsActive = capturePrefs.getBoolean(ScreenCaptureService.KEY_ACTIVE, false)
-            captureFrameCount = capturePrefs.getInt(ScreenCaptureService.KEY_FRAMES, 0)
-            capturePreviewBitmap = ScreenCaptureFrameStore.latestFrame
-            kotlinx.coroutines.delay(100)
-        }
     }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
@@ -525,7 +511,6 @@ private fun GeoApp() {
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
-                        captureFrame = capturePreviewBitmap,
                         onBack = { tab = "Studio"; immersiveEditor = false },
                         onNavigate = { destination -> tab = destination; immersiveEditor = false },
                         onImmersiveChange = { immersiveEditor = it },
@@ -629,28 +614,6 @@ private fun GeoApp() {
                         Text("Stream", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Kontrol integrasi LIVE dan webhook.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(13.dp))
-                        Text("SCREEN CAPTURE TEST", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (captureIsActive) "Capture aktif" else "Capture belum berjalan", color = if (captureIsActive) Color(0xFF83D6A4) else Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold)
-                                Text("Frame diterima: $captureFrameCount", color = Color.White, fontSize = 12.sp)
-                                Text("Tes ini meminta izin Android, menjalankan foreground service, lalu memeriksa apakah frame layar benar-benar diterima. Ini belum mengirim video ke TikTok atau merender overlay ke output.", color = Muted, fontSize = 10.sp)
-                                Button(
-                                    onClick = {
-                                        if (captureIsActive) {
-                                            context.stopService(Intent(context, ScreenCaptureService::class.java))
-                                            captureIsActive = false
-                                        } else requestScreenCapture()
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(if (captureIsActive) Icons.Default.Stop else Icons.Default.ScreenShare, null)
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(if (captureIsActive) "Stop capture" else "Mulai tes capture layar")
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
                         IntegrationCenter()
                         Spacer(Modifier.height(12.dp))
                         Text("LIVE CONNECTION", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1015,7 +978,6 @@ private fun SongRequestScreen(
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
     presets: List<OverlayPreset>, activePresetIndex: Int, outputPresetIndex: Int,
-    captureFrame: Bitmap?,
     onBack: () -> Unit, onNavigate: (String) -> Unit, onImmersiveChange: (Boolean) -> Unit, onSave: () -> Unit,
     onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
@@ -1160,16 +1122,10 @@ private fun Editor(
                                 "Music Widget" -> MusicWidgetPreview(layer.detail)
                                 "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
                                 "Screen Capture", "Game Capture" -> {
-                                    if (captureFrame != null) {
-                                        Image(
-                                            bitmap = captureFrame.asImageBitmap(),
-                                            contentDescription = "Live screen capture preview",
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Fit
-                                        )
-                                    } else {
-                                        SourcePlaceholder("SCREEN CAPTURE", "Mulai Screen Capture dari tab Stream untuk menampilkan layar di sini.")
-                                    }
+                                    SourcePlaceholder(
+                                        if (layer.type == "Game Capture") "GAME CAPTURE" else "SCREEN CAPTURE",
+                                        "Preview 2D sumber layar. Capture asli aktif otomatis saat memulai LIVE."
+                                    )
                                 }
                                 "Image / Logo" -> SourcePlaceholder("IMAGE / LOGO", "Sumber gambar belum dipilih.")
                                 "Background" -> Box(Modifier.fillMaxSize().background(Color(0xFF202938)), contentAlignment = Alignment.Center) {
@@ -1299,10 +1255,10 @@ private fun Editor(
                                     "Screen Capture", "Game Capture" -> {
                                         OverlaySettingsGroup("Tampilan Capture", "Atur cara gambar layar mengisi area layer di canvas.") {
                                             ChoiceSetting("Mode tampilan", captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { captureFitMode = it }
-                                            Text("Sumber: layar perangkat melalui izin MediaProjection Android. Game Capture memakai sumber layar yang sama; belum bisa memilih proses game secara terpisah.", color = Muted, fontSize = 9.sp)
+                                            Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Game Capture ditujukan untuk menampilkan gameplay saat LIVE.", color = Muted, fontSize = 9.sp)
                                         }
                                         OverlaySettingsGroup("Catatan Sumber", "Status kemampuan sumber video saat ini.") {
-                                            Text("Capture aktif dari tab Stream. Layer ini menampilkan preview frame langsung; compositing dan encoder LIVE masih tahap berikutnya.", color = Muted, fontSize = 9.sp)
+                                            Text("Preview Editor hanya placeholder 2D. Saat alur LIVE diaktifkan, GEOZEN akan meminta izin Android lalu menjalankan capture otomatis sebagai sumber overlay. Integrasi ke komposisi dan encoder LIVE masih perlu diselesaikan.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Image / Logo" -> {
