@@ -1,4 +1,4 @@
-package com.rexxx004.livecanvas
+package com.geozen.live
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -186,7 +186,7 @@ class ScreenCaptureService : Service() {
 
 
     companion object {
-        const val ACTION_STOP = "com.rexxx004.livecanvas.action.STOP_CAPTURE"
+        const val ACTION_STOP = "com.geozen.live.action.STOP_CAPTURE"
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_DATA = "capture_result_data"
         const val KEY_ACTIVE = "capture_active"
