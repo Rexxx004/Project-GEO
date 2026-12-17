@@ -118,6 +118,7 @@ private fun GeoApp() {
     var activePresetIndex by remember { mutableIntStateOf(0) }
     var outputPresetIndex by remember { mutableIntStateOf(0) }
     val activePreset = presets[activePresetIndex.coerceIn(0, presets.lastIndex)]
+    val outputPreset = presets[outputPresetIndex.coerceIn(0, presets.lastIndex)]
     val layers = activePreset.layers
     var nextId by remember { mutableIntStateOf(1) }
     var selected by remember { mutableIntStateOf(-1) }
@@ -208,7 +209,8 @@ private fun GeoApp() {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(Icons.Default.LiveTv, null, tint = Accent, modifier = Modifier.size(30.dp))
                                     Text("GEO CANVAS", color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text("$w × $h px • ${layers.size} layers", color = Muted, fontSize = 10.sp)
+                                    Text("OUTPUT • ${outputPreset.name}", color = Muted, fontSize = 10.sp)
+                                    Text("$w × $h px • ${outputPreset.layers.size} layers", color = Muted, fontSize = 10.sp)
                                 }
                             }
                         }
