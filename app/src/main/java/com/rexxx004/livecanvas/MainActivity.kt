@@ -715,7 +715,7 @@ private fun Editor(
             }
             Spacer(Modifier.height(14.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.chunked(2).forEach { pair ->
+                presets.mapIndexed { i, preset -> i to preset }.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { (i, preset) ->
                             Surface(
