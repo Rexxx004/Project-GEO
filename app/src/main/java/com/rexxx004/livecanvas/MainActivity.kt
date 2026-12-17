@@ -783,24 +783,24 @@ private fun GeoApp() {
                         Text(stringResource(R.string.settings_account_method), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
-                                Text("Login Method", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Login Method" else "Metode Login", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "TikTok account"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }.padding(vertical = 5.dp)) {
                                     RadioButton(selected = streamMode == "TikTok account", onClick = { streamMode = "TikTok account" })
-                                    Column(Modifier.weight(1f)) { Text("TikTok account", color = Color.White); Text("Login melalui halaman otorisasi resmi TikTok", color = Muted, fontSize = 10.sp) }
+                                    Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Color.White); Text(if (selectedLanguage == "en") "Sign in through TikTok official authorization" else "Login melalui halaman otorisasi resmi TikTok", color = Muted, fontSize = 10.sp) }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { streamMode = "Custom RTMP"; setupPrefs.edit().putString("stream_mode", streamMode).apply() }.padding(vertical = 5.dp)) {
                                     RadioButton(selected = streamMode == "Custom RTMP", onClick = { streamMode = "Custom RTMP" })
-                                    Column(Modifier.weight(1f)) { Text("Custom RTMP", color = Color.White); Text("Gunakan hanya jika akun menyediakan stream key", color = Muted, fontSize = 10.sp) }
+                                    Column(Modifier.weight(1f)) { Text("Custom RTMP", color = Color.White); Text(if (selectedLanguage == "en") "Use only if your account provides a stream key" else "Gunakan hanya jika akun menyediakan stream key", color = Muted, fontSize = 10.sp) }
                                 }
                                 if (streamMode == "TikTok account") {
                                     Text(if (tiktokConnected) "TERKONEKSI • TikTok" else "BELUM TERKONEKSI • TikTok", color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text("Login resmi TikTok memerlukan aplikasi GEOZEN terdaftar di TikTok for Developers, Login Kit, redirect URI HTTPS, dan backend token.", color = Muted, fontSize = 10.sp)
-                                    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("Connect TikTok • setup developer diperlukan") }
-                                    OutlinedButton(onClick = { tab = "LIVE Access" }, modifier = Modifier.fillMaxWidth()) { Text("Request LIVE Access") }
-                                    OutlinedButton(onClick = { showLogoutConfirm = true }, enabled = tiktokConnected, modifier = Modifier.fillMaxWidth()) { Text("Logout TikTok") }
+                                    Text(if (selectedLanguage == "en") "Official TikTok sign-in requires GEOZEN registration in TikTok for Developers, Login Kit, an HTTPS redirect URI, and a token backend." else "Login resmi TikTok memerlukan aplikasi GEOZEN terdaftar di TikTok for Developers, Login Kit, redirect URI HTTPS, dan backend token.", color = Muted, fontSize = 10.sp)
+                                    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Connect TikTok • developer setup required" else "Hubungkan TikTok • perlu setup developer") }
+                                    OutlinedButton(onClick = { tab = "LIVE Access" }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Request LIVE Access" else "Ajukan Akses LIVE") }
+                                    OutlinedButton(onClick = { showLogoutConfirm = true }, enabled = tiktokConnected, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Log out of TikTok" else "Keluar dari TikTok") }
                                 } else {
-                                    OutlinedTextField(rtmpUrl, { rtmpUrl = it; rtmpConfigSaved = false }, label = { Text("RTMP server URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    OutlinedTextField(streamKey, { streamKey = it; rtmpConfigSaved = false }, label = { Text("Stream key") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
+                                    OutlinedTextField(rtmpUrl, { rtmpUrl = it; rtmpConfigSaved = false }, label = { Text(if (selectedLanguage == "en") "RTMP server URL" else "URL Server RTMP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    OutlinedTextField(streamKey, { streamKey = it; rtmpConfigSaved = false }, label = { Text(if (selectedLanguage == "en") "Stream key" else "Kunci Stream") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
                                     Button(onClick = {
                                         val validUrl = rtmpUrl.trim().startsWith("rtmp://", true) || rtmpUrl.trim().startsWith("rtmps://", true)
                                         if (!validUrl || streamKey.isBlank()) {
@@ -810,9 +810,9 @@ private fun GeoApp() {
                                             rtmpConfigSaved = true
                                             android.widget.Toast.makeText(context, "Konfigurasi RTMP tersimpan di perangkat.", android.widget.Toast.LENGTH_SHORT).show()
                                         }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Simpan & Terapkan RTMP") }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Save & Apply RTMP" else "Simpan & Terapkan RTMP") }
                                     Text(if (rtmpConfigSaved) "KONFIGURASI TERSIMPAN • belum dites koneksi" else "Belum disimpan", color = if (rtmpConfigSaved) Color(0xFF70D6A3) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Text("Stream Key disimpan di penyimpanan privat aplikasi. Jangan bagikan screenshot saat kunci ditampilkan.", color = Muted, fontSize = 9.sp)
+                                    Text(if (selectedLanguage == "en") "The stream key is stored in the app private storage. Do not share screenshots while the key is visible." else "Stream Key disimpan di penyimpanan privat aplikasi. Jangan bagikan screenshot saat kunci ditampilkan.", color = Muted, fontSize = 9.sp)
                                 }
                             }
                         }
