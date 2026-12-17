@@ -69,7 +69,8 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
             Text(if (autoActivate) "Auto Activate: ON (setelah koneksi tersedia)" else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
             if (expanded) {
                 Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
-                events.forEach { event ->
+                // Donation providers use their full event feed; do not expose redundant event-category checkboxes.
+                if (!credentialFields) events.forEach { event ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = event in selectedEvents, onCheckedChange = { checked ->
                             selectedEvents = if (checked) selectedEvents + event else selectedEvents - event
