@@ -113,8 +113,29 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
 
 @Composable
 private fun CustomWebhookManager() {
-    var hooks by remember { mutableStateOf(listOf(HookConfig(1, "Webhook 1", "", ""))) }
-    var nextId by remember { mutableIntStateOf(2) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
+    val restoredHooks = remember {
+        runCatching {
+            val saved = org.json.JSONArray(prefs.getString("custom_hooks", "[]"))
+            buildList {
+                for (i in 0 until saved.length()) {
+                    val item = saved.getJSONObject(i)
+                    add(HookConfig(item.optInt("id", i + 1), item.optString("name", "Webhook ${i + 1}"), item.optString("endpoint", ""), item.optString("key", "")))
+                }
+            }.ifEmpty { listOf(HookConfig(1, "Webhook 1", "", "")) }
+        }.getOrDefault(listOf(HookConfig(1, "Webhook 1", "", "")))
+    }
+    var hooks by remember { mutableStateOf(restoredHooks) }
+    var nextId by remember { mutableIntStateOf((restoredHooks.maxOfOrNull { it.id } ?: 1) + 1) }
+    LaunchedEffect(hooks) {
+        val encoded = org.json.JSONArray().apply {
+            hooks.forEach { hook ->
+                put(org.json.JSONObject().put("id", hook.id).put("name", hook.name).put("endpoint", hook.endpoint).put("key", hook.key))
+            }
+        }
+        prefs.edit().putString("custom_hooks", encoded.toString()).apply()
+    }
     var status by remember { mutableStateOf("Belum diuji") }
     val scope = rememberCoroutineScope()
     var testingId by remember { mutableIntStateOf(-1) }
