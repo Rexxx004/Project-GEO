@@ -118,7 +118,7 @@ private class Layer(val id: Int, val type: String) {
         "Browser Source" -> if (detail.isBlank()) "BROWSER • URL belum diatur" else detail
         "Camera" -> "CAMERA • permission required"
         "Image / Logo" -> "IMAGE • choose file next"
-        "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share"
+        "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share / Comment / Join / Subscribe / Goal / PK"
         "Running Text" -> if (detail.isBlank()) "GEOZEN • Running Text" else detail
         "Music Widget" -> "MUSIC • Now Playing / Queue / Requests"
         else -> "BACKGROUND"
@@ -143,10 +143,18 @@ private class Layer(val id: Int, val type: String) {
     var eventShare by mutableStateOf(false)
     var eventComment by mutableStateOf(false)
     var eventJoin by mutableStateOf(false)
+    var eventGiftCombo by mutableStateOf(false)
+    var eventSubscribe by mutableStateOf(false)
+    var eventQuestion by mutableStateOf(false)
+    var eventEmote by mutableStateOf(false)
+    var eventGoal by mutableStateOf(false)
+    var eventBattle by mutableStateOf(false)
+    var eventFanClub by mutableStateOf(false)
     var cameraFacing by mutableStateOf("Back")
     var cameraShape by mutableStateOf("Rectangle")
     var browserRefreshSeconds by mutableFloatStateOf(0f)
     var captureArea by mutableStateOf("Seluruh layar")
+    var captureFitMode by mutableStateOf("Fit")
     var fontFamily by mutableStateOf("Default")
     var textBold by mutableStateOf(false)
     var textAlignment by mutableStateOf("Kiri")
@@ -159,7 +167,7 @@ private class Layer(val id: Int, val type: String) {
     var cornerRadius by mutableFloatStateOf(0f)
     var backgroundColor by mutableStateOf("#101827")
     var gradientEndColor by mutableStateOf("#26364D")
-    var alertMessageTemplate by mutableStateOf("{username} mengirim {gift}")
+    var alertMessageTemplate by mutableStateOf("{username} • {event}")
     var minimumGiftValue by mutableFloatStateOf(1f)
     var alertSoundEnabled by mutableStateOf(false)
     var alertSoundVolume by mutableFloatStateOf(70f)
@@ -191,7 +199,10 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("scrollDirection", layer.scrollDirection).put("entranceAnimation", layer.entranceAnimation).put("exitAnimation", layer.exitAnimation)
                     .put("durationSeconds", layer.durationSeconds.toDouble()).put("eventGift", layer.eventGift).put("eventFollow", layer.eventFollow)
                     .put("eventLike", layer.eventLike).put("eventShare", layer.eventShare).put("eventComment", layer.eventComment).put("eventJoin", layer.eventJoin)
-                    .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble()).put("captureArea", layer.captureArea)
+                    .put("eventGiftCombo", layer.eventGiftCombo).put("eventSubscribe", layer.eventSubscribe)
+                    .put("eventQuestion", layer.eventQuestion).put("eventEmote", layer.eventEmote)
+                    .put("eventGoal", layer.eventGoal).put("eventBattle", layer.eventBattle).put("eventFanClub", layer.eventFanClub)
+                    .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble()).put("captureArea", layer.captureArea).put("captureFitMode", layer.captureFitMode)
                     .put("fontFamily", layer.fontFamily).put("textBold", layer.textBold).put("textAlignment", layer.textAlignment)
                     .put("textOutline", layer.textOutline).put("textShadow", layer.textShadow).put("marqueeSeparator", layer.marqueeSeparator)
                     .put("imageFit", layer.imageFit).put("borderColor", layer.borderColor).put("borderWidth", layer.borderWidth.toDouble())
@@ -227,15 +238,20 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.durationSeconds = v.optDouble("durationSeconds", 5.0).toFloat()
                     it.eventGift = v.optBoolean("eventGift", true); it.eventFollow = v.optBoolean("eventFollow", true); it.eventLike = v.optBoolean("eventLike", false)
                     it.eventShare = v.optBoolean("eventShare", false); it.eventComment = v.optBoolean("eventComment", false); it.eventJoin = v.optBoolean("eventJoin", false)
+                    it.eventGiftCombo = v.optBoolean("eventGiftCombo", false); it.eventSubscribe = v.optBoolean("eventSubscribe", false)
+                    it.eventQuestion = v.optBoolean("eventQuestion", false); it.eventEmote = v.optBoolean("eventEmote", false)
+                    it.eventGoal = v.optBoolean("eventGoal", false); it.eventBattle = v.optBoolean("eventBattle", false); it.eventFanClub = v.optBoolean("eventFanClub", false)
                     it.cameraFacing = v.optString("cameraFacing", "Back"); it.cameraShape = v.optString("cameraShape", "Rectangle")
                     it.browserRefreshSeconds = v.optDouble("browserRefreshSeconds", 0.0).toFloat(); it.captureArea = v.optString("captureArea", "Seluruh layar")
+                    it.captureFitMode = v.optString("captureFitMode", "Fit")
                     it.fontFamily = v.optString("fontFamily", "Default"); it.textBold = v.optBoolean("textBold", false)
                     it.textAlignment = v.optString("textAlignment", "Kiri"); it.textOutline = v.optBoolean("textOutline", false); it.textShadow = v.optBoolean("textShadow", false)
                     it.marqueeSeparator = v.optString("marqueeSeparator", " • "); it.imageFit = v.optString("imageFit", "Fit")
                     it.borderColor = v.optString("borderColor", "#E0B15A"); it.borderWidth = v.optDouble("borderWidth", 0.0).toFloat()
                     it.cornerRadius = v.optDouble("cornerRadius", 0.0).toFloat(); it.backgroundColor = v.optString("backgroundColor", "#101827")
                     it.gradientEndColor = v.optString("gradientEndColor", "#26364D")
-                    it.alertMessageTemplate = v.optString("alertMessageTemplate", "{username} mengirim {gift}")
+                    val savedAlertTemplate = v.optString("alertMessageTemplate", "{username} • {event}")
+                    it.alertMessageTemplate = if (savedAlertTemplate == "{username} mengirim {gift}") "{username} • {event}" else savedAlertTemplate
                     it.minimumGiftValue = v.optDouble("minimumGiftValue", 1.0).toFloat()
                     it.alertSoundEnabled = v.optBoolean("alertSoundEnabled", false); it.alertSoundVolume = v.optDouble("alertSoundVolume", 70.0).toFloat()
                     it.cameraMirror = v.optBoolean("cameraMirror", false); it.cameraFps = v.optInt("cameraFps", 30)
@@ -259,8 +275,10 @@ private data class LayerSnapshot(
     val scrollDirection: String = "Kiri ke kanan", val entranceAnimation: String = "Fade", val exitAnimation: String = "Fade",
     val durationSeconds: Float = 5f, val eventGift: Boolean = true, val eventFollow: Boolean = true, val eventLike: Boolean = false,
     val eventShare: Boolean = false, val eventComment: Boolean = false, val eventJoin: Boolean = false,
+    val eventGiftCombo: Boolean = false, val eventSubscribe: Boolean = false, val eventQuestion: Boolean = false,
+    val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false,
     val cameraFacing: String = "Back", val cameraShape: String = "Rectangle", val browserRefreshSeconds: Float = 0f,
-    val captureArea: String = "Seluruh layar",
+    val captureArea: String = "Seluruh layar", val captureFitMode: String = "Fit",
     val fontFamily: String = "Default", val textBold: Boolean = false, val textAlignment: String = "Kiri",
     val textOutline: Boolean = false, val textShadow: Boolean = false, val marqueeSeparator: String = " • ",
     val imageFit: String = "Fit", val borderColor: String = "#E0B15A", val borderWidth: Float = 0f, val cornerRadius: Float = 0f,
@@ -271,7 +289,10 @@ private data class LayerSnapshot(
     val browserRefreshOnActivate: Boolean = true, val browserStopWhenHidden: Boolean = true,
     val musicShowCover: Boolean = true, val musicShowTitle: Boolean = true, val musicShowArtist: Boolean = true,
     val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = false, val musicQueueCount: Int = 3,
-    val musicStyle: String = "Spotify", val musicAccentColor: String = "#1DB954"
+    val musicStyle: String = "Spotify", val musicAccentColor: String = "#1DB954",
+    val captureFitMode: String = "Fit",
+    val eventGiftCombo: Boolean = false, val eventSubscribe: Boolean = false, val eventQuestion: Boolean = false,
+    val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
@@ -603,7 +624,7 @@ private fun GeoApp() {
                         onOpenIntegrations = { tab = "Stream" },
                     )
                     "Editor" -> Editor(
-                        w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
+                        w, h, layers, selected, homeTestEvent, presets.toList(), activePresetIndex, outputPresetIndex,
                         onBack = { tab = "Studio"; immersiveEditor = false },
                         onNavigate = { destination -> tab = destination; immersiveEditor = false },
                         onImmersiveChange = { immersiveEditor = it },
@@ -621,7 +642,10 @@ private fun GeoApp() {
                                 it.entranceAnimation = item.entranceAnimation; it.exitAnimation = item.exitAnimation; it.durationSeconds = item.durationSeconds
                                 it.eventGift = item.eventGift; it.eventFollow = item.eventFollow; it.eventLike = item.eventLike
                                 it.eventShare = item.eventShare; it.eventComment = item.eventComment; it.eventJoin = item.eventJoin
-                                it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds; it.captureArea = item.captureArea
+                                it.eventGiftCombo = item.eventGiftCombo; it.eventSubscribe = item.eventSubscribe; it.eventQuestion = item.eventQuestion
+                                it.eventEmote = item.eventEmote; it.eventGoal = item.eventGoal; it.eventBattle = item.eventBattle; it.eventFanClub = item.eventFanClub
+                                it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds
+                                it.captureArea = item.captureArea; it.captureFitMode = item.captureFitMode
                                 it.fontFamily = item.fontFamily; it.textBold = item.textBold; it.textAlignment = item.textAlignment; it.textOutline = item.textOutline; it.textShadow = item.textShadow
                                 it.marqueeSeparator = item.marqueeSeparator; it.imageFit = item.imageFit; it.borderColor = item.borderColor; it.borderWidth = item.borderWidth; it.cornerRadius = item.cornerRadius
                                 it.backgroundColor = item.backgroundColor; it.gradientEndColor = item.gradientEndColor; it.alertMessageTemplate = item.alertMessageTemplate
@@ -646,7 +670,10 @@ private fun GeoApp() {
                                 it.entranceAnimation = oldLayer.entranceAnimation; it.exitAnimation = oldLayer.exitAnimation; it.durationSeconds = oldLayer.durationSeconds
                                 it.eventGift = oldLayer.eventGift; it.eventFollow = oldLayer.eventFollow; it.eventLike = oldLayer.eventLike
                                 it.eventShare = oldLayer.eventShare; it.eventComment = oldLayer.eventComment; it.eventJoin = oldLayer.eventJoin
-                                it.cameraFacing = oldLayer.cameraFacing; it.cameraShape = oldLayer.cameraShape; it.browserRefreshSeconds = oldLayer.browserRefreshSeconds; it.captureArea = oldLayer.captureArea
+                                it.eventGiftCombo = oldLayer.eventGiftCombo; it.eventSubscribe = oldLayer.eventSubscribe; it.eventQuestion = oldLayer.eventQuestion
+                                it.eventEmote = oldLayer.eventEmote; it.eventGoal = oldLayer.eventGoal; it.eventBattle = oldLayer.eventBattle; it.eventFanClub = oldLayer.eventFanClub
+                                it.cameraFacing = oldLayer.cameraFacing; it.cameraShape = oldLayer.cameraShape; it.browserRefreshSeconds = oldLayer.browserRefreshSeconds
+                                it.captureArea = oldLayer.captureArea; it.captureFitMode = oldLayer.captureFitMode
                             }) }
                             presets.add(cp); activePresetIndex = presets.lastIndex; selected = -1
                         },
@@ -1033,9 +1060,9 @@ private fun LiveAccessScreen() {
     var studioState by remember { mutableStateOf(prefs.getString("tiktok_studio_application", "not_started") ?: "not_started") }
     var thirdPartyState by remember { mutableStateOf(prefs.getString("tiktok_third_party_application", "not_started") ?: "not_started") }
     val helpUrl = "https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"
-    val studioUrl = "https://www.tiktok.com/studio/download"
-    val streamElementsUrl = "https://streamelements.com/selive"
-    val streamlabsUrl = "https://streamlabs.com/platforms/tiktok"
+    val studioUrl = "https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"
+    val streamElementsUrl = "https://support.streamelements.com/hc/en-us/articles/18771457842066-SE-Live-The-Complete-Guide-Setup-Features-Multistreaming-Troubleshooting"
+    val streamlabsUrl = "https://support.streamlabs.com/hc/en-us/articles/24730717904795-Streamlabs-Announces-Integration-With-TikTok"
 
     fun openUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -1129,7 +1156,7 @@ private fun LiveAccessScreen() {
                     }
                 }
                 Button(onClick = { openUrl(studioUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open official LIVE Studio page" else "Buka halaman resmi LIVE Studio")
+                    Text(if (isEnglish) "Open LIVE Studio access guide" else "Buka panduan pengajuan akses LIVE Studio")
                 }
                 OutlinedButton(onClick = { openTikTok() }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isEnglish) "Open TikTok to check account LIVE" else "Buka TikTok untuk periksa akses LIVE akun")
@@ -1163,19 +1190,19 @@ private fun LiveAccessScreen() {
                     }
                 }
                 OutlinedButton(onClick = { openUrl(streamElementsUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open StreamElements SE.Live" else "Buka StreamElements SE.Live")
+                    Text(if (isEnglish) "Open SE.Live desktop guide" else "Buka panduan SE.Live (desktop)")
                 }
                 Text(
                     if (isEnglish) "SE.Live is an OBS desktop plugin. Its TikTok output stays visible; connecting the TikTok account can fast-track review. Once TikTok grants access, the output can be enabled inside SE.Live."
-                    else "SE.Live adalah plugin OBS untuk desktop. Output TikTok tetap muncul; menghubungkan akun TikTok dapat mempercepat proses review. Setelah TikTok memberi akses, output dapat diaktifkan di SE.Live.",
+                    else "Tautan ini membuka panduan resmi. Prosesnya dilakukan di SE.Live pada OBS desktop: hubungkan akun TikTok dari panel Multistreaming. Output TikTok tetap terlihat; setelah akses diberikan, output dapat diaktifkan di sana.",
                     color = Muted, fontSize = 10.sp
                 )
                 OutlinedButton(onClick = { openUrl(streamlabsUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open Streamlabs TikTok application" else "Buka pengajuan TikTok Streamlabs")
+                    Text(if (isEnglish) "Open Streamlabs Apply for Access guide" else "Buka panduan Apply for Access Streamlabs")
                 }
                 Text(
                     if (isEnglish) "In Streamlabs Desktop, choose TikTok as the streaming destination and follow its Apply for access flow. TikTok—not Streamlabs—makes the approval decision."
-                    else "Di Streamlabs Desktop, pilih TikTok sebagai tujuan streaming lalu ikuti proses Apply for access. Keputusan persetujuan tetap dibuat TikTok, bukan Streamlabs.",
+                    else "Tautan ini membuka panduan resmi. Pengajuan dilakukan dari Streamlabs Desktop: pilih TikTok, tekan Apply for TikTok Live Permission, lalu ikuti halaman aplikasi TikTok yang dibuka. Keputusan tetap dibuat TikTok.",
                     color = Muted, fontSize = 10.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1293,7 +1320,7 @@ private fun SongRequestScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Editor(
-    width: Int, height: Int, layers: List<Layer>, selected: Int,
+    width: Int, height: Int, layers: List<Layer>, selected: Int, testEvent: String,
     presets: List<OverlayPreset>, activePresetIndex: Int, outputPresetIndex: Int,
     onBack: () -> Unit, onNavigate: (String) -> Unit, onImmersiveChange: (Boolean) -> Unit, onSave: () -> Unit,
     onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
@@ -1305,7 +1332,6 @@ private fun Editor(
     var editing by remember { mutableStateOf(false) }
     var editorTab by remember { mutableStateOf("Canvas") }
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
-    var captureFitMode by remember(selected) { mutableStateOf("Fit") }
     var showVerticalCenterGuide by remember { mutableStateOf(false) }
     var showHorizontalCenterGuide by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
@@ -1338,7 +1364,8 @@ private fun Editor(
         it.fontFamily, it.textBold, it.textAlignment, it.textOutline, it.textShadow, it.marqueeSeparator, it.imageFit, it.borderColor, it.borderWidth, it.cornerRadius,
         it.backgroundColor, it.gradientEndColor, it.alertMessageTemplate, it.minimumGiftValue, it.alertSoundEnabled, it.alertSoundVolume,
         it.cameraMirror, it.cameraFps, it.browserRefreshOnActivate, it.browserStopWhenHidden,
-        it.musicShowCover, it.musicShowTitle, it.musicShowArtist, it.musicShowRequester, it.musicShowProgress, it.musicQueueCount, it.musicStyle, it.musicAccentColor
+        it.musicShowCover, it.musicShowTitle, it.musicShowArtist, it.musicShowRequester, it.musicShowProgress, it.musicQueueCount, it.musicStyle, it.musicAccentColor,
+        it.captureFitMode, it.eventGiftCombo, it.eventSubscribe, it.eventQuestion, it.eventEmote, it.eventGoal, it.eventBattle, it.eventFanClub
     ) })
     fun checkpoint() {
         undoStack.add(capture())
@@ -1459,7 +1486,12 @@ private fun Editor(
                                     factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
                                     update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.fillMaxSize()
                                 ) else SourcePlaceholder("BROWSER SOURCE", "Masukkan URL HTTPS di pengaturan.")
-                                "Running Text" -> RunningTextPreview(layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" } + layer.marqueeSeparator + layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" }, layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection, layer.textBold, layer.fontFamily)
+                                "Running Text" -> RunningTextPreview(
+                                    layer.detail.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
+                                        .joinToString(layer.marqueeSeparator.ifBlank { " • " })
+                                        .ifBlank { "GEOZEN • RUNNING TEXT" },
+                                    layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection, layer.textBold, layer.fontFamily
+                                )
                                 "Text" -> Text(layer.detail.ifBlank { "Your text" },
                                     color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
                                     fontSize = layer.textSize.coerceIn(7f, 96f).sp,
@@ -1467,14 +1499,14 @@ private fun Editor(
                                     fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
                                     textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp), maxLines = 5)
-                                "LIVE Alert" -> LiveAlertPreview(layer)
+                                "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
                                 "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
                                 "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
                                 "Screen Capture", "Game Capture" -> {
                                     Image(
                                         painter = painterResource(R.drawable.game_capture_preview),
                                         contentDescription = "Ilustrasi 2D preview game untuk sumber capture",
-                                        contentScale = ContentScale.Fit,
+                                        contentScale = if (layer.captureFitMode == "Fill") ContentScale.Crop else ContentScale.Fit,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -1589,9 +1621,10 @@ private fun Editor(
                                         }
                                             ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
                                             EventSetting("Teks tebal", item.textBold, "Tebalkan tulisan berjalan.") { item.textBold = it }
-                                            OutlinedTextField(item.marqueeSeparator, { item.marqueeSeparator = it }, label = { Text("Pemisah pengulangan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            OutlinedTextField(item.marqueeSeparator, { item.marqueeSeparator = it }, label = { Text("Pemisah antarbaris") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            Text("Tekan Enter untuk membuat baris baru. Setiap baris akan digabung dengan pemisah ini saat berjalan; teks tidak digandakan.", color = Muted, fontSize = 9.sp)
                                         OverlaySettingsGroup("Gerakan", "Atur arah dan kecepatan pergerakan tulisan.") {
-                                            SettingSlider("Kecepatan", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%", "Nilai lebih tinggi membuat tulisan bergerak lebih cepat.")
+                                            SettingSlider("Kecepatan", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%", "Nilai lebih tinggi membuat tulisan bergerak lebih cepat.", percentageIsFraction = false)
                                             ChoiceSetting("Arah gerak", item.scrollDirection, listOf("Kiri ke kanan", "Kanan ke kiri", "Atas ke bawah", "Bawah ke atas", "Diam"), "Pilih jalur gerak tulisan.") { item.scrollDirection = it }
                                         }
                                     }
@@ -1602,7 +1635,14 @@ private fun Editor(
                                             EventSetting("Like", item.eventLike, "Tampilkan alert untuk event like jika sumber data mendukungnya.") { item.eventLike = it }
                                             EventSetting("Share", item.eventShare, "Tampilkan alert saat LIVE dibagikan jika sumber data mendukungnya.") { item.eventShare = it }
                                             EventSetting("Comment", item.eventComment, "Tampilkan komentar yang diterima dari integrasi.") { item.eventComment = it }
-                                            EventSetting("Join LIVE", item.eventJoin, "Event penonton bergabung hanya dapat dipakai jika penyedia menyediakan event tersebut.") { item.eventJoin = it }
+                                            EventSetting("Join LIVE", item.eventJoin, "Penonton baru masuk ke ruang LIVE.") { item.eventJoin = it }
+                                            EventSetting("Gift streak / combo selesai", item.eventGiftCombo, "Alert saat rangkaian gift selesai; butuh data combo dari sumber event.") { item.eventGiftCombo = it }
+                                            EventSetting("Subscription", item.eventSubscribe, "Alert langganan jika fitur dan data subscription tersedia.") { item.eventSubscribe = it }
+                                            EventSetting("Pertanyaan LIVE", item.eventQuestion, "Alert saat penonton mengirim pertanyaan LIVE.") { item.eventQuestion = it }
+                                            EventSetting("Emote / Sticker", item.eventEmote, "Alert saat penonton mengirim emote atau stiker.") { item.eventEmote = it }
+                                            EventSetting("Goal / Target", item.eventGoal, "Alert saat progres target LIVE berubah.") { item.eventGoal = it }
+                                            EventSetting("Fan Club / Badge", item.eventFanClub, "Alert level atau badge jika sumber event menyediakan datanya.") { item.eventFanClub = it }
+                                            EventSetting("PK / Battle", item.eventBattle, "Alert saat event battle/PK tersedia dari sumber event.") { item.eventBattle = it }
                                         }
                                         OverlaySettingsGroup("Animasi & Durasi", "Atur bagaimana alert muncul, bertahan, lalu menghilang.") {
                                             ChoiceSetting("Animasi masuk", item.entranceAnimation, listOf("Fade", "Slide", "Scale", "Bounce"), "Efek saat alert pertama kali tampil.") { item.entranceAnimation = it }
@@ -1610,11 +1650,11 @@ private fun Editor(
                                             SettingSlider("Durasi tampil", item.durationSeconds, 1f, 30f, { item.durationSeconds = it }, "s", "Lama alert terlihat sebelum ditutup.")
                                         }
                                         OutlinedTextField(item.alertMessageTemplate, { item.alertMessageTemplate = it }, label = { Text("Template pesan alert") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                                        Text("Variabel template: {username}, {gift}, {coins}. Filter nilai gift bergantung pada data event yang tersedia.", color = Muted, fontSize = 9.sp)
+                                        Text("Variabel template: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Isi variabel mengikuti data yang dikirim sumber event.", color = Muted, fontSize = 9.sp)
                                         SettingSlider("Minimum gift", item.minimumGiftValue, 1f, 10000f, { item.minimumGiftValue = it }, "coins", "Filter hanya berlaku bila nilai gift tersedia.")
                                         EventSetting("Aktifkan suara alert", item.alertSoundEnabled, "Belum diputar sampai audio alert terhubung ke output LIVE.") { item.alertSoundEnabled = it }
                                         SettingSlider("Volume alert", item.alertSoundVolume, 0f, 100f, { item.alertSoundVolume = it }, "%", "Level suara alert saat audio engine tersedia.")
-                                        Text("Tombol uji di Home hanya membuat simulasi lokal, bukan event TikTok asli.", color = Muted, fontSize = 9.sp)
+                                        Text("Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Camera" -> {
                                         OverlaySettingsGroup("Sumber Kamera", "Pilih kamera perangkat yang akan digunakan sebagai sumber.") {
@@ -1642,7 +1682,7 @@ private fun Editor(
                                         }
                                         OverlaySettingsGroup("Tampilan Capture", "Atur cara gambar layar mengisi area layer di canvas.") {
                                             ChoiceSetting("Area tangkapan", item.captureArea, listOf("Seluruh layar"), "Tangkap seluruh tampilan perangkat, termasuk game dan elemen layar yang terlihat.") { checkpoint(); item.captureArea = it }
-                                            ChoiceSetting("Mode tampilan", captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { captureFitMode = it }
+                                            ChoiceSetting("Mode tampilan", item.captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { checkpoint(); item.captureFitMode = it }
                                             Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Area yang ditangkap adalah seluruh layar, bukan hanya satu aplikasi.", color = Muted, fontSize = 9.sp)
                                         }
                                         Text(if (item.type == "Game Capture") "Game Capture dibuat landscape 16:9, lebar dan rata tengah secara otomatis. Atur lebar/tinggi bila diperlukan." else "Screen Capture mengikuti seluruh layar perangkat. Preview ini hanya gambar contoh; capture asli berjalan saat LIVE.", color = Muted, fontSize = 9.sp)
@@ -1747,11 +1787,12 @@ private fun iconFor(type: String) = when (type) {
 }
 
 @Composable
-private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "") {
+private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "", percentageIsFraction: Boolean = true) {
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
-            Text("${(value * if (suffix == "%") 100 else 1).toInt()}$suffix", color = Accent, fontSize = 10.sp)
+            val shownValue = (value * if (suffix == "%" && percentageIsFraction) 100 else 1).toInt()
+            Text("$shownValue$suffix", color = Accent, fontSize = 10.sp)
         }
         if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
         Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
@@ -1815,12 +1856,63 @@ private fun SourcePlaceholder(title: String, description: String) {
 }
 
 @Composable
-private fun LiveAlertPreview(layer: Layer) {
+private fun LiveAlertPreview(layer: Layer, testEvent: String) {
+    val enabledEvents = listOf(
+        layer.eventGift, layer.eventFollow, layer.eventLike, layer.eventShare, layer.eventComment, layer.eventJoin,
+        layer.eventGiftCombo, layer.eventSubscribe, layer.eventQuestion, layer.eventEmote, layer.eventGoal, layer.eventFanClub, layer.eventBattle
+    ).count { it }
+    val sampleEvent = when {
+        layer.eventGift -> "Gift"
+        layer.eventFollow -> "Follower baru"
+        layer.eventLike -> "Like"
+        layer.eventShare -> "Share"
+        layer.eventComment -> "Komentar"
+        layer.eventJoin -> "Viewer masuk"
+        layer.eventGiftCombo -> "Gift combo"
+        layer.eventSubscribe -> "Subscription"
+        layer.eventQuestion -> "Pertanyaan LIVE"
+        layer.eventEmote -> "Emote / Sticker"
+        layer.eventGoal -> "Goal / Target"
+        layer.eventFanClub -> "Fan Club / Badge"
+        layer.eventBattle -> "PK / Battle"
+        else -> "Tidak ada event aktif"
+    }
+    val simulatedType = testEvent.substringBefore(" •").trim().uppercase()
+    val simulatedEnabled = when (simulatedType) {
+        "GIFT" -> layer.eventGift
+        "GIFT COMBO" -> layer.eventGiftCombo
+        "FOLLOW" -> layer.eventFollow
+        "LIKE" -> layer.eventLike
+        "SHARE" -> layer.eventShare
+        "COMMENT" -> layer.eventComment
+        "JOIN" -> layer.eventJoin
+        "SUBSCRIBE" -> layer.eventSubscribe
+        "QUESTION" -> layer.eventQuestion
+        "EMOTE" -> layer.eventEmote
+        "GOAL" -> layer.eventGoal
+        "FAN CLUB" -> layer.eventFanClub
+        "PK" -> layer.eventBattle
+        else -> false
+    }
+    val hasSimulation = testEvent.isNotBlank() && testEvent != "Belum ada event uji."
+    val previewMessage = when {
+        hasSimulation && simulatedEnabled -> testEvent
+        hasSimulation && simulatedType.isNotBlank() && simulatedType != "BELUM ADA EVENT UJI." -> "$simulatedType • event dimatikan di pengaturan"
+        else -> layer.alertMessageTemplate
+            .replace("{username}", "Viewer")
+            .replace("{event}", sampleEvent)
+            .replace("{gift}", if (layer.eventGift || layer.eventGiftCombo) "Rose" else "")
+            .replace("{coins}", if (layer.eventGift || layer.eventGiftCombo) "1" else "")
+            .replace("{comment}", "Halo GEOZEN!")
+            .replace("{count}", "5")
+            .replace("{question}", "Bisa mabar?")
+            .replace("{goal}", "Target LIVE")
+    }
     Surface(color = Color(0xE6222935), shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxSize()) {
         Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.Center) {
             Text("LIVE ALERT • SIMULASI", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-            Text(if (layer.eventGift) "Gift diterima" else if (layer.eventFollow) "Follower baru" else "Event preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("Contoh tampilan — bukan event TikTok asli", color = Muted, fontSize = 7.sp)
+            Text(previewMessage, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 3)
+            Text("$enabledEvents jenis event dipilih • bukan event TikTok asli", color = Muted, fontSize = 7.sp)
         }
     }
 }
@@ -1872,7 +1964,7 @@ private fun MusicWidgetPreview(detail: String, style: String, accentHex: String,
 @Composable
 private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String, bold: Boolean, font: String) {
     val transition = rememberInfiniteTransition()
-    val duration = (12000f / speed.coerceAtLeast(1f)).toInt().coerceIn(1800, 20000)
+    val duration = (30000f / speed.coerceIn(1f, 100f)).toInt().coerceIn(300, 30000)
     val progress by transition.animateFloat(
         initialValue = -1f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
