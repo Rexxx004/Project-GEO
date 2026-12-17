@@ -53,6 +53,46 @@ let viewerCount = null;
 let likeTotal = null;
 const MAX_LIVE_EVENTS = 100;
 
+// Server-side webhook targets. Secrets stay on the backend and never ship in the APK.
+// Example: [{"url":"https://example.com/geozen","secret":"...","events":["gift","follow"]}]
+function loadWebhookTargets() {
+  const raw = process.env.GEOZEN_WEBHOOKS_JSON || "[]";
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw new Error("GEOZEN_WEBHOOKS_JSON must be valid JSON."); }
+  if (!Array.isArray(parsed)) throw new Error("GEOZEN_WEBHOOKS_JSON must be a JSON array.");
+  return parsed.map((item, index) => {
+    const target = new URL(String(item?.url || ""));
+    if (target.protocol !== "https:" || !target.hostname || target.username || target.password) {
+      throw new Error(`Webhook target ${index + 1} must be a valid HTTPS URL without embedded credentials.`);
+    }
+    const events = Array.isArray(item.events) ? item.events.map(String) : ["*"];
+    return { url: target.toString(), secret: String(item.secret || ""), events };
+  });
+}
+const webhookTargets = loadWebhookTargets();
+async function deliverWebhook(target, event) {
+  const body = JSON.stringify({ source: "GEOZEN", type: event.type, event });
+  const headers = { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "GEOZEN-Webhook/1.0" };
+  if (target.secret) headers["X-GEOZEN-Signature"] = "sha256=" + crypto.createHmac("sha256", target.secret).update(body).digest("hex");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(target.url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(7000) });
+      if (response.status >= 200 && response.status < 300) return;
+      if (response.status >= 300 && response.status < 500) {
+        process.stderr.write(`GEOZEN webhook rejected event (${response.status}) at ${new URL(target.url).host}\n`);
+        return;
+      }
+    } catch (error) {
+      if (attempt === 1) process.stderr.write(`GEOZEN webhook delivery failed: ${error?.message || "network error"}\n`);
+    }
+    if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 500));
+  }
+}
+function dispatchWebhooks(event) {
+  const targets = webhookTargets.filter(target => target.events.includes("*") || target.events.includes(event.type));
+  for (const target of targets) void deliverWebhook(target, event);
+}
+
 function publishLiveEvent(type, data = {}) {
   const event = { id: crypto.randomUUID(), type, timestamp: Date.now(),
     username: data.username || "unknown", nickname: data.nickname || data.username || "Unknown",
@@ -62,6 +102,7 @@ function publishLiveEvent(type, data = {}) {
   liveEvents.unshift(event);
   if (liveEvents.length > MAX_LIVE_EVENTS) liveEvents.length = MAX_LIVE_EVENTS;
   io.emit("live_event", event);
+  dispatchWebhooks(event);
   if (type === "viewer" && event.viewerCount !== null) viewerCount = event.viewerCount;
   if (type === "like" && event.likeTotal !== null) likeTotal = event.likeTotal;
   io.emit("live_stats", { viewerCount, likeTotal, listener: listenerState });
