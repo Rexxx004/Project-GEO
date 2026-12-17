@@ -34,26 +34,27 @@ private val IMuted = Color(0xFF929DB0)
 private data class HookConfig(val id: Int, val name: String, val endpoint: String, val key: String)
 
 @Composable
-fun IntegrationCenter() {
+fun IntegrationCenter(language: String = "id") {
+    val en = language == "en"
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("INTEGRASI TERPISAH", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text("Setiap layanan memiliki URL dan key sendiri. Simpan kredensial hanya di perangkat; koneksi LIVE tetap memerlukan API resmi penyedia.", color = IMuted, fontSize = 11.sp)
+        Text(if (en) "SEPARATE INTEGRATIONS" else "INTEGRASI TERPISAH", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(if (en) "Each service has its own URL and key. Credentials are stored on this device; LIVE connections still require the provider’s official API." else "Setiap layanan memiliki URL dan key sendiri. Simpan kredensial hanya di perangkat; koneksi LIVE tetap memerlukan API resmi penyedia.", color = IMuted, fontSize = 11.sp)
         ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
-        ProviderIntegrationCard("Saweria", "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true)
-        ProviderIntegrationCard("Socialbus", "Alert dan event layanan", listOf("Support / Donation", "Milestone"), "Perlu URL webhook dan kredensial sesuai dokumentasi Socialbus.", true)
-        ProviderIntegrationCard("Tako", "Alert donasi dan event", listOf("Donation", "Membership / Event"), "Perlu URL webhook dan kredensial sesuai dokumentasi Tako.", true)
+        ProviderIntegrationCard("Saweria", if (en) "Donation and payment alerts" else "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Saweria documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true, en)
+        ProviderIntegrationCard("Socialbus", if (en) "Service alerts and events" else "Alert dan event layanan", listOf("Support / Donation", "Milestone"), if (en) "A webhook URL and credentials are required according to Socialbus documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Socialbus.", true, en)
+        ProviderIntegrationCard("Tako", if (en) "Donation and event alerts" else "Alert donasi dan event", listOf("Donation", "Membership / Event"), if (en) "A webhook URL and credentials are required according to Tako documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Tako.", true, en)
         CustomWebhookManager()
     }
 }
 
 @Composable
-private fun ProviderIntegrationCard(name: String, subtitle: String, events: List<String>, note: String, credentialFields: Boolean) {
+private fun ProviderIntegrationCard(name: String, subtitle: String, events: List<String>, note: String, credentialFields: Boolean, english: Boolean = false) {
     var expanded by remember(name) { mutableStateOf(false) }
     var autoActivate by remember(name) { mutableStateOf(true) }
     var endpoint by remember(name) { mutableStateOf("") }
     var apiKey by remember(name) { mutableStateOf("") }
     var revealKey by remember(name) { mutableStateOf(false) }
-    var status by remember(name) { mutableStateOf("Belum terhubung") }
+    var status by remember(name) { mutableStateOf(if (english) "Not connected" else "Belum terhubung") }
     var selectedEvents by remember(name) { mutableStateOf(events.toSet()) }
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -66,7 +67,7 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                 Switch(checked = autoActivate, onCheckedChange = { autoActivate = it })
                 IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
             }
-            Text(if (autoActivate) "Auto Activate: ON (setelah koneksi tersedia)" else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
+            Text(if (autoActivate) { if (english) "Auto Activate: ON (when connected)" else "Auto Activate: ON (setelah koneksi tersedia)" } else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
             if (expanded) {
                 Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                 // Donation providers use their full event feed; do not expose redundant event-category checkboxes.
@@ -79,17 +80,17 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     }
                 }
                 if (credentialFields) {
-                    OutlinedTextField(endpoint, { endpoint = it; status = "Belum diuji" }, label = { Text("Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(apiKey, { apiKey = it; status = "Belum diuji" }, label = { Text("API / Secret Key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(endpoint, { endpoint = it; status = "Belum diuji" }, label = { Text(if (english) "Webhook URL (HTTPS)" else "Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(apiKey, { apiKey = it; status = "Belum diuji" }, label = { Text(if (english) "API / Secret Key (optional)" else "API / Secret Key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                         visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) "Hide" else "Show") } })
+                        trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                     Text(note, color = IMuted, fontSize = 10.sp)
                     OutlinedButton(onClick = {
                         status = when {
                             !endpoint.startsWith("https://") -> "Masukkan URL HTTPS yang valid."
-                            else -> "Konfigurasi tersimpan di sesi ini; belum diverifikasi ke API penyedia."
+                            else -> if (english) "Configuration saved for this session; not verified with provider API." else "Konfigurasi tersimpan di sesi ini; belum diverifikasi ke API penyedia."
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Simpan konfigurasi") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save configuration" else "Simpan konfigurasi") }
                 } else {
                     Text(note, color = IMuted, fontSize = 10.sp)
                     OutlinedButton(onClick = { status = "Menunggu OAuth / akses LIVE Events resmi" }, modifier = Modifier.fillMaxWidth()) { Text("Hubungkan akun TikTok") }
