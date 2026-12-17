@@ -1128,7 +1128,7 @@ private fun Editor(
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
                                 .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp)))
                                 .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
-                                .pointerInput(layer.id, cw, ch, layer.locked, layer.x, layer.y, layer.width, layer.height) {
+                                .pointerInput(layer.id, cw, ch, layer.locked, layer.width, layer.height) {
                                     if (!layer.locked && !isBackground) detectDragGestures(
                                         onDragStart = { checkpoint() },
                                         onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
