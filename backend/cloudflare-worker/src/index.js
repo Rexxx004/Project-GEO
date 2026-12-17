@@ -32,9 +32,9 @@ function randomToken() {
   return b64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 async function readBody(request) {
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > 12000) throw new Error("Request body too large");
-  return await request.json();
+  const raw = await request.text();
+  if (raw.length > 12000) throw new Error("Request body too large");
+  return JSON.parse(raw);
 }
 async function exchangeCode(env, code, codeVerifier) {
   const form = new URLSearchParams({
@@ -105,6 +105,9 @@ export default {
         relation: ["delegate_permission/common.handle_all_urls"],
         target: { namespace: "android_app", package_name: env.ANDROID_PACKAGE_NAME, sha256_cert_fingerprints: fingerprints }
       }]);
+    }
+    if (request.method === "GET" && url.pathname === "/oauth/tiktok/callback") {
+      return new Response("<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>GEOZEN Login</title><main style=\"font:16px system-ui;max-width:520px;margin:15vh auto;padding:24px\"><h2>Login TikTok GEOZEN</h2><p>Jika aplikasi GEOZEN terpasang, kembali ke aplikasi untuk menyelesaikan login. Jika tidak, buka GEOZEN dan coba hubungkan akun lagi.</p></main>", { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "geozen-oauth", configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB) });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
