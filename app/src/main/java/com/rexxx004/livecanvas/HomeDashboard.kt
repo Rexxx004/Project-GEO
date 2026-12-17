@@ -112,18 +112,29 @@ fun HomeDashboard(
                                     shape = RoundedCornerShape(3.dp), modifier = Modifier.offset(x = left, y = top).width(itemWidth).height(itemHeight)
                                         .then(if (item.type == "Background") Modifier else Modifier.padding(1.dp))) {
                                     Box(Modifier.fillMaxSize().padding(2.dp), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = when (item.type) {
-                                                "Text", "Running Text" -> item.detail.ifBlank { item.type.uppercase() }
-                                                "Music Widget" -> if (language == "en") "NOW PLAYING • Artist" else "SEDANG DIPUTAR • Artis"
-                                                "Image / Logo" -> if (language == "en") "IMAGE / LOGO" else "GAMBAR / LOGO"
-                                                else -> item.type.uppercase()
-                                            },
-                                            color = if (item.type == "Text" || item.type == "Running Text") tint else HomeAccent,
-                                            fontSize = (item.textSize * (canvasWidth.value / 1080f)).coerceIn(5f, 10f).sp,
-                                            fontWeight = if (item.bold) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 2
-                                        )
+                                        if (item.type == "Image / Logo" && item.detail.startsWith("content://")) {
+                                            androidx.compose.ui.viewinterop.AndroidView(
+                                                factory = { context -> android.widget.ImageView(context).apply {
+                                                    setImageURI(android.net.Uri.parse(item.detail))
+                                                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                                } },
+                                                update = { view -> view.setImageURI(android.net.Uri.parse(item.detail)) },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Text(
+                                                text = when (item.type) {
+                                                    "Text", "Running Text" -> item.detail.ifBlank { item.type.uppercase() }
+                                                    "Music Widget" -> if (language == "en") "NOW PLAYING • Artist" else "SEDANG DIPUTAR • Artis"
+                                                    "Image / Logo" -> if (language == "en") "IMAGE / LOGO" else "GAMBAR / LOGO"
+                                                    else -> item.type.uppercase()
+                                                },
+                                                color = if (item.type == "Text" || item.type == "Running Text") tint else HomeAccent,
+                                                fontSize = (item.textSize * (canvasWidth.value / 1080f)).coerceIn(5f, 10f).sp,
+                                                fontWeight = if (item.bold) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 2
+                                            )
+                                        }
                                     }
                                 }
                             }
