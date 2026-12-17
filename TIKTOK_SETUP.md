@@ -54,3 +54,23 @@ Official guidance: https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/i
 GEOZEN's LIVE Access screen therefore reports **Not verified** unless a supported official signal exists. It can open TikTok and the official help page and explain the in-app report route. It must not label an account as denied/ineligible without evidence, submit a fabricated request, or show a fake application tracking status.
 
 This is separate from TikTok for Developers app review. Developer app review controls whether GEOZEN itself can use approved developer products/scopes; it does not grant a user's TikTok account permission to go LIVE. TikTok documents app review status in the Developer Portal (Draft, In review, Live, Not approved): https://developers.tiktok.com/docs/en/getting-started-faq
+
+## LIVE access application routes in GEOZEN
+
+The LIVE Access screen separates two different permissions:
+
+1. **TikTok LIVE Studio access** — on a supported desktop computer, sign in to TikTok LIVE Studio with the intended account, open **Your LIVE access**, and follow the account-specific **Get access** or **Apply** option. TikTok says applications through another streaming platform may take several days to review and approval notifications appear in the TikTok app.
+2. **Third-party streaming access** — a separate TikTok approval for using an external streaming product. StreamElements SE.Live keeps TikTok visible as an output before access; connecting the account can fast-track review, and the output can be enabled there after TikTok grants access. Streamlabs Desktop has a TikTok destination and an Apply for access flow; TikTok makes the approval decision.
+
+References:
+- TikTok LIVE Studio access workflow: https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access
+- StreamElements SE.Live guide: https://support.streamelements.com/hc/en-us/articles/18771457842066-SE-Live-The-Complete-Guide-Setup-Features-Multistreaming-Troubleshooting
+- Streamlabs TikTok streaming: https://streamlabs.com/platforms/tiktok
+
+GEOZEN stores the user's self-reported application note locally (`not_started`, `submitted`, or `approved_reported`) so the user can track what they have done. These values are not read from TikTok and must be labelled as user-reported, not verified. Do not use them to enable GEOZEN's TikTok output.
+
+Important platform constraints:
+- SE.Live is an OBS desktop plugin, not an Android app.
+- LIVE Studio access does not automatically grant third-party streaming access.
+- Third-party streaming approval does not automatically grant GEOZEN permission or a working publishing connection.
+- GEOZEN's own TikTok publishing output remains disabled until a supported official integration/authorization path is implemented and confirmed.
