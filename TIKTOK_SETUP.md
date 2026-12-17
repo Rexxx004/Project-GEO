@@ -30,11 +30,26 @@ Never:
 - Ask users to type their TikTok password into GEOZEN.
 - Treat a successful Login Kit sign-in as LIVE publishing permission.
 
-## What is still needed before the button can actually sign in
-- Developer-created TikTok app and approved Login Kit configuration.
-- The real client key and exact registered redirect URI.
-- A deployed HTTPS backend endpoint for authorization-code exchange and token refresh.
-- Matching signing fingerprints for the installed build.
+## Android Login Kit implementation status
+
+The Android app now has the Login Kit v2 client flow wired:
+- Generates a PKCE code verifier with TikTok's SDK.
+- Starts authorization through the installed TikTok app.
+- Receives the HTTPS App Link callback in `MainActivity`.
+- Sends the authorization code + verifier to the GEOZEN Worker backend.
+- Stores only the opaque GEOZEN session token encrypted with Android Keystore.
+- Revalidates the session with the backend on app start and can revoke it on logout.
+
+The login button stays disabled until all three public build settings are supplied:
+- `TIKTOK_CLIENT_KEY`
+- `TIKTOK_REDIRECT_URI`
+- `GEOZEN_OAUTH_BASE_URL`
+
+Set these as GitHub repository **Actions Variables** (not secrets) under Settings → Secrets and variables → Actions → Variables. The workflow injects them into the APK. Do not place the TikTok Client Secret in GitHub Actions or Android; it belongs only in the Cloudflare Worker secret store.
+
+The Worker backend source is present but has **not been deployed**. The exact redirect URI cannot be finalized until a Cloudflare Worker hostname exists. Follow `backend/cloudflare-worker/README.md` to create D1, deploy the Worker, set its secrets, and configure Android App Links.
+
+Before TikTok login can be tested end-to-end, complete the Developer Portal app registration, Login Kit approval/configuration, redirect URI, and signing fingerprint registration. A green Android build alone does not mean TikTok OAuth is live.
 
 These values are intentionally not fabricated or hardcoded. Login Kit only authenticates the account; starting a LIVE from GEOZEN still requires a separate official TikTok LIVE publishing capability and account/app approval.
 
