@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,7 +9,7 @@ plugins {
 val tiktokClientKey = providers.gradleProperty("TIKTOK_CLIENT_KEY").orNull ?: ""
 val tiktokRedirectUri = providers.gradleProperty("TIKTOK_REDIRECT_URI").orNull ?: ""
 val geozenOauthBaseUrl = providers.gradleProperty("GEOZEN_OAUTH_BASE_URL").orNull ?: ""
-val parsedRedirect = runCatching { java.net.URI(tiktokRedirectUri) }.getOrNull()
+val parsedRedirect = runCatching { URI(tiktokRedirectUri) }.getOrNull()
 val redirectHost = parsedRedirect?.host?.takeIf { it.isNotBlank() } ?: "geozen.invalid"
 val redirectPath = parsedRedirect?.rawPath?.takeIf { it.isNotBlank() } ?: "/oauth/tiktok/callback"
 fun String.asBuildConfigLiteral(): String = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
