@@ -10,6 +10,7 @@ import com.tiktok.open.sdk.auth.AuthApi
 import com.tiktok.open.sdk.auth.AuthRequest
 import com.tiktok.open.sdk.auth.utils.PKCEUtils
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
@@ -431,15 +432,17 @@ class MainActivity : ComponentActivity() {
             return
         }
         val verifier = PKCEUtils.generateCodeVerifier()
-        authPrefs.edit().putString("pending_code_verifier", verifier).apply()
+        val state = UUID.randomUUID().toString()
+        authPrefs.edit().putString("pending_code_verifier", verifier).putString("pending_state", state).apply()
         val request = AuthRequest(
             clientKey = BuildConfig.TIKTOK_CLIENT_KEY,
             scope = "user.info.basic",
             redirectUri = BuildConfig.TIKTOK_REDIRECT_URI,
-            codeVerifier = verifier
+            codeVerifier = verifier,
+            state = state
         )
-        runCatching { tiktokAuthApi.authorize(request, AuthApi.AuthMethod.TikTokApp) }
-            .onFailure { Toast.makeText(this, "TikTok Login gagal dibuka: ${it.message ?: "unknown error"}", Toast.LENGTH_LONG).show() }
+        val launched = runCatching { tiktokAuthApi.authorize(request, AuthApi.AuthMethod.TikTokApp) }.getOrDefault(false)
+        if (!launched) Toast.makeText(this, "TikTok tidak dapat membuka proses login. Coba browser atau periksa konfigurasi aplikasi.", Toast.LENGTH_LONG).show()
     }
 
     private fun handleTikTokAuthResponse(callbackIntent: Intent?) {
@@ -447,7 +450,14 @@ class MainActivity : ComponentActivity() {
         val response = runCatching {
             tiktokAuthApi.getAuthResponseFromIntent(callbackIntent, BuildConfig.TIKTOK_REDIRECT_URI)
         }.getOrNull() ?: return
-        if (response.authCode.isNullOrBlank()) {
+        val expectedState = authPrefs.getString("pending_state", null)
+        if (expectedState.isNullOrBlank() || response.state != expectedState) {
+            authPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+            Toast.makeText(this, "Callback TikTok tidak cocok dengan sesi login. Coba lagi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (response.authCode.isBlank()) {
+            authPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
             val message = response.authErrorDescription ?: response.authError ?: "Login dibatalkan atau ditolak TikTok."
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return
@@ -483,7 +493,7 @@ class MainActivity : ComponentActivity() {
                     JSONObject(body)
                 }
                 saveEncryptedSessionToken(result.getString("sessionToken"))
-                authPrefs.edit().remove("pending_code_verifier").apply()
+                authPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                 tiktokConnectedState.value = true
                 tiktokDisplayNameState.value = result.optJSONObject("profile")?.optString("displayName").orEmpty()
                 tiktokStatusState.value = "Akun TikTok berhasil dihubungkan."
@@ -576,7 +586,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearTikTokSession() {
-        authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").apply()
+        authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").remove("pending_state").apply()
         tiktokConnectedState.value = false
         tiktokDisplayNameState.value = ""
         tiktokStatusState.value = ""
