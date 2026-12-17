@@ -345,10 +345,10 @@ private fun GeoApp() {
                             Column(Modifier.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("Test Device", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("Periksa dukungan encoder dan codec HP", color = Muted, fontSize = 10.sp)
+                                        Text("Performance Test • Device + Network", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Pusat pemeriksaan perangkat dan koneksi untuk LIVE", color = Muted, fontSize = 10.sp)
                                     }
-                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("SCAN") }
+                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("TEST DEVICE") }
                                 }
                                 if (deviceTestExpanded) {
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
@@ -374,7 +374,7 @@ private fun GeoApp() {
                                         outputResolution = recommendedResolution
                                         fps = recommendedFps
                                         bitrate = recommendedBitrate
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Apply Network Recommendation") }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Apply Recommended Settings") }
                                 }
                             }
                         }
