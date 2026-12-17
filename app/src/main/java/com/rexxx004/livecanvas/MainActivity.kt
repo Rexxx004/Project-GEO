@@ -147,6 +147,32 @@ private class Layer(val id: Int, val type: String) {
     var cameraShape by mutableStateOf("Rectangle")
     var browserRefreshSeconds by mutableFloatStateOf(0f)
     var captureArea by mutableStateOf("Seluruh layar")
+    var fontFamily by mutableStateOf("Default")
+    var textBold by mutableStateOf(false)
+    var textAlignment by mutableStateOf("Kiri")
+    var textOutline by mutableStateOf(false)
+    var textShadow by mutableStateOf(false)
+    var marqueeSeparator by mutableStateOf(" • ")
+    var imageFit by mutableStateOf("Fit")
+    var borderColor by mutableStateOf("#E0B15A")
+    var borderWidth by mutableFloatStateOf(0f)
+    var cornerRadius by mutableFloatStateOf(0f)
+    var backgroundColor by mutableStateOf("#101827")
+    var gradientEndColor by mutableStateOf("#26364D")
+    var alertMessageTemplate by mutableStateOf("{username} mengirim {gift}")
+    var minimumGiftValue by mutableFloatStateOf(1f)
+    var alertSoundEnabled by mutableStateOf(false)
+    var alertSoundVolume by mutableFloatStateOf(70f)
+    var cameraMirror by mutableStateOf(false)
+    var cameraFps by mutableIntStateOf(30)
+    var browserRefreshOnActivate by mutableStateOf(true)
+    var browserStopWhenHidden by mutableStateOf(true)
+    var musicShowCover by mutableStateOf(true)
+    var musicShowTitle by mutableStateOf(true)
+    var musicShowArtist by mutableStateOf(true)
+    var musicShowRequester by mutableStateOf(true)
+    var musicShowProgress by mutableStateOf(false)
+    var musicQueueCount by mutableIntStateOf(3)
     var visible by mutableStateOf(true)
     var locked by mutableStateOf(false)
 }
@@ -164,6 +190,16 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("durationSeconds", layer.durationSeconds.toDouble()).put("eventGift", layer.eventGift).put("eventFollow", layer.eventFollow)
                     .put("eventLike", layer.eventLike).put("eventShare", layer.eventShare).put("eventComment", layer.eventComment).put("eventJoin", layer.eventJoin)
                     .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble()).put("captureArea", layer.captureArea)
+                    .put("fontFamily", layer.fontFamily).put("textBold", layer.textBold).put("textAlignment", layer.textAlignment)
+                    .put("textOutline", layer.textOutline).put("textShadow", layer.textShadow).put("marqueeSeparator", layer.marqueeSeparator)
+                    .put("imageFit", layer.imageFit).put("borderColor", layer.borderColor).put("borderWidth", layer.borderWidth.toDouble())
+                    .put("cornerRadius", layer.cornerRadius.toDouble()).put("backgroundColor", layer.backgroundColor).put("gradientEndColor", layer.gradientEndColor)
+                    .put("alertMessageTemplate", layer.alertMessageTemplate).put("minimumGiftValue", layer.minimumGiftValue.toDouble())
+                    .put("alertSoundEnabled", layer.alertSoundEnabled).put("alertSoundVolume", layer.alertSoundVolume.toDouble())
+                    .put("cameraMirror", layer.cameraMirror).put("cameraFps", layer.cameraFps)
+                    .put("browserRefreshOnActivate", layer.browserRefreshOnActivate).put("browserStopWhenHidden", layer.browserStopWhenHidden)
+                    .put("musicShowCover", layer.musicShowCover).put("musicShowTitle", layer.musicShowTitle).put("musicShowArtist", layer.musicShowArtist)
+                    .put("musicShowRequester", layer.musicShowRequester).put("musicShowProgress", layer.musicShowProgress).put("musicQueueCount", layer.musicQueueCount)
                     .put("visible", layer.visible).put("locked", layer.locked))
             }
         }))
@@ -190,6 +226,20 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.eventShare = v.optBoolean("eventShare", false); it.eventComment = v.optBoolean("eventComment", false); it.eventJoin = v.optBoolean("eventJoin", false)
                     it.cameraFacing = v.optString("cameraFacing", "Back"); it.cameraShape = v.optString("cameraShape", "Rectangle")
                     it.browserRefreshSeconds = v.optDouble("browserRefreshSeconds", 0.0).toFloat(); it.captureArea = v.optString("captureArea", "Seluruh layar")
+                    it.fontFamily = v.optString("fontFamily", "Default"); it.textBold = v.optBoolean("textBold", false)
+                    it.textAlignment = v.optString("textAlignment", "Kiri"); it.textOutline = v.optBoolean("textOutline", false); it.textShadow = v.optBoolean("textShadow", false)
+                    it.marqueeSeparator = v.optString("marqueeSeparator", " • "); it.imageFit = v.optString("imageFit", "Fit")
+                    it.borderColor = v.optString("borderColor", "#E0B15A"); it.borderWidth = v.optDouble("borderWidth", 0.0).toFloat()
+                    it.cornerRadius = v.optDouble("cornerRadius", 0.0).toFloat(); it.backgroundColor = v.optString("backgroundColor", "#101827")
+                    it.gradientEndColor = v.optString("gradientEndColor", "#26364D")
+                    it.alertMessageTemplate = v.optString("alertMessageTemplate", "{username} mengirim {gift}")
+                    it.minimumGiftValue = v.optDouble("minimumGiftValue", 1.0).toFloat()
+                    it.alertSoundEnabled = v.optBoolean("alertSoundEnabled", false); it.alertSoundVolume = v.optDouble("alertSoundVolume", 70.0).toFloat()
+                    it.cameraMirror = v.optBoolean("cameraMirror", false); it.cameraFps = v.optInt("cameraFps", 30)
+                    it.browserRefreshOnActivate = v.optBoolean("browserRefreshOnActivate", true); it.browserStopWhenHidden = v.optBoolean("browserStopWhenHidden", true)
+                    it.musicShowCover = v.optBoolean("musicShowCover", true); it.musicShowTitle = v.optBoolean("musicShowTitle", true)
+                    it.musicShowArtist = v.optBoolean("musicShowArtist", true); it.musicShowRequester = v.optBoolean("musicShowRequester", true)
+                    it.musicShowProgress = v.optBoolean("musicShowProgress", false); it.musicQueueCount = v.optInt("musicQueueCount", 3)
                     it.visible = v.optBoolean("visible", true); it.locked = v.optBoolean("locked", false)
                 }
                 preset.layers.add(layer)
@@ -206,7 +256,17 @@ private data class LayerSnapshot(
     val durationSeconds: Float = 5f, val eventGift: Boolean = true, val eventFollow: Boolean = true, val eventLike: Boolean = false,
     val eventShare: Boolean = false, val eventComment: Boolean = false, val eventJoin: Boolean = false,
     val cameraFacing: String = "Back", val cameraShape: String = "Rectangle", val browserRefreshSeconds: Float = 0f,
-    val captureArea: String = "Seluruh layar"
+    val captureArea: String = "Seluruh layar",
+    val fontFamily: String = "Default", val textBold: Boolean = false, val textAlignment: String = "Kiri",
+    val textOutline: Boolean = false, val textShadow: Boolean = false, val marqueeSeparator: String = " • ",
+    val imageFit: String = "Fit", val borderColor: String = "#E0B15A", val borderWidth: Float = 0f, val cornerRadius: Float = 0f,
+    val backgroundColor: String = "#101827", val gradientEndColor: String = "#26364D",
+    val alertMessageTemplate: String = "{username} mengirim {gift}", val minimumGiftValue: Float = 1f,
+    val alertSoundEnabled: Boolean = false, val alertSoundVolume: Float = 70f,
+    val cameraMirror: Boolean = false, val cameraFps: Int = 30,
+    val browserRefreshOnActivate: Boolean = true, val browserStopWhenHidden: Boolean = true,
+    val musicShowCover: Boolean = true, val musicShowTitle: Boolean = true, val musicShowArtist: Boolean = true,
+    val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = false, val musicQueueCount: Int = 3
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
@@ -552,6 +612,14 @@ private fun GeoApp() {
                                 it.eventGift = item.eventGift; it.eventFollow = item.eventFollow; it.eventLike = item.eventLike
                                 it.eventShare = item.eventShare; it.eventComment = item.eventComment; it.eventJoin = item.eventJoin
                                 it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds; it.captureArea = item.captureArea
+                                it.fontFamily = item.fontFamily; it.textBold = item.textBold; it.textAlignment = item.textAlignment; it.textOutline = item.textOutline; it.textShadow = item.textShadow
+                                it.marqueeSeparator = item.marqueeSeparator; it.imageFit = item.imageFit; it.borderColor = item.borderColor; it.borderWidth = item.borderWidth; it.cornerRadius = item.cornerRadius
+                                it.backgroundColor = item.backgroundColor; it.gradientEndColor = item.gradientEndColor; it.alertMessageTemplate = item.alertMessageTemplate
+                                it.minimumGiftValue = item.minimumGiftValue; it.alertSoundEnabled = item.alertSoundEnabled; it.alertSoundVolume = item.alertSoundVolume
+                                it.cameraMirror = item.cameraMirror; it.cameraFps = item.cameraFps
+                                it.browserRefreshOnActivate = item.browserRefreshOnActivate; it.browserStopWhenHidden = item.browserStopWhenHidden
+                                it.musicShowCover = item.musicShowCover; it.musicShowTitle = item.musicShowTitle; it.musicShowArtist = item.musicShowArtist
+                                it.musicShowRequester = item.musicShowRequester; it.musicShowProgress = item.musicShowProgress; it.musicQueueCount = item.musicQueueCount
                             }) }
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
@@ -1052,7 +1120,11 @@ private fun Editor(
     fun capture() = EditorSnapshot(width, height, layers.map { it -> LayerSnapshot(
         it.id, it.type, it.detail, it.x, it.y, it.visible, it.locked, it.width, it.height, it.scale, it.rotation, it.opacity,
         it.textSize, it.textColor, it.scrollSpeed, it.scrollDirection, it.entranceAnimation, it.exitAnimation, it.durationSeconds,
-        it.eventGift, it.eventFollow, it.eventLike, it.eventShare, it.eventComment, it.eventJoin, it.cameraFacing, it.cameraShape, it.browserRefreshSeconds, it.captureArea
+        it.eventGift, it.eventFollow, it.eventLike, it.eventShare, it.eventComment, it.eventJoin, it.cameraFacing, it.cameraShape, it.browserRefreshSeconds, it.captureArea,
+        it.fontFamily, it.textBold, it.textAlignment, it.textOutline, it.textShadow, it.marqueeSeparator, it.imageFit, it.borderColor, it.borderWidth, it.cornerRadius,
+        it.backgroundColor, it.gradientEndColor, it.alertMessageTemplate, it.minimumGiftValue, it.alertSoundEnabled, it.alertSoundVolume,
+        it.cameraMirror, it.cameraFps, it.browserRefreshOnActivate, it.browserStopWhenHidden,
+        it.musicShowCover, it.musicShowTitle, it.musicShowArtist, it.musicShowRequester, it.musicShowProgress, it.musicQueueCount
     ) })
     fun checkpoint() {
         undoStack.add(capture())
