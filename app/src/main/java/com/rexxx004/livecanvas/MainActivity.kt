@@ -1015,11 +1015,93 @@ private fun GeoApp(
                                 }
                             }
                         }
-                        Text(if (selectedLanguage == "en") "LIVE publishing permission is separate from TikTok account login. GEOZEN will show the real output status here when an authorized publishing connection is available." else "Izin publikasi LIVE berbeda dari login akun TikTok. Status output GEOZEN akan ditampilkan di sini saat koneksi publikasi resmi tersedia.", color = Muted, fontSize = 11.sp)
+                        Text(if (selectedLanguage == "en") "STREAMING METHOD" else "METODE SIARAN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text(if (selectedLanguage == "en") "Choose output method" else "Pilih metode output", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    FilterChip(
+                                        selected = streamMode == "TikTok account",
+                                        onClick = {
+                                            streamMode = "TikTok account"
+                                            setupPrefs.edit().putString("stream_mode", streamMode).apply()
+                                        },
+                                        label = { Text("Akun TikTok") }
+                                    )
+                                    FilterChip(
+                                        selected = streamMode == "Custom RTMP (fallback)",
+                                        onClick = {
+                                            streamMode = "Custom RTMP (fallback)"
+                                            setupPrefs.edit().putString("stream_mode", streamMode).apply()
+                                        },
+                                        label = { Text("RTMP fallback") }
+                                    )
+                                }
+                                if (streamMode == "Custom RTMP (fallback)") {
+                                    Text("Metode cadangan opsional. Gunakan hanya jika akun lu memang sudah mendapat akses streaming eksternal dari TikTok atau penyedia tujuan.", color = Muted, fontSize = 10.sp)
+                                    OutlinedTextField(
+                                        value = rtmpUrl,
+                                        onValueChange = { rtmpUrl = it; rtmpConfigSaved = false },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Server URL (rtmp:// atau rtmps://)") }
+                                    )
+                                    OutlinedTextField(
+                                        value = streamKey,
+                                        onValueChange = { streamKey = it; rtmpConfigSaved = false },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Stream key") },
+                                        visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = {
+                                            TextButton(onClick = { revealKey = !revealKey }) {
+                                                Text(if (revealKey) "Sembunyikan" else "Tampilkan")
+                                            }
+                                        }
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val validUrl = rtmpUrl.trim().startsWith("rtmp://") || rtmpUrl.trim().startsWith("rtmps://")
+                                            if (!validUrl || streamKey.isBlank()) {
+                                                rtmpConfigSaved = false
+                                                Toast.makeText(context, "Masukkan server RTMP/RTMPS dan stream key yang valid.", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                setupPrefs.edit()
+                                                    .putString("stream_mode", streamMode)
+                                                    .putString("rtmp_url", rtmpUrl.trim())
+                                                    .putString("rtmp_key", streamKey.trim())
+                                                    .putBoolean("rtmp_saved", true)
+                                                    .apply()
+                                                rtmpConfigSaved = true
+                                                Toast.makeText(context, "Konfigurasi RTMP tersimpan di perangkat.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (rtmpConfigSaved) "Konfigurasi tersimpan" else "Simpan konfigurasi RTMP") }
+                                } else {
+                                    Text(
+                                        "Login TikTok hanya menghubungkan profil dasar. Fitur mulai LIVE langsung, komentar, gift, dan statistik penonton memerlukan akses LIVE resmi terpisah yang belum tersedia di integrasi GEOZEN saat ini.",
+                                        color = Muted,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                Text(
+                                    "Status konfigurasi: " + (if (rtmpConfigSaved && streamMode == "Custom RTMP (fallback)") "tersimpan di perangkat." else if (streamMode == "TikTok account") "menunggu integrasi publikasi resmi." else "belum disimpan."),
+                                    color = if (rtmpConfigSaved && streamMode == "Custom RTMP (fallback)") Color(0xFF80D6A2) else Accent,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                        Text(
+                            if (selectedLanguage == "en") "TikTok account login and LIVE publishing access are separate permissions. GEOZEN will only show LIVE as active after the output connection succeeds."
+                            else "Login akun TikTok dan izin publikasi LIVE adalah dua hal berbeda. GEOZEN hanya menampilkan status LIVE setelah koneksi output benar-benar berhasil.",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
                     }
                     "Settings" -> Column(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                            Text(if (selectedLanguage == "en") "Account Management" else "Manajemen Akun", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(if (selectedLanguage == "en") "Settings & Performance" else "Pengaturan & Performa", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
