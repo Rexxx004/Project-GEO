@@ -143,6 +143,74 @@ const PRIVACY_PAGE = `
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // TikTok Webhooks: verify the raw request body before accepting an event.
+    if (request.method === "POST" && url.pathname === "/webhooks/tiktok") {
+      if (!env.TIKTOK_CLIENT_SECRET || !env.DB) {
+        return json({ error: "webhook_not_configured" }, 503);
+      }
+      const rawBody = await request.text();
+      if (rawBody.length > 256000) return json({ error: "payload_too_large" }, 413);
+
+      const signatureHeader = request.headers.get("TikTok-Signature") || "";
+      const parts = Object.fromEntries(signatureHeader.split(",").map(part => {
+        const index = part.indexOf("=");
+        return index > 0 ? [part.slice(0, index).trim(), part.slice(index + 1).trim()] : ["", ""];
+      }).filter(([key]) => key));
+      const timestamp = parts.t || "";
+      const receivedSignature = (parts.s || "").toLowerCase();
+
+      if (!/^\\d+$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(receivedSignature)) {
+        return json({ error: "invalid_webhook_signature" }, 401);
+      }
+      const timestampSeconds = Number(timestamp);
+      if (!Number.isSafeInteger(timestampSeconds) || Math.abs(Date.now() / 1000 - timestampSeconds) > 300) {
+        return json({ error: "webhook_timestamp_expired" }, 401);
+      }
+
+      const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(env.TIKTOK_CLIENT_SECRET),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const signedPayload = new TextEncoder().encode(timestamp + "." + rawBody);
+      const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, signedPayload));
+      const expectedSignature = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+      let mismatch = expectedSignature.length ^ receivedSignature.length;
+      for (let i = 0; i < Math.min(expectedSignature.length, receivedSignature.length); i++) {
+        mismatch |= expectedSignature.charCodeAt(i) ^ receivedSignature.charCodeAt(i);
+      }
+      if (mismatch !== 0) return json({ error: "invalid_webhook_signature" }, 401);
+
+      let payload;
+      try {
+        payload = JSON.parse(rawBody);
+      } catch {
+        return json({ error: "invalid_json" }, 400);
+      }
+
+      const logId = request.headers.get("x-tt-logid") || "";
+      const eventType = String(payload.event || payload.event_type || payload.type || "unknown").slice(0, 120);
+      const receivedAt = Date.now();
+      await env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS tiktok_webhook_events (
+          log_id TEXT PRIMARY KEY,
+          event_type TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          received_at INTEGER NOT NULL
+        )
+      `).run();
+
+      // TikTok may retry deliveries; x-tt-logid makes receipt idempotent.
+      const id = logId || await sha256(timestamp + "." + rawBody);
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO tiktok_webhook_events (log_id, event_type, payload_json, received_at) VALUES (?, ?, ?, ?)"
+      ).bind(id, eventType, rawBody, receivedAt).run();
+
+      return json({ ok: true, received: true });
+    }
     if (request.method === "GET" && url.pathname === "/terms") return legalPage("Terms of Service", TERMS_PAGE);
     if (request.method === "GET" && url.pathname === "/privacy") return legalPage("Privacy Policy", PRIVACY_PAGE);
     if (request.method === "GET" && url.pathname === "/.well-known/assetlinks.json") {
