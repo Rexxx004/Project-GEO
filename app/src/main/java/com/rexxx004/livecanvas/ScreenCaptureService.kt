@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Bitmap
+import android.os.SystemClock
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -27,6 +29,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
     private var frameCount = 0
+    private var lastPreviewAt = 0L
     private val prefs by lazy { getSharedPreferences("geozen_capture", Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -78,14 +81,42 @@ class ScreenCaptureService : Service() {
             val density = metrics.densityDpi
 
             frameCount = 0
+            lastPreviewAt = 0L
+            ScreenCaptureFrameStore.clear()
             prefs.edit().putBoolean(KEY_ACTIVE, true).putInt(KEY_FRAMES, 0).apply()
             imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             imageReader?.setOnImageAvailableListener({ reader ->
                 val image = reader.acquireLatestImage()
                 if (image != null) {
-                    image.close()
-                    frameCount += 1
-                    if (frameCount % 15 == 0) prefs.edit().putInt(KEY_FRAMES, frameCount).apply()
+                    try {
+                        frameCount += 1
+                        if (frameCount % 15 == 0) prefs.edit().putInt(KEY_FRAMES, frameCount).apply()
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastPreviewAt >= 100) {
+                            val plane = image.planes.firstOrNull()
+                            if (plane != null) {
+                                val pixelStride = plane.pixelStride
+                                val rowStride = plane.rowStride
+                                val paddedWidth = (rowStride / pixelStride).coerceAtLeast(width)
+                                val padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                                val buffer = plane.buffer.duplicate()
+                                buffer.rewind()
+                                padded.copyPixelsFromBuffer(buffer)
+                                val cropped = if (paddedWidth == width) padded else Bitmap.createBitmap(padded, 0, 0, width, height)
+                                val previewWidth = width.coerceAtMost(720)
+                                val previewHeight = (height * (previewWidth.toFloat() / width)).toInt().coerceAtLeast(1)
+                                val preview = if (cropped.width != previewWidth) Bitmap.createScaledBitmap(cropped, previewWidth, previewHeight, true) else cropped
+                                if (cropped !== padded && cropped !== preview) cropped.recycle()
+                                if (padded !== preview) padded.recycle()
+                                ScreenCaptureFrameStore.publish(preview)
+                                lastPreviewAt = now
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Keep capture alive even if a preview frame cannot be copied.
+                    } finally {
+                        image.close()
+                    }
                 }
             }, handler)
 
@@ -146,6 +177,7 @@ class ScreenCaptureService : Service() {
         imageReader?.close()
         projection?.stop()
         projection = null
+        ScreenCaptureFrameStore.clear()
         prefs.edit().putBoolean(KEY_ACTIVE, false).putInt(KEY_FRAMES, frameCount).apply()
         workerThread?.quitSafely()
         workerThread = null
