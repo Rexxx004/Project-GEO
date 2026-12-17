@@ -74,3 +74,27 @@ Important platform constraints:
 - LIVE Studio access does not automatically grant third-party streaming access.
 - Third-party streaming approval does not automatically grant GEOZEN permission or a working publishing connection.
 - GEOZEN's own TikTok publishing output remains disabled until a supported official integration/authorization path is implemented and confirmed.
+
+
+## Backend scaffold added
+
+A Cloudflare Worker + D1 backend scaffold now lives in `backend/cloudflare-worker/`.
+
+It includes:
+- `POST /v1/tiktok/oauth/exchange` for server-side authorization-code exchange using PKCE.
+- AES-GCM encryption for TikTok access/refresh token payloads at rest.
+- D1-backed opaque GEOZEN sessions; only a SHA-256 session-token hash is stored.
+- `GET /v1/tiktok/session` for session/profile checks and token refresh.
+- `POST /v1/tiktok/logout` to revoke a GEOZEN session.
+- Deployment and secret setup steps in the backend README.
+
+The Worker is source code only at this stage. It is **not deployed**, and GEOZEN Android is not yet wired to it. Deployment requires a Cloudflare account, a D1 database, a Worker URL/custom domain, TikTok Client Key/Secret, a registered HTTPS App Link, and Android signing fingerprints. Never commit the TikTok Client Secret or token-encryption key.
+
+## LIVE access routes — actual desktop application actions
+
+GEOZEN now opens the official download/install destinations and explains the actual in-app actions for all three routes:
+- TikTok LIVE Studio: install/open the desktop app, sign in with the same TikTok account, then use **Your LIVE access** and the account's available **Get access / Apply** action.
+- Streamlabs Desktop: install/open the Windows desktop app, sign in with TikTok, choose TikTok as the destination, then use **Apply for TikTok Live Permission** when offered.
+- StreamElements SE.Live: install the OBS plugin on a supported desktop, open Multistreaming, connect the TikTok output, and complete the account connection/review flow.
+
+These are not public web forms that GEOZEN can submit on a user's behalf. The Streamlabs apply action is inside Streamlabs Desktop; SE.Live's connection/review path is inside OBS with the SE.Live plugin. GEOZEN Android cannot invoke their private desktop UI or fabricate a submission. The buttons now go to the official app download/setup destinations rather than only to a generic landing/help domain.
