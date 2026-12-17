@@ -7,3 +7,10 @@ CREATE TABLE IF NOT EXISTS tiktok_sessions (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tiktok_sessions_refresh_expiry ON tiktok_sessions(refresh_expires_at);
+
+CREATE TABLE IF NOT EXISTS tiktok_oauth_tickets (
+  ticket_hash TEXT PRIMARY KEY,
+  encrypted_payload TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_oauth_tickets_expiry ON tiktok_oauth_tickets(expires_at);
