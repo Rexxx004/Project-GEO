@@ -317,7 +317,13 @@ private fun GeoApp() {
     var languageMenuExpanded by remember { mutableStateOf(false) }
     var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
     val setupPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.all { it }) { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true }
+        setupPrefs.edit()
+            .putBoolean("camera_granted", grants[android.Manifest.permission.CAMERA] == true)
+            .putBoolean("microphone_granted", grants[android.Manifest.permission.RECORD_AUDIO] == true)
+            .putBoolean("notifications_granted", Build.VERSION.SDK_INT < 33 || grants["android.permission.POST_NOTIFICATIONS"] == true)
+            .putBoolean("complete", true)
+            .apply()
+        setupComplete = true
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
@@ -451,8 +457,20 @@ private fun GeoApp() {
             },
             onTikTokLogin = { tab = "Settings" },
             onContinue = {
-                setupPrefs.edit().putBoolean("complete", true).putString("language", selectedLanguage).apply()
-                setupComplete = true
+                val permissions = buildList {
+                    add(android.Manifest.permission.CAMERA)
+                    add(android.Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
+                }.filter { permission ->
+                    androidx.core.content.ContextCompat.checkSelfPermission(context, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                }
+                setupPrefs.edit().putString("language", selectedLanguage).apply()
+                if (permissions.isEmpty()) {
+                    setupPrefs.edit().putBoolean("complete", true).apply()
+                    setupComplete = true
+                } else {
+                    setupPermissionLauncher.launch(permissions.toTypedArray())
+                }
             }
         )
         return
@@ -1577,12 +1595,33 @@ private fun GeozenFirstLaunchSetup(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(if (isEnglish) "Android permissions" else "Izin Android", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            if (isEnglish) "Camera: use a camera overlay. Microphone: capture your voice during LIVE. Notifications: show LIVE and capture service status on Android 13+."
+                            else "Kamera: untuk overlay kamera. Mikrofon: menangkap suara lu saat LIVE. Notifikasi: menampilkan status LIVE dan layanan capture di Android 13+.",
+                            color = Muted, fontSize = 11.sp
+                        )
+                        Text(
+                            if (isEnglish) "You can continue if you deny an optional permission; the related feature will stay unavailable until you allow it in Android Settings."
+                            else "Lu tetap bisa lanjut kalau menolak izin opsional; fitur terkait belum bisa dipakai sampai izinnya diaktifkan lewat Pengaturan Android.",
+                            color = Muted, fontSize = 10.sp
+                        )
+                        Text(
+                            if (isEnglish) "Screen recording permission is requested separately when you press Go LIVE."
+                            else "Izin perekaman layar diminta terpisah saat lu menekan Go LIVE.",
+                            color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Continue in limited mode" else "Lanjutkan dalam mode terbatas")
+                    Text(if (isEnglish) "Continue and review permissions" else "Lanjutkan & atur izin")
                 }
                 Text(
-                    if (isEnglish) "You can explore GEOZEN. Starting LIVE will remain blocked until the required TikTok login and official LIVE authorization are available."
-                    else "Lu tetap bisa menjelajahi GEOZEN. Memulai LIVE akan tetap dibatasi sampai login TikTok dan otorisasi LIVE resmi tersedia.",
+                    if (isEnglish) "TikTok login and official LIVE authorization are not configured yet. GEOZEN can be explored in limited mode."
+                    else "Login TikTok dan otorisasi LIVE resmi belum dikonfigurasi. GEOZEN tetap bisa dijelajahi dalam mode terbatas.",
                     color = Muted, fontSize = 10.sp
                 )
             }
