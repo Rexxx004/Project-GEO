@@ -49,7 +49,6 @@ fun LiveCanvasApp() {
     var widthText by remember { mutableStateOf("1080") }
     var heightText by remember { mutableStateOf("1920") }
     var showCustomResolution by remember { mutableStateOf(false) }
-    var customApplied by remember { mutableStateOf(false) }
     val canvasWidth = widthText.toIntOrNull()?.coerceIn(1, 7680) ?: 1080
     val canvasHeight = heightText.toIntOrNull()?.coerceIn(1, 7680) ?: 1920
 
@@ -154,8 +153,7 @@ fun LiveCanvasApp() {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (widthText.toIntOrNull() in 1..7680 && heightText.toIntOrNull() in 1..7680) {
-                            customApplied = true
+                        if (widthText.toIntOrNull()?.let { it in 1..7680 } == true && heightText.toIntOrNull()?.let { it in 1..7680 } == true) {
                             showCustomResolution = false
                         }
                     }) { Text("Apply") }
