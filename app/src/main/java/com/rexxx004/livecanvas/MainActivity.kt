@@ -3,6 +3,7 @@ package com.rexxx004.livecanvas
 import android.os.Bundle
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.media.MediaCodecList
 import android.media.MediaFormat
@@ -44,6 +45,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
 
 private fun scanDeviceCapabilities(): List<String> {
     val lines = mutableListOf<String>()
@@ -105,7 +108,21 @@ private class Layer(val id: Int, val type: String) {
 private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
 private data class LayerSnapshot(val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean, val locked: Boolean = false)
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
-private data class SongRequest(val title: String, val artist: String, val requester: String)
+private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
+
+private fun searchAppleMusicPreview(query: String): SongRequest? {
+    val encoded = URLEncoder.encode(query, "UTF-8")
+    val connection = (URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=8").openConnection() as HttpURLConnection).apply { connectTimeout = 9000; readTimeout = 9000; requestMethod = "GET" }
+    return try {
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val results = JSONObject(body).optJSONArray("results") ?: return null
+        if (results.length() == 0) return null
+        val item = results.getJSONObject(0)
+        val preview = item.optString("previewUrl", "")
+        if (preview.isBlank()) return null
+        SongRequest(item.optString("trackName", query), item.optString("artistName", "Unknown artist"), "viewer", preview)
+    } finally { connection.disconnect() }
+}
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -175,7 +192,40 @@ private fun GeoApp() {
     var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
     var songCommandResult by remember { mutableStateOf("Mode demo: komentar LIVE belum terhubung.") }
     var songRole by remember { mutableStateOf("Viewer belum follow") }
-    var songPlaying by remember { mutableStateOf(true) }
+    var songPlaying by remember { mutableStateOf(false) }
+    var songSearchBusy by remember { mutableStateOf(false) }
+    val songHistory = remember { mutableStateListOf<SongRequest>() }
+    var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    fun stopSongPlayer() { songPlayer?.runCatching { stop(); release() }; songPlayer = null; songPlaying = false }
+    fun startSongPlayback(track: SongRequest) {
+        stopSongPlayer()
+        if (track.previewUrl.isBlank()) { songCommandResult = "Preview audio tidak tersedia untuk lagu ini."; return }
+        val player = MediaPlayer()
+        songPlayer = player
+        try {
+            player.setDataSource(track.previewUrl)
+            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Memutar preview: " + track.title + " — " + track.artist } }
+            player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Preview selesai. Antrean kosong." } } }
+            player.setOnErrorListener { _, _, _ -> if (songPlayer === player) { stopSongPlayer(); songCommandResult = "Gagal memutar preview audio." }; true }
+            player.prepareAsync()
+            songCommandResult = "Menyiapkan preview audio…"
+        } catch (e: Exception) { stopSongPlayer(); songCommandResult = "Tidak bisa memutar preview: " + (e.message ?: "error") }
+    }
+    fun playNextSong() {
+        val next = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null
+        if (next == null) { stopSongPlayer(); songNowPlaying = null; songCommandResult = "Antrean kosong." }
+        else { songNowPlaying?.let { songHistory.add(it) }; songNowPlaying = next; startSongPlayback(next) }
+    }
+    fun playPreviousSong() {
+        val current = songNowPlaying
+        if (current != null && (songPlayer?.currentPosition ?: 0) > 3000) { startSongPlayback(current); return }
+        val previous = songHistory.removeLastOrNull()
+        if (previous == null) { songCommandResult = "Belum ada lagu sebelumnya."; return }
+        current?.let { songQueue.add(0, it) }
+        songNowPlaying = previous
+        startSongPlayback(previous)
+    }
+    DisposableEffect(Unit) { onDispose { songPlayer?.runCatching { stop(); release() }; songPlayer = null } }
     var songRequestsEnabled by remember { mutableStateOf(true) }
     var songMaxQueue by remember { mutableIntStateOf(10) }
     var songCooldown by remember { mutableIntStateOf(30) }
@@ -250,7 +300,8 @@ private fun GeoApp() {
                         queue = songQueue, nowPlaying = songNowPlaying,
                         commandInput = songCommandInput, onCommandInput = { songCommandInput = it },
                         commandResult = songCommandResult, role = songRole, onRole = { songRole = it },
-                        playing = songPlaying, onTogglePlaying = { songPlaying = !songPlaying },
+                        playing = songPlaying, onTogglePlaying = { if (songPlaying) { songPlayer?.pause(); songPlaying = false } else { songPlayer?.let { runCatching { it.start(); songPlaying = true } } ?: songNowPlaying?.let { startSongPlayback(it) } } },
+                        onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
                         enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
                         maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it },
                         cooldown = songCooldown, onCooldown = { songCooldown = it },
@@ -268,19 +319,26 @@ private fun GeoApp() {
                                     else if (songQueue.size >= songMaxQueue) songCommandResult = "Antrean penuh."
                                     else {
                                         val split = arg.lastIndexOf(" - ")
-                                        val title = if (split > 0) arg.substring(0, split).trim() else arg
-                                        val artist = if (split > 0) arg.substring(split + 3).trim() else "Penyanyi tidak disebutkan"
-                                        if (songRejectDuplicates && (songQueue.any { it.title.equals(title, true) } || songNowPlaying?.title.equals(title, true))) songCommandResult = "Lagu sudah ada di antrean atau sedang diputar."
-                                        else { songQueue.add(SongRequest(title, artist, "viewer")); songCommandResult = "Request diterima: " + title + " — " + artist }
+                                        val query = if (split > 0) arg.substring(0, split).trim() + " " + arg.substring(split + 3).trim() else arg
+                                        songSearchBusy = true
+                                        songCommandResult = "Mencari lagu yang paling cocok…"
+                                        webhookScope.launch {
+                                            val match = withContext(Dispatchers.IO) { runCatching { searchAppleMusicPreview(query) }.getOrNull() }
+                                            songSearchBusy = false
+                                            if (match == null) songCommandResult = "Lagu tidak ditemukan atau preview tidak tersedia. Coba judul + penyanyi."
+                                            else if (songRejectDuplicates && (songQueue.any { it.title.equals(match.title, true) } || songNowPlaying?.title.equals(match.title, true))) songCommandResult = match.title + " sudah ada di antrean atau sedang diputar."
+                                            else { songQueue.add(match); songCommandResult = "Request cocok: " + match.title + " — " + match.artist + " (preview tersedia)."; if (songNowPlaying == null) playNextSong() }
+                                        }
                                     }
                                 }
-                                "!skip" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songCommandResult = "Skip diproses (demo)." }
+                                "!skip", "!next" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else playNextSong()
+                                "!previous", "!prev" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else playPreviousSong()
                                 "!queue" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else songCommandResult = if (songQueue.isEmpty()) "Antrean kosong." else songQueue.mapIndexed { i, q -> (i + 1).toString() + ". " + q.title + " — " + q.artist }.joinToString("\n")
                                 "!np" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else songCommandResult = songNowPlaying?.let { "Now playing: " + it.title + " — " + it.artist } ?: "Belum ada lagu yang diputar."
                                 "!remove" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else if (songQueue.isNotEmpty()) { songQueue.removeAt(songQueue.lastIndex); songCommandResult = "Request terakhir dihapus (demo)." } else songCommandResult = "Antrean kosong."
                                 "!clear" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songQueue.clear(); songCommandResult = "Antrean dikosongkan (demo)." }
-                                "!pause" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songPlaying = false; songCommandResult = "Playback dijeda (demo)." }
-                                "!resume" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songPlaying = true; songCommandResult = "Playback dilanjutkan (demo)." }
+                                "!pause" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songPlayer?.pause(); songPlaying = false; songCommandResult = "Playback dijeda." }
+                                "!resume" -> if (!fullAccess) songCommandResult = "Akses ditolak. Follow akun untuk memakai command ini." else { songPlayer?.let { runCatching { it.start(); songPlaying = true; songCommandResult = "Playback dilanjutkan." } } ?: songNowPlaying?.let { startSongPlayback(it) } ?: run { songCommandResult = "Belum ada lagu untuk dilanjutkan." } }
                                 "!help" -> songCommandResult = if (fullAccess) "Command: !play, !skip, !queue, !np, !remove, !clear, !pause, !resume, !help" else "Command tersedia: !play. Follow untuk akses penuh."
                                 else -> songCommandResult = "Command tidak dikenal. Gunakan !help."
                             }
@@ -499,6 +557,7 @@ private fun SongRequestScreen(
     role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
     enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
     cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
+    onPrevious: () -> Unit, onNext: () -> Unit, searching: Boolean,
     onRunCommand: () -> Unit
 ) {
     var roleMenu by remember { mutableStateOf(false) }
@@ -523,17 +582,19 @@ private fun SongRequestScreen(
                 OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
                 Text(commandResult, color = Accent, fontSize = 10.sp)
-                Text("Mode demo: command diproses dari input ini. Membaca komentar LIVE otomatis belum aktif karena API komentar TikTok belum terhubung.", color = Muted, fontSize = 10.sp)
+                Text(if (searching) "Sedang mencari katalog Apple/iTunes…" else "Command diuji dari input lokal. Komentar LIVE otomatis baru bisa diproses setelah API event TikTok resmi terhubung.", color = Muted, fontSize = 10.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
         Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("Playback & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Playback preview & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (playing) "Playback demo berjalan" else "Playback demo dijeda", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onTogglePlaying) { Text(if (playing) "Pause" else "Resume") }
+                Text(if (playing) "Preview sedang diputar" else "Preview dijeda / berhenti", color = Muted, fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
+                    FilledTonalIconButton(onClick = onTogglePlaying) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume") }
+                    FilledTonalIconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next") }
                 }
                 Divider(color = Color(0xFF30394A))
                 Text("UP NEXT • " + queue.size, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
