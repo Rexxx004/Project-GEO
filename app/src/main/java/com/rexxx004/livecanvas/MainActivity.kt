@@ -447,7 +447,7 @@ private fun GeoApp() {
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Scaffold(containerColor = Bg, bottomBar = {
             if (!immersiveEditor) NavigationBar(containerColor = Panel) {
-                listOf("Studio", "Editor", "Stream", "Songs", "LIVE Access", "Settings").forEach { name ->
+                listOf("Studio" to R.string.nav_studio, "Editor" to R.string.nav_editor, "Stream" to R.string.nav_stream, "Songs" to R.string.nav_songs, "LIVE Access" to R.string.nav_live_access, "Settings" to R.string.nav_settings).forEach { (name, labelRes) ->
                     val icon = when (name) {
                         "Studio" -> Icons.Default.Home
                         "Editor" -> Icons.Default.Layers
@@ -457,7 +457,7 @@ private fun GeoApp() {
                         else -> Icons.Default.Settings
                     }
                     NavigationBarItem(selected = tab == name, onClick = { tab = name },
-                        icon = { Icon(icon, name) }, label = { Text(name, fontSize = 10.sp) })
+                        icon = { Icon(icon, name) }, label = { Text(stringResource(labelRes), fontSize = 10.sp) })
                 }
             }
         }) { pad ->
@@ -465,7 +465,7 @@ private fun GeoApp() {
                 if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("GEOZEN STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                        Text("Mobile live streaming studio", color = Muted, fontSize = 11.sp)
+                        Text(stringResource(R.string.header_subtitle), color = Muted, fontSize = 11.sp)
                     }
                     Text("BETA", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 }
@@ -617,7 +617,7 @@ private fun GeoApp() {
                         Surface(color = Color(0xFF3A3020), shape = RoundedCornerShape(9.dp)) { Text("Webhook test tersedia; forwarding event LIVE menunggu integrasi resmi.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp)) }
                     }
                     else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.settings_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -640,7 +640,7 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("STREAMING ACCOUNT & METHOD", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.settings_account_method), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
                                 Text("Login Method", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -692,7 +692,7 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("VIDEO OUTPUT", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.settings_video_output), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
@@ -711,7 +711,7 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("AUDIO MIXER", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.settings_audio_mixer), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
