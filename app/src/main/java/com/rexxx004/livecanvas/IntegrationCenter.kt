@@ -104,7 +104,7 @@ fun NetworkSpeedTest(onRecommendation: (String, String, String) -> Unit) {
                 result = "Sedang menguji jaringan..."
                 scope.launch {
                     val test = withContext(Dispatchers.IO) {
-                        try {
+                        runCatching {
                             var pingTotal = 0L
                             repeat(4) {
                                 val start = System.nanoTime()
@@ -133,7 +133,7 @@ fun NetworkSpeedTest(onRecommendation: (String, String, String) -> Unit) {
                             if (code !in 200..299) error("Upload test HTTP $code")
                             val upSeconds = ((System.nanoTime() - upStart).coerceAtLeast(1)) / 1_000_000_000.0
                             Triple(downloaded * 8.0 / downSeconds / 1_000_000.0, payload.size * 8.0 / upSeconds / 1_000_000.0, pingTotal / 4)
-                        } catch (e: Exception) { throw e }
+                        }
                     }
                     if (test.isSuccess) {
                         val (down, up, ping) = test.getOrThrow()
