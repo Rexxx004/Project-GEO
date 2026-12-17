@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val tiktokClientKey = providers.gradleProperty("TIKTOK_CLIENT_KEY").orNull ?: ""
+val tiktokRedirectUri = providers.gradleProperty("TIKTOK_REDIRECT_URI").orNull ?: ""
+val geozenOauthBaseUrl = providers.gradleProperty("GEOZEN_OAUTH_BASE_URL").orNull ?: ""
+val parsedRedirect = runCatching { java.net.URI(tiktokRedirectUri) }.getOrNull()
+val redirectHost = parsedRedirect?.host?.takeIf { it.isNotBlank() } ?: "geozen.invalid"
+val redirectPath = parsedRedirect?.rawPath?.takeIf { it.isNotBlank() } ?: "/oauth/tiktok/callback"
+fun String.asBuildConfigLiteral(): String = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.rexxx004.livecanvas"
     compileSdk = 35
@@ -16,7 +24,17 @@ android {
         versionName = "0.1.0"
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    defaultConfig {
+        manifestPlaceholders["tiktokRedirectHost"] = redirectHost
+        manifestPlaceholders["tiktokRedirectPath"] = redirectPath
+        buildConfigField("String", "TIKTOK_CLIENT_KEY", tiktokClientKey.asBuildConfigLiteral())
+        buildConfigField("String", "TIKTOK_REDIRECT_URI", tiktokRedirectUri.asBuildConfigLiteral())
+        buildConfigField("String", "GEOZEN_OAUTH_BASE_URL", geozenOauthBaseUrl.asBuildConfigLiteral())
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
