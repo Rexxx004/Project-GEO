@@ -7,7 +7,7 @@ package com.geozen.live
  * music-provider restrictions. Chat and catalog providers must be connected
  * through approved integrations; playback is handled by the Android player layer.
  */
-data class SongRequest(
+data class SongRequestEntry(
     val id: String,
     val title: String,
     val artist: String = "",
@@ -23,8 +23,8 @@ enum class SongRequestStatus {
 }
 
 data class SongRequestQueueState(
-    val current: SongRequest? = null,
-    val upcoming: List<SongRequest> = emptyList(),
+    val current: SongRequestEntry? = null,
+    val upcoming: List<SongRequestEntry> = emptyList(),
     val status: SongRequestStatus = SongRequestStatus.IDLE,
     val volume: Float = 0.7f,
     val maxQueueSize: Int = 20
@@ -49,7 +49,7 @@ class SongRequestQueue(
     fun snapshot(): SongRequestQueueState = state
 
     @Synchronized
-    fun enqueue(request: SongRequest): SongRequestResult {
+    fun enqueue(request: SongRequestEntry): SongRequestResult {
         if (request.title.isBlank() || request.requester.isBlank()) {
             return SongRequestResult.Rejected("Judul lagu dan nama peminta wajib tersedia.")
         }
@@ -149,6 +149,6 @@ class SongRequestQueue(
         return state
     }
 
-    private fun allRequests(): List<SongRequest> =
+    private fun allRequests(): List<SongRequestEntry> =
         listOfNotNull(state.current) + state.upcoming
 }
