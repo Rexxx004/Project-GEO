@@ -22,6 +22,7 @@ import android.view.WindowManager
 
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
@@ -62,11 +63,12 @@ class ScreenCaptureService : Service() {
             projection = manager.getMediaProjection(resultCode, data)
             workerThread = HandlerThread("GeozenScreenCapture").also { it.start() }
             val handler = Handler(workerThread!!.looper)
-            projection?.registerCallback(object : MediaProjection.Callback() {
+            projectionCallback = object : MediaProjection.Callback() {
                 override fun onStop() {
                     stopSelf()
                 }
-            }, handler)
+            }
+            projection?.registerCallback(projectionCallback!!, handler)
 
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
@@ -132,12 +134,13 @@ class ScreenCaptureService : Service() {
             .setContentTitle("GEOZEN • Screen Capture aktif")
             .setContentText("Layar sedang ditangkap untuk pengujian. Tekan Stop untuk mengakhiri.")
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", stopPendingIntent).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent).build())
             .build()
     }
 
     override fun onDestroy() {
-        runCatching { projection?.unregisterCallback(stopCallbackPlaceholder) }
+        projectionCallback?.let { callback -> runCatching { projection?.unregisterCallback(callback) } }
+        projectionCallback = null
         virtualDisplay?.release()
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
@@ -149,7 +152,6 @@ class ScreenCaptureService : Service() {
         super.onDestroy()
     }
 
-    private val stopCallbackPlaceholder = object : MediaProjection.Callback() {}
 
     companion object {
         const val ACTION_STOP = "com.rexxx004.livecanvas.action.STOP_CAPTURE"
