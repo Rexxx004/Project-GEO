@@ -15,11 +15,11 @@ val redirectPath = parsedRedirect?.rawPath?.takeIf { it.isNotBlank() } ?: "/oaut
 fun String.asBuildConfigLiteral(): String = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
-    namespace = "com.rexxx004.livecanvas"
+    namespace = "com.geozen.live"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.rexxx004.livecanvas"
+        applicationId = "com.geozen.live"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
