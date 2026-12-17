@@ -21,12 +21,15 @@ private val HomePanel = Color(0xFF171E2A)
 private val HomeAccent = Color(0xFFE0B15A)
 private val HomeMuted = Color(0xFF929DB0)
 
+data class OverlayPreviewItem(val type: String, val x: Float, val y: Float, val width: Float, val height: Float, val detail: String, val textColor: String, val textSize: Float, val bold: Boolean, val visible: Boolean = true)
+
 @Composable
 fun HomeDashboard(
     outputName: String,
     resolution: String,
     captureReady: Boolean,
-    outputPreview: List<String>,
+    outputPreview: List<OverlayPreviewItem>,
+    language: String,
     testEvent: String,
     onTestEvent: (String) -> Unit,
     liveTitle: String,
@@ -90,20 +93,39 @@ fun HomeDashboard(
                     }
                     Icon(Icons.Default.Layers, null, tint = HomeAccent)
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF070A10), RoundedCornerShape(10.dp)).padding(10.dp), contentAlignment = Alignment.Center) {
-                    val previewRatio = 9f / 16f
-                    val previewHeight = maxHeight.coerceAtMost(maxWidth / previewRatio)
-                    Box(Modifier.width(previewHeight * previewRatio).height(previewHeight).background(Color(0xFF1B2635), RoundedCornerShape(6.dp))) {
+                BoxWithConstraints(Modifier.fillMaxWidth().height(220.dp).background(Color(0xFF070A10), RoundedCornerShape(10.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
+                    val dims = resolution.split("×").mapNotNull { it.trim().toFloatOrNull() }
+                    val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
+                    val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
+                    val canvasWidth = canvasHeight * ratio
+                    Box(Modifier.width(canvasWidth).height(canvasHeight).background(Color(0xFF1B2635), RoundedCornerShape(5.dp))) {
                         if (outputPreview.isEmpty()) {
-                            Text("PRESET KOSONG", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.Center))
+                            Text(if (language == "en") "EMPTY PRESET" else "PRESET KOSONG", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.Center))
                         } else {
-                            outputPreview.take(8).forEachIndexed { index, type ->
-                                Surface(
-                                    color = HomeAccent.copy(alpha = .9f),
-                                    shape = RoundedCornerShape(4.dp),
-                                    modifier = Modifier.align(if (index % 2 == 0) Alignment.TopStart else Alignment.BottomEnd)
-                                        .padding(5.dp)
-                                ) { Text(type.uppercase(), color = Color(0xFF111722), fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)) }
+                            outputPreview.filter { it.visible }.forEach { item ->
+                                val left = (canvasWidth * item.x.coerceIn(0f, 1f)).coerceAtLeast(0.dp)
+                                val top = (canvasHeight * item.y.coerceIn(0f, 1f)).coerceAtLeast(0.dp)
+                                val itemWidth = (canvasWidth * item.width.coerceIn(.01f, 1f)).coerceAtLeast(8.dp)
+                                val itemHeight = (canvasHeight * item.height.coerceIn(.01f, 1f)).coerceAtLeast(8.dp)
+                                val tint = runCatching { Color(android.graphics.Color.parseColor(item.textColor)) }.getOrDefault(HomeAccent)
+                                Surface(color = when (item.type) { "Background" -> Color.Transparent; else -> Color(0xCC101722) },
+                                    shape = RoundedCornerShape(3.dp), modifier = Modifier.offset(x = left, y = top).width(itemWidth).height(itemHeight)
+                                        .then(if (item.type == "Background") Modifier else Modifier.padding(1.dp))) {
+                                    Box(Modifier.fillMaxSize().padding(2.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = when (item.type) {
+                                                "Text", "Running Text" -> item.detail.ifBlank { item.type.uppercase() }
+                                                "Music Widget" -> if (language == "en") "NOW PLAYING • Artist" else "SEDANG DIPUTAR • Artis"
+                                                "Image / Logo" -> if (language == "en") "IMAGE / LOGO" else "GAMBAR / LOGO"
+                                                else -> item.type.uppercase()
+                                            },
+                                            color = if (item.type == "Text" || item.type == "Running Text") tint else HomeAccent,
+                                            fontSize = (item.textSize * (canvasWidth.value / 1080f)).coerceIn(5f, 10f).sp,
+                                            fontWeight = if (item.bold) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
