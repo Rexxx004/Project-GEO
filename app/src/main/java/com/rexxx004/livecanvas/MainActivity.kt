@@ -1013,6 +1013,8 @@ private fun Editor(
     var editorTab by remember { mutableStateOf("Canvas") }
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
     var captureFitMode by remember(selected) { mutableStateOf("Fit") }
+    var showVerticalCenterGuide by remember { mutableStateOf(false) }
+    var showHorizontalCenterGuide by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
     var addDialog by remember { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
@@ -1126,10 +1128,25 @@ private fun Editor(
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
                                 .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp)))
                                 .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
-                                .pointerInput(layer.id, cw, ch, layer.locked) {
-                                    if (!layer.locked && !isBackground) detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
+                                .pointerInput(layer.id, cw, ch, layer.locked, layer.x, layer.y, layer.width, layer.height) {
+                                    if (!layer.locked && !isBackground) detectDragGestures(
+                                        onDragStart = { checkpoint() },
+                                        onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
+                                        onDragCancel = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false }
+                                    ) { change, drag ->
                                         change.consume()
-                                        move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value)
+                                        val dx = drag.x / density / cw.value
+                                        val dy = drag.y / density / ch.value
+                                        val targetX = ((1f - layer.width) / 2f).coerceAtLeast(0f)
+                                        val targetY = ((1f - layer.height) / 2f).coerceAtLeast(0f)
+                                        val proposedX = layer.x + dx
+                                        val proposedY = layer.y + dy
+                                        showVerticalCenterGuide = kotlin.math.abs(proposedX + layer.width / 2f - .5f) < .025f
+                                        showHorizontalCenterGuide = kotlin.math.abs(proposedY + layer.height / 2f - .5f) < .025f
+                                        move(layer.id,
+                                            if (showVerticalCenterGuide) targetX - layer.x else dx,
+                                            if (showHorizontalCenterGuide) targetY - layer.y else dy
+                                        )
                                     }
                                 }
                         ) {
@@ -1161,6 +1178,8 @@ private fun Editor(
                             }
                         }
                     } }
+                    if (showVerticalCenterGuide) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp).background(Color(0xFFFFC857)))
+                    if (showHorizontalCenterGuide) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(Color(0xFFFFC857)))
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
