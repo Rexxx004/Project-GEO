@@ -108,7 +108,7 @@ class ScreenCaptureService : Service() {
                                 val preview = if (cropped.width != previewWidth) Bitmap.createScaledBitmap(cropped, previewWidth, previewHeight, true) else cropped
                                 if (cropped !== padded && cropped !== preview) cropped.recycle()
                                 if (padded !== preview) padded.recycle()
-                                ScreenCaptureFrameStore.publish(preview)
+                                ScreenCaptureFrameStore.publish(preview, width, height)
                                 lastPreviewAt = now
                             }
                         }
