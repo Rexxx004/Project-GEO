@@ -2,6 +2,7 @@ package com.rexxx004.livecanvas
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -10,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,6 +54,8 @@ private class Layer(val id: Int, val type: String) {
 }
 
 private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
+private data class LayerSnapshot(val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean)
+private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +155,11 @@ private fun GeoApp() {
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex,
                         onBack = { tab = "Studio" },
+                        onRestore = { snap ->
+                            activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
+                            layers.clear()
+                            snap.layers.forEach { item -> layers.add(Layer(item.id, item.type).also { it.detail = item.detail; it.x = item.x; it.y = item.y; it.visible = item.visible }) }
+                        },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
@@ -302,7 +309,7 @@ private fun GeoApp() {
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
     presets: List<OverlayPreset>, activePresetIndex: Int,
-    onBack: () -> Unit, onPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
+    onBack: () -> Unit, onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
@@ -321,6 +328,29 @@ private fun Editor(
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
     val density = LocalDensity.current.density
+    val undoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
+    val redoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
+    fun capture() = EditorSnapshot(width, height, layers.map { LayerSnapshot(it.id, it.type, it.detail, it.x, it.y, it.visible) })
+    fun checkpoint() {
+        undoStack.add(capture())
+        if (undoStack.size > 50) undoStack.removeAt(0)
+        redoStack.clear()
+    }
+    fun undoEdit() {
+        if (undoStack.isNotEmpty()) {
+            redoStack.add(capture())
+            onRestore(undoStack.removeAt(undoStack.lastIndex))
+        }
+    }
+    fun redoEdit() {
+        if (redoStack.isNotEmpty()) {
+            undoStack.add(capture())
+            onRestore(redoStack.removeAt(redoStack.lastIndex))
+        }
+    }
+    BackHandler(enabled = true) {
+        if (editing) editing = false else onBack()
+    }
 
     if (!editing) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -368,15 +398,15 @@ private fun Editor(
             }
         }
     } else {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { editing = false }) { Icon(Icons.Default.Close, "Exit editor", tint = Color.White) }
+                IconButton(onClick = { editing = false }) { Icon(Icons.Default.ArrowBack, "Exit editor", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("CANVAS • $width × $height", color = Muted, fontSize = 9.sp)
                 }
-                IconButton(onClick = {}, enabled = false) { Icon(Icons.Default.Undo, "Undo", tint = Muted) }
-                IconButton(onClick = {}) { Icon(Icons.Default.Save, "Save", tint = Accent) }
+                IconButton(onClick = { undoEdit() }, enabled = undoStack.isNotEmpty()) { Icon(Icons.Default.Undo, "Undo", tint = if (undoStack.isNotEmpty()) Color.White else Muted) }
+                IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) { Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted) }
                 IconButton(onClick = { addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -384,7 +414,7 @@ private fun Editor(
                 TextButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Text("SIZE") }
                 Text("\${layers.size} layers", color = Muted, fontSize = 10.sp)
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF070A10), RoundedCornerShape(13.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF070A10)).padding(4.dp), contentAlignment = Alignment.Center) {
                 val ratio = (width.toFloat() / height.toFloat()).coerceIn(.1f, 10f)
                 val ch = maxHeight.coerceAtMost(maxWidth / ratio)
                 val cw = ch * ratio
@@ -393,22 +423,22 @@ private fun Editor(
                     layers.forEach { layer -> if (layer.visible) Surface(
                         color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp).border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
-                            .pointerInput(layer.id, cw, ch) { detectDragGestures { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
+                            .pointerInput(layer.id, cw, ch) { detectDragGestures(onDragStart = { checkpoint() }) { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
                     ) { Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) } }
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("LAYERS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("Select a layer to manage it", color = Muted, fontSize = 9.sp) }
-            Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 158.dp).verticalScroll(rememberScrollState())) {
                 layers.forEachIndexed { i, layer ->
                     Surface(color = if (selected == layer.id) Color(0xFF292342) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { select(layer.id) }) { Icon(iconFor(layer.type), null, tint = Accent) }
                             Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                            IconButton(onClick = { reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                            IconButton(onClick = { reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                            IconButton(onClick = { toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                            IconButton(onClick = { delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                            IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                            IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                            IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                            IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
                         }
                     }
                 }
@@ -436,13 +466,13 @@ private fun Editor(
             OutlinedTextField(widthText, { widthText = it.filter(Char::isDigit).take(4) }, label = { Text("Width") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             OutlinedTextField(heightText, { heightText = it.filter(Char::isDigit).take(4) }, label = { Text("Height") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         } },
-        confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
+        confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { checkpoint(); onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add overlay element") },
         text = { Column {
-            sourceTypes.forEach { type -> TextButton(onClick = { if (type != "Browser Source") { add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
+            sourceTypes.forEach { type -> TextButton(onClick = { if (type != "Browser Source") { checkpoint(); add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
             OutlinedTextField(browserUrl, { browserUrl = it }, label = { Text("Browser URL (donation / alert widget)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            TextButton(onClick = { add("Browser Source|$browserUrl"); addDialog = false }, enabled = browserUrl.startsWith("https://") || browserUrl.startsWith("http://")) { Text("Add Browser Source") }
+            TextButton(onClick = { checkpoint(); add("Browser Source|$browserUrl"); addDialog = false }, enabled = browserUrl.startsWith("https://") || browserUrl.startsWith("http://")) { Text("Add Browser Source") }
         } }, confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Close") } }, containerColor = Panel)
 }
 private fun iconFor(type: String) = when (type) {
