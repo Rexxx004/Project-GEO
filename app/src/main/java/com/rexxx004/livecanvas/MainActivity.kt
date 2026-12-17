@@ -173,6 +173,8 @@ private class Layer(val id: Int, val type: String) {
     var musicShowRequester by mutableStateOf(true)
     var musicShowProgress by mutableStateOf(false)
     var musicQueueCount by mutableIntStateOf(3)
+    var musicStyle by mutableStateOf("Spotify")
+    var musicAccentColor by mutableStateOf("#1DB954")
     var visible by mutableStateOf(true)
     var locked by mutableStateOf(false)
 }
@@ -200,6 +202,7 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("browserRefreshOnActivate", layer.browserRefreshOnActivate).put("browserStopWhenHidden", layer.browserStopWhenHidden)
                     .put("musicShowCover", layer.musicShowCover).put("musicShowTitle", layer.musicShowTitle).put("musicShowArtist", layer.musicShowArtist)
                     .put("musicShowRequester", layer.musicShowRequester).put("musicShowProgress", layer.musicShowProgress).put("musicQueueCount", layer.musicQueueCount)
+                    .put("musicStyle", layer.musicStyle).put("musicAccentColor", layer.musicAccentColor)
                     .put("visible", layer.visible).put("locked", layer.locked))
             }
         }))
@@ -240,6 +243,7 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.musicShowCover = v.optBoolean("musicShowCover", true); it.musicShowTitle = v.optBoolean("musicShowTitle", true)
                     it.musicShowArtist = v.optBoolean("musicShowArtist", true); it.musicShowRequester = v.optBoolean("musicShowRequester", true)
                     it.musicShowProgress = v.optBoolean("musicShowProgress", false); it.musicQueueCount = v.optInt("musicQueueCount", 3)
+                    it.musicStyle = v.optString("musicStyle", "Spotify"); it.musicAccentColor = v.optString("musicAccentColor", "#1DB954")
                     it.visible = v.optBoolean("visible", true); it.locked = v.optBoolean("locked", false)
                 }
                 preset.layers.add(layer)
@@ -266,7 +270,8 @@ private data class LayerSnapshot(
     val cameraMirror: Boolean = false, val cameraFps: Int = 30,
     val browserRefreshOnActivate: Boolean = true, val browserStopWhenHidden: Boolean = true,
     val musicShowCover: Boolean = true, val musicShowTitle: Boolean = true, val musicShowArtist: Boolean = true,
-    val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = false, val musicQueueCount: Int = 3
+    val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = false, val musicQueueCount: Int = 3,
+    val musicStyle: String = "Spotify", val musicAccentColor: String = "#1DB954"
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
@@ -620,6 +625,7 @@ private fun GeoApp() {
                                 it.browserRefreshOnActivate = item.browserRefreshOnActivate; it.browserStopWhenHidden = item.browserStopWhenHidden
                                 it.musicShowCover = item.musicShowCover; it.musicShowTitle = item.musicShowTitle; it.musicShowArtist = item.musicShowArtist
                                 it.musicShowRequester = item.musicShowRequester; it.musicShowProgress = item.musicShowProgress; it.musicQueueCount = item.musicQueueCount
+                                it.musicStyle = item.musicStyle; it.musicAccentColor = item.musicAccentColor
                             }) }
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
@@ -1114,6 +1120,9 @@ private fun Editor(
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) layers.firstOrNull { it.id == selected && it.type == "Image / Logo" }?.let { it.detail = uri.toString() }
+    }
     val density = LocalDensity.current.density
     val undoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
     val redoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
@@ -1124,7 +1133,7 @@ private fun Editor(
         it.fontFamily, it.textBold, it.textAlignment, it.textOutline, it.textShadow, it.marqueeSeparator, it.imageFit, it.borderColor, it.borderWidth, it.cornerRadius,
         it.backgroundColor, it.gradientEndColor, it.alertMessageTemplate, it.minimumGiftValue, it.alertSoundEnabled, it.alertSoundVolume,
         it.cameraMirror, it.cameraFps, it.browserRefreshOnActivate, it.browserStopWhenHidden,
-        it.musicShowCover, it.musicShowTitle, it.musicShowArtist, it.musicShowRequester, it.musicShowProgress, it.musicQueueCount
+        it.musicShowCover, it.musicShowTitle, it.musicShowArtist, it.musicShowRequester, it.musicShowProgress, it.musicQueueCount, it.musicStyle, it.musicAccentColor
     ) })
     fun checkpoint() {
         undoStack.add(capture())
@@ -1245,12 +1254,16 @@ private fun Editor(
                                     factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
                                     update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.fillMaxSize()
                                 ) else SourcePlaceholder("BROWSER SOURCE", "Masukkan URL HTTPS di pengaturan.")
-                                "Running Text" -> RunningTextPreview(layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" }, layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection)
+                                "Running Text" -> RunningTextPreview(layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" } + layer.marqueeSeparator + layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" }, layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection, layer.textBold, layer.fontFamily)
                                 "Text" -> Text(layer.detail.ifBlank { "Your text" },
                                     color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
-                                    fontSize = layer.textSize.coerceIn(7f, 96f).sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                                    fontSize = layer.textSize.coerceIn(7f, 96f).sp,
+                                    fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
+                                    fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
+                                    textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp), maxLines = 5)
                                 "LIVE Alert" -> LiveAlertPreview(layer)
-                                "Music Widget" -> MusicWidgetPreview(layer.detail)
+                                "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
                                 "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
                                 "Screen Capture", "Game Capture" -> {
                                     Image(
@@ -1260,7 +1273,11 @@ private fun Editor(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
-                                "Image / Logo" -> SourcePlaceholder("IMAGE / LOGO", "Sumber gambar belum dipilih.")
+                                "Image / Logo" -> if (layer.detail.startsWith("content://")) AndroidView(
+                                    factory = { ctx -> android.widget.ImageView(ctx).apply { setImageURI(android.net.Uri.parse(layer.detail)); scaleType = when (layer.imageFit) { "Fill", "Crop" -> android.widget.ImageView.ScaleType.CENTER_CROP; else -> android.widget.ImageView.ScaleType.FIT_CENTER } } },
+                                    update = { view -> view.setImageURI(android.net.Uri.parse(layer.detail)); view.scaleType = when (layer.imageFit) { "Fill", "Crop" -> android.widget.ImageView.ScaleType.CENTER_CROP; else -> android.widget.ImageView.ScaleType.FIT_CENTER } },
+                                    modifier = Modifier.fillMaxSize()
+                                ) else SourcePlaceholder("IMAGE / LOGO", "Pilih gambar dari galeri melalui pengaturan.")
                                 "Background" -> Box(Modifier.fillMaxSize().background(Color(0xFF202938)), contentAlignment = Alignment.Center) {
                                     Text("GEOZEN • BACKGROUND", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -1351,7 +1368,7 @@ private fun Editor(
                                     "Text" -> {
                                         OverlaySettingsGroup("Tipografi", "Pengaturan khusus teks agar mudah dibaca di siaran.") {
                                             SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Ukuran huruf pada canvas output.")
-                                            OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Warna teks (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            ColorPaletteSetting("Warna teks", item.textColor) { item.textColor = it }
                                             ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
                                             ChoiceSetting("Perataan", item.textAlignment, listOf("Kiri", "Tengah", "Kanan"), "Atur posisi teks di dalam kotak.") { item.textAlignment = it }
                                             EventSetting("Teks tebal", item.textBold, "Gunakan ketebalan huruf lebih kuat.") { item.textBold = it }
@@ -1363,7 +1380,7 @@ private fun Editor(
                                     "Running Text" -> {
                                         OverlaySettingsGroup("Tampilan Teks", "Atur gaya tulisan yang berjalan di layar.") {
                                             SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Mengubah tinggi huruf running text.")
-                                            OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Warna teks (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            ColorPaletteSetting("Warna teks", item.textColor) { item.textColor = it }
                                         }
                                             ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
                                             EventSetting("Teks tebal", item.textBold, "Tebalkan tulisan berjalan.") { item.textBold = it }
@@ -1431,7 +1448,10 @@ private fun Editor(
                                             SettingSlider("Sudut membulat", item.cornerRadius, 0f, 48f, { item.cornerRadius = it }, "dp", "Radius sudut gambar.")
                                             SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
                                             OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text("Warna border (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            Text("Pengaturan inti: pilih gambar, sesuaikan posisi, ukuran, dan transparansi. Pemilih file gambar belum tersambung.", color = Muted, fontSize = 9.sp)
+                                            Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                                                Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text(if (item.detail.startsWith("content://")) "Ganti gambar dari galeri" else "Pilih gambar dari galeri")
+                                            }
+                                            Text(if (item.detail.startsWith("content://")) "Gambar sudah dipilih." else "Pilih PNG transparan atau JPG dari galeri.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Music Widget" -> {
@@ -1440,7 +1460,9 @@ private fun Editor(
                                             EventSetting("Tampilkan judul", item.musicShowTitle, "Judul lagu yang sedang diputar.") { item.musicShowTitle = it }
                                             EventSetting("Tampilkan artis", item.musicShowArtist, "Nama artis lagu.") { item.musicShowArtist = it }
                                             EventSetting("Tampilkan peminta", item.musicShowRequester, "Nama viewer yang meminta lagu jika tersedia.") { item.musicShowRequester = it }
-                                            EventSetting("Tampilkan progres", item.musicShowProgress, "Progres jika pemutar menyediakan durasi.") { item.musicShowProgress = it }
+                                            ChoiceSetting("Desain player", item.musicStyle, listOf("Spotify", "Minimal", "Neon", "Compact"), "Pilih gaya tampilan pemutar musik.") { item.musicStyle = it }
+                                            ColorPaletteSetting("Warna aksen player", item.musicAccentColor) { item.musicAccentColor = it }
+                                            EventSetting("Tampilkan progres", item.musicShowProgress, "Bar progres visual; posisi aktual memerlukan data pemutar.") { item.musicShowProgress = it }
                                             SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 1f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Jumlah lagu berikutnya yang ditampilkan.")
                                             Text("Informasi lagu diambil dari tab Songs. Tampilan preview editor belum terhubung ke pemutar LIVE.", color = Muted, fontSize = 9.sp)
                                         }
@@ -1599,22 +1621,51 @@ private fun LiveAlertPreview(layer: Layer) {
 }
 
 @Composable
-private fun MusicWidgetPreview(detail: String) {
-    Surface(color = Color(0xE6222935), shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Column(Modifier.weight(1f)) {
-                Text("NOW PLAYING", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                Text(detail.ifBlank { "Judul lagu • Artist" }, color = Color.White, fontSize = 9.sp, maxLines = 1)
-                Text("Music widget preview", color = Muted, fontSize = 7.sp)
+private fun ColorPaletteSetting(title: String, selected: String, onSelect: (String) -> Unit) {
+    val colors = listOf("#FFFFFF", "#E0B15A", "#1DB954", "#FF4D6D", "#38BDF8", "#A78BFA", "#F97316", "#111827", "#000000")
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            colors.forEach { hex ->
+                val color = Color(android.graphics.Color.parseColor(hex))
+                Box(Modifier.size(27.dp).clip(RoundedCornerShape(50)).background(color)
+                    .border(if (selected.equals(hex, true)) 3.dp else 1.dp, if (selected.equals(hex, true)) Accent else Color.White.copy(alpha = .35f), RoundedCornerShape(50))
+                    .clickable { onSelect(hex) })
             }
         }
     }
 }
 
 @Composable
-private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String) {
+private fun MusicWidgetPreview(detail: String, style: String, accentHex: String, showCover: Boolean, showTitle: Boolean, showArtist: Boolean, showRequester: Boolean, showProgress: Boolean) {
+    val accent = runCatching { Color(android.graphics.Color.parseColor(accentHex)) }.getOrDefault(Color(0xFF1DB954))
+    Surface(color = Color(0xF012171F), shape = RoundedCornerShape(if (style == "Compact") 8.dp else 16.dp),
+        modifier = Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp))) {
+        Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showCover) {
+                Box(Modifier.size(if (style == "Compact") 38.dp else 54.dp).background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color(0xFF26364D))), RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(27.dp)) }
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Text("NOW PLAYING", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                if (showTitle) Text(detail.ifBlank { "Midnight City" }, color = Color.White, fontSize = if (style == "Compact") 10.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (showArtist) Text("M83 • Hurry Up, We're Dreaming", color = Color.White.copy(alpha = .68f), fontSize = 9.sp, maxLines = 1)
+                if (showRequester) Text("Requested by @viewer", color = Muted, fontSize = 8.sp, maxLines = 1)
+                if (showProgress) {
+                    Spacer(Modifier.height(5.dp))
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .18f), RoundedCornerShape(4.dp))) {
+                        Box(Modifier.fillMaxWidth(.42f).fillMaxHeight().background(accent, RoundedCornerShape(4.dp)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String, bold: Boolean, font: String) {
     val transition = rememberInfiniteTransition()
     val duration = (12000f / speed.coerceAtLeast(1f)).toInt().coerceIn(1800, 20000)
     val progress by transition.animateFloat(
@@ -1626,6 +1677,8 @@ private fun RunningTextPreview(text: String, textSize: Float, textColor: String,
     Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.CenterStart) {
         Text(
             text = text, color = color, fontSize = textSize.coerceIn(8f, 96f).sp, maxLines = 1,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
             modifier = Modifier.graphicsLayer {
                 when (direction) {
                     "Kanan ke kiri" -> translationX = -progress * size.width
