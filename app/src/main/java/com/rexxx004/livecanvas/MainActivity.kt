@@ -1352,6 +1352,11 @@ private fun Editor(
                                         OverlaySettingsGroup("Tipografi", "Pengaturan khusus teks agar mudah dibaca di siaran.") {
                                             SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Ukuran huruf pada canvas output.")
                                             OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Warna teks (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
+                                            ChoiceSetting("Perataan", item.textAlignment, listOf("Kiri", "Tengah", "Kanan"), "Atur posisi teks di dalam kotak.") { item.textAlignment = it }
+                                            EventSetting("Teks tebal", item.textBold, "Gunakan ketebalan huruf lebih kuat.") { item.textBold = it }
+                                            EventSetting("Outline", item.textOutline, "Tambahkan garis tepi agar huruf terbaca.") { item.textOutline = it }
+                                            EventSetting("Bayangan", item.textShadow, "Tambahkan bayangan di belakang teks.") { item.textShadow = it }
                                             Text("Contoh format warna: #FFFFFF untuk putih atau #E0B15A untuk amber.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
@@ -1360,6 +1365,9 @@ private fun Editor(
                                             SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Mengubah tinggi huruf running text.")
                                             OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Warna teks (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                         }
+                                            ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
+                                            EventSetting("Teks tebal", item.textBold, "Tebalkan tulisan berjalan.") { item.textBold = it }
+                                            OutlinedTextField(item.marqueeSeparator, { item.marqueeSeparator = it }, label = { Text("Pemisah pengulangan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                         OverlaySettingsGroup("Gerakan", "Atur arah dan kecepatan pergerakan tulisan.") {
                                             SettingSlider("Kecepatan", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%", "Nilai lebih tinggi membuat tulisan bergerak lebih cepat.")
                                             ChoiceSetting("Arah gerak", item.scrollDirection, listOf("Kiri ke kanan", "Kanan ke kiri", "Atas ke bawah", "Bawah ke atas", "Diam"), "Pilih jalur gerak tulisan.") { item.scrollDirection = it }
@@ -1379,18 +1387,29 @@ private fun Editor(
                                             ChoiceSetting("Animasi keluar", item.exitAnimation, listOf("Fade", "Slide", "Scale"), "Efek saat alert selesai ditampilkan.") { item.exitAnimation = it }
                                             SettingSlider("Durasi tampil", item.durationSeconds, 1f, 30f, { item.durationSeconds = it }, "s", "Lama alert terlihat sebelum ditutup.")
                                         }
+                                        OutlinedTextField(item.alertMessageTemplate, { item.alertMessageTemplate = it }, label = { Text("Template pesan alert") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                                        Text("Variabel template: {username}, {gift}, {coins}. Filter nilai gift bergantung pada data event yang tersedia.", color = Muted, fontSize = 9.sp)
+                                        SettingSlider("Minimum gift", item.minimumGiftValue, 1f, 10000f, { item.minimumGiftValue = it }, "coins", "Filter hanya berlaku bila nilai gift tersedia.")
+                                        EventSetting("Aktifkan suara alert", item.alertSoundEnabled, "Belum diputar sampai audio alert terhubung ke output LIVE.") { item.alertSoundEnabled = it }
+                                        SettingSlider("Volume alert", item.alertSoundVolume, 0f, 100f, { item.alertSoundVolume = it }, "%", "Level suara alert saat audio engine tersedia.")
                                         Text("Tombol uji di Home hanya membuat simulasi lokal, bukan event TikTok asli.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Camera" -> {
                                         OverlaySettingsGroup("Sumber Kamera", "Pilih kamera perangkat yang akan digunakan sebagai sumber.") {
                                             ChoiceSetting("Kamera", item.cameraFacing, listOf("Front", "Back"), "Front memakai kamera depan; Back memakai kamera belakang.") { item.cameraFacing = it }
                                             ChoiceSetting("Bentuk frame", item.cameraShape, listOf("Rectangle", "Circle", "Rounded"), "Pilih bentuk bingkai tampilan kamera.") { item.cameraShape = it }
+                                            ChoiceSetting("Frame rate target", item.cameraFps.toString(), listOf("15", "24", "30", "60"), "Pilihan akhir mengikuti kemampuan kamera dan encoder.") { item.cameraFps = it.toInt() }
+                                            EventSetting("Mirror kamera depan", item.cameraMirror, "Balik tampilan seperti cermin.") { item.cameraMirror = it }
+                                            SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
+                                            OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text("Warna border (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                             Text("Izin kamera Android tetap diperlukan. Remote Camera dari HP kedua belum aktif dan membutuhkan pairing aman berbasis HTTPS/WebRTC.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Browser Source" -> {
                                         OverlaySettingsGroup("Sumber Web", "Browser Source menampilkan halaman web atau widget pada canvas.") {
                                             SettingSlider("Interval refresh", item.browserRefreshSeconds, 0f, 300f, { item.browserRefreshSeconds = it }, "s", "0 menonaktifkan refresh berkala; nilai lain memuat ulang halaman sesuai interval.")
+                                            EventSetting("Refresh saat diaktifkan", item.browserRefreshOnActivate, "Muat ulang saat layer kembali ditampilkan; perlu lifecycle WebView.") { item.browserRefreshOnActivate = it }
+                                            EventSetting("Hentikan saat disembunyikan", item.browserStopWhenHidden, "Menghemat resource; perlu lifecycle WebView.") { item.browserStopWhenHidden = it }
                                             Text("Gunakan URL HTTPS. JavaScript dan DOM storage aktif pada WebView. Hindari memasukkan URL yang tidak dipercaya.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
@@ -1408,16 +1427,29 @@ private fun Editor(
                                     }
                                     "Image / Logo" -> {
                                         OverlaySettingsGroup("Gambar / Logo", "Pilih file gambar, lalu atur tampilannya.") {
+                                            ChoiceSetting("Mode gambar", item.imageFit, listOf("Fit", "Fill", "Crop"), "Fit menampilkan seluruh gambar; Fill memenuhi area dan bisa memotong.") { item.imageFit = it }
+                                            SettingSlider("Sudut membulat", item.cornerRadius, 0f, 48f, { item.cornerRadius = it }, "dp", "Radius sudut gambar.")
+                                            SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
+                                            OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text("Warna border (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                             Text("Pengaturan inti: pilih gambar, sesuaikan posisi, ukuran, dan transparansi. Pemilih file gambar belum tersambung.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Music Widget" -> {
                                         OverlaySettingsGroup("Now Playing", "Atur tampilan judul dan artis lagu.") {
+                                            EventSetting("Tampilkan cover", item.musicShowCover, "Artwork lagu jika metadata menyediakannya.") { item.musicShowCover = it }
+                                            EventSetting("Tampilkan judul", item.musicShowTitle, "Judul lagu yang sedang diputar.") { item.musicShowTitle = it }
+                                            EventSetting("Tampilkan artis", item.musicShowArtist, "Nama artis lagu.") { item.musicShowArtist = it }
+                                            EventSetting("Tampilkan peminta", item.musicShowRequester, "Nama viewer yang meminta lagu jika tersedia.") { item.musicShowRequester = it }
+                                            EventSetting("Tampilkan progres", item.musicShowProgress, "Progres jika pemutar menyediakan durasi.") { item.musicShowProgress = it }
+                                            SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 1f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Jumlah lagu berikutnya yang ditampilkan.")
                                             Text("Informasi lagu diambil dari tab Songs. Tampilan preview editor belum terhubung ke pemutar LIVE.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Background" -> {
                                         OverlaySettingsGroup("Background", "Atur warna atau gambar latar preset.") {
+                                            OutlinedTextField(item.backgroundColor, { item.backgroundColor = it }, label = { Text("Warna latar (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            OutlinedTextField(item.gradientEndColor, { item.gradientEndColor = it }, label = { Text("Warna gradasi akhir (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            ChoiceSetting("Gaya latar", item.imageFit, listOf("Fit", "Fill", "Gradient"), "Pilih cara gambar memenuhi area atau mode gradasi.") { item.imageFit = it }
                                             Text("Pilih warna atau gambar sebagai latar. Pemilih warna dan file masih perlu disambungkan.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
