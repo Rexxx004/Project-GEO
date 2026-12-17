@@ -33,15 +33,17 @@ private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
 private val Accent = Color(0xFF8B6CFF)
 private val Muted = Color(0xFF929DB0)
-private val sourceTypes = listOf("Game / Screen", "Camera", "Image / Logo", "Text", "Alert", "Background")
+private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background")
 
 private class Layer(val id: Int, val type: String) {
-    val title = when (type) {
+    var detail by mutableStateOf("")
+    val title get() = when (type) {
         "Text" -> "Your text"
-        "Game / Screen" -> "GAME CAPTURE • permission required"
+        "Screen Capture", "Game Capture" -> "$type • MediaProjection permission required"
+        "Browser Source" -> if (detail.isBlank()) "BROWSER • URL belum diatur" else detail
         "Camera" -> "CAMERA • permission required"
         "Image / Logo" -> "IMAGE • choose file next"
-        "Alert" -> "NEW FOLLOWER"
+        "Alert" -> "NEW FOLLOWER • preview"
         else -> "BACKGROUND"
     }
     var x by mutableFloatStateOf(.08f)
@@ -76,6 +78,14 @@ private fun GeoApp() {
     var outputResolution by remember { mutableStateOf("720p") }
     var fps by remember { mutableStateOf("30") }
     var bitrate by remember { mutableStateOf("4500") }
+    var codec by remember { mutableStateOf("H.264") }
+    var encoder by remember { mutableStateOf("Auto") }
+    var micVolume by remember { mutableFloatStateOf(.8f) }
+    var gameVolume by remember { mutableFloatStateOf(.8f) }
+    var musicVolume by remember { mutableFloatStateOf(.45f) }
+    var micMuted by remember { mutableStateOf(false) }
+    var gameMuted by remember { mutableStateOf(false) }
+    var musicMuted by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Scaffold(containerColor = Bg, bottomBar = {
@@ -150,7 +160,7 @@ private fun GeoApp() {
                         },
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
                         onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
-                        add = { type -> layers.add(Layer(nextId++, type).also { selected = it.id }) },
+                        add = { source -> val type = source.substringBefore("|"); layers.add(Layer(nextId++, type).also { it.detail = source.substringAfter("|", ""); selected = it.id }) },
                         select = { selected = it },
                         move = { id, dx, dy -> layers.firstOrNull { it.id == id }?.let { it.x = (it.x + dx).coerceIn(0f, .9f); it.y = (it.y + dy).coerceIn(0f, .9f) } },
                         toggle = { id -> layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible } },
@@ -206,6 +216,28 @@ private fun GeoApp() {
                         Row { listOf("30", "60").forEach { FilterChip(fps == it, { fps = it }, label = { Text("$it FPS") }) } }
                         OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         Spacer(Modifier.height(12.dp))
+                        Text("ENCODER & PERFORMANCE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Codec", color = Muted, fontSize = 11.sp)
+                        Row { listOf("H.264", "H.265").forEach { FilterChip(codec == it, { codec = it }, label = { Text(it) }) } }
+                        Text("Encoder", color = Muted, fontSize = 11.sp)
+                        Row { listOf("Auto", "Hardware", "Software").forEach { FilterChip(encoder == it, { encoder = it }, label = { Text(it) }) } }
+                        Text("Hardware/software availability depends on the phone and codec support.", color = Muted, fontSize = 10.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Text("TIKTOK LIVE EVENTS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Event connection: Not connected", color = Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                listOf("Gift / Coins", "New follower", "Like / interaction", "Share").forEach { event ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Notifications, null, tint = Accent, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(8.dp)); Text(event, color = Color.White, fontSize = 11.sp)
+                                        Spacer(Modifier.weight(1f)); Text("Waiting for official API", color = Muted, fontSize = 9.sp)
+                                    }
+                                }
+                                Text("Event preview is placeholder until TikTok LIVE Events access is approved and connected.", color = Muted, fontSize = 10.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Surface(color = Color(0xFF292342), shape = RoundedCornerShape(9.dp)) {
                             Text("STATUS: OFFLINE • Belum ada koneksi siaran aktif.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp))
                         }
@@ -220,7 +252,26 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Project GEO • 0.2.0-dev", color = Muted, fontSize = 11.sp)
+                        Text("AUDIO MIXER", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        listOf("Microphone", "Game audio", "Music").forEach { channel ->
+                            val volume = when (channel) { "Microphone" -> micVolume; "Game audio" -> gameVolume; else -> musicVolume }
+                            val muted = when (channel) { "Microphone" -> micMuted; "Game audio" -> gameMuted; else -> musicMuted }
+                            Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(channel, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        Text("\u0024{(volume * 100).toInt()}%", color = Muted, fontSize = 11.sp)
+                                        TextButton(onClick = { when (channel) { "Microphone" -> micMuted = !micMuted; "Game audio" -> gameMuted = !gameMuted; else -> musicMuted = !musicMuted } }) { Text(if (muted) "MUTED" else "MUTE") }
+                                    }
+                                    Slider(value = volume, onValueChange = { v -> when (channel) { "Microphone" -> micVolume = v; "Game audio" -> gameVolume = v; else -> musicVolume = v } }, enabled = !muted)
+                                }
+                            }
+                            Spacer(Modifier.height(7.dp))
+                        }
+                        Text("Mixer controls are UI controls; audio routing/mixing engine is a later integration step.", color = Muted, fontSize = 10.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Project GEO • 0.3.0-dev", color = Muted, fontSize = 11.sp)
                     }
                 }
             }
@@ -253,6 +304,7 @@ private fun Editor(
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit
 ) {
     var addDialog by remember { mutableStateOf(false) }
+    var browserUrl by remember { mutableStateOf("https://") }
     var presetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
     var sizeDialog by remember { mutableStateOf(false) }
@@ -318,12 +370,17 @@ private fun Editor(
         confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add source") },
-        text = { Column { sourceTypes.forEach { type -> TextButton(onClick = { add(type); addDialog = false }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } } } },
+        text = { Column {
+            sourceTypes.forEach { type -> TextButton(onClick = { if (type != "Browser Source") { add(type); addDialog = false } }, modifier = Modifier.fillMaxWidth()) { Icon(iconFor(type), null, tint = Accent); Spacer(Modifier.width(9.dp)); Text(type, modifier = Modifier.weight(1f)); Icon(Icons.Default.Add, null) } }
+            OutlinedTextField(browserUrl, { browserUrl = it }, label = { Text("Browser URL (donation / alert widget)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            TextButton(onClick = { add("Browser Source|$browserUrl"); addDialog = false }, enabled = browserUrl.startsWith("https://") || browserUrl.startsWith("http://")) { Text("Add Browser Source") }
+        } },
         confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Close") } }, containerColor = Panel)
 }
 
 private fun iconFor(type: String) = when (type) {
-    "Game / Screen" -> Icons.Default.PhoneAndroid
+    "Game / Screen", "Screen Capture", "Game Capture" -> Icons.Default.PhoneAndroid
+    "Browser Source" -> Icons.Default.Language
     "Camera" -> Icons.Default.Videocam
     "Image / Logo" -> Icons.Default.Image
     "Text" -> Icons.Default.TextFields
