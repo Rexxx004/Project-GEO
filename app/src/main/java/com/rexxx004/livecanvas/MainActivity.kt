@@ -76,7 +76,7 @@ private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
 private val Accent = Color(0xFFE0B15A)
 private val Muted = Color(0xFF929DB0)
-private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background", "TikTok LIVE Event", "Now Playing", "Song Queue", "Song Request Alert")
+private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background", "TikTok LIVE Event", "Music Widget")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -88,18 +88,17 @@ private class Layer(val id: Int, val type: String) {
         "Image / Logo" -> "IMAGE • choose file next"
         "Alert" -> "NEW FOLLOWER • preview"
         "TikTok LIVE Event" -> "LIVE EVENT • Gift / Follow"
-        "Now Playing" -> "NOW PLAYING • About You — The 1975"
-        "Song Queue" -> "SONG QUEUE • upcoming requests"
-        "Song Request Alert" -> "SONG REQUEST • @viewer"
+        "Music Widget" -> "MUSIC • Now Playing / Queue / Requests"
         else -> "BACKGROUND"
     }
     var x by mutableFloatStateOf(.08f)
     var y by mutableFloatStateOf(.12f)
     var visible by mutableStateOf(true)
+    var locked by mutableStateOf(false)
 }
 
 private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
-private data class LayerSnapshot(val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean)
+private data class LayerSnapshot(val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean, val locked: Boolean = false)
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private data class SongRequest(val title: String, val artist: String, val requester: String)
 class MainActivity : ComponentActivity() {
@@ -239,7 +238,7 @@ private fun GeoApp() {
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
                             layers.clear()
-                            snap.layers.forEach { item -> layers.add(Layer(item.id, item.type).also { it.detail = item.detail; it.x = item.x; it.y = item.y; it.visible = item.visible }) }
+                            snap.layers.forEach { item -> layers.add(Layer(item.id, item.type).also { it.detail = item.detail; it.x = item.x; it.y = item.y; it.visible = item.visible; it.locked = item.locked }) }
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
@@ -247,14 +246,14 @@ private fun GeoApp() {
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
                         onDuplicate = {
                             val cp = OverlayPreset("${activePreset.name} Copy", w, h)
-                            activePreset.layers.forEach { oldLayer -> cp.layers.add(Layer(nextId++, oldLayer.type).also { it.x = oldLayer.x; it.y = oldLayer.y; it.visible = oldLayer.visible }) }
+                            activePreset.layers.forEach { oldLayer -> cp.layers.add(Layer(nextId++, oldLayer.type).also { it.x = oldLayer.x; it.y = oldLayer.y; it.visible = oldLayer.visible; it.locked = oldLayer.locked }) }
                             presets.add(cp); activePresetIndex = presets.lastIndex; selected = -1
                         },
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
                         onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
                         add = { source -> val type = source.substringBefore("|"); layers.add(Layer(nextId++, type).also { it.detail = source.substringAfter("|", ""); selected = it.id }) },
                         select = { selected = it },
-                        move = { id, dx, dy -> layers.firstOrNull { it.id == id }?.let { it.x = (it.x + dx).coerceIn(0f, .9f); it.y = (it.y + dy).coerceIn(0f, .9f) } },
+                        move = { id, dx, dy -> layers.firstOrNull { it.id == id && !it.locked }?.let { it.x = (it.x + dx).coerceIn(0f, .9f); it.y = (it.y + dy).coerceIn(0f, .9f) } },
                         toggle = { id -> layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible } },
                         delete = { id -> layers.removeAll { it.id == id }; if (selected == id) selected = -1 },
                         reorder = { id, d ->
@@ -597,6 +596,8 @@ private fun Editor(
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit
 ) {
     var editing by remember { mutableStateOf(false) }
+    var editorTab by remember { mutableStateOf("Canvas") }
+    var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
     var addDialog by remember { mutableStateOf(false) }
     var browserUrl by remember { mutableStateOf("https://") }
     var presetDialog by remember { mutableStateOf(false) }
@@ -611,7 +612,7 @@ private fun Editor(
     val density = LocalDensity.current.density
     val undoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
     val redoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
-    fun capture() = EditorSnapshot(width, height, layers.map { LayerSnapshot(it.id, it.type, it.detail, it.x, it.y, it.visible) })
+    fun capture() = EditorSnapshot(width, height, layers.map { LayerSnapshot(it.id, it.type, it.detail, it.x, it.y, it.visible, it.locked) })
     fun checkpoint() {
         undoStack.add(capture())
         if (undoStack.size > 50) undoStack.removeAt(0)
@@ -705,27 +706,48 @@ private fun Editor(
                     layers.forEach { layer -> if (layer.visible) Surface(
                         color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp).border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
-                            .pointerInput(layer.id, cw, ch) { detectDragGestures(onDragStart = { checkpoint() }) { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
+                            .pointerInput(layer.id, cw, ch, layer.locked) { if (!layer.locked) detectDragGestures(onDragStart = { checkpoint() }) { change, drag -> change.consume(); move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value) } }
                     ) { Text(layer.title, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) } }
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("LAYERS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("Select a layer to manage it", color = Muted, fontSize = 9.sp) }
-            Column(Modifier.fillMaxWidth().heightIn(max = 132.dp).verticalScroll(rememberScrollState())) {
-                layers.forEachIndexed { i, layer ->
-                    Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { select(layer.id) }) { Icon(iconFor(layer.type), null, tint = Accent) }
-                            Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                            IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                            IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                            IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                            IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
-                        }
-                    }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Canvas", "Layers", "Settings").forEach { page ->
+                    FilterChip(selected = editorTab == page, onClick = { editorTab = page }, label = { Text(page) })
                 }
             }
-            Text(if (selected >= 0) "Elemen terpilih: geser di canvas untuk mengubah posisi." else "Pilih elemen untuk mengedit posisi dan visibilitas.", color = Muted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp))
+            when (editorTab) {
+                "Layers" -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                    layers.forEachIndexed { i, layer ->
+                        Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings" }) {
+                            Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { select(layer.id); editorTab = "Settings" }) { Icon(iconFor(layer.type), null, tint = Accent) }
+                                Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
+                                IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = if (layer.locked) Accent else Muted) }
+                                IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                                IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                                IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                                IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
+                            }
+                        }
+                    }
+                    if (layers.isEmpty()) Text("Belum ada layer. Tekan + untuk menambahkan.", color = Muted, fontSize = 10.sp)
+                }
+                "Settings" -> {
+                    val item = layers.firstOrNull { it.id == selected }
+                    if (item == null) Text("Pilih layer dari tab Layers untuk membuka pengaturannya.", color = Muted, fontSize = 10.sp)
+                    else Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) {
+                        Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("Pengaturan hanya berlaku untuk layer ini.", color = Muted, fontSize = 10.sp)
+                        OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it }, label = { Text(if (item.type == "Browser Source") "URL / source link" else "Content / label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Text("Visible", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.visible, onCheckedChange = { checkpoint(); item.visible = it }) }
+                        Text("Posisi X: ${(item.x * 100).toInt()}% • Y: ${(item.y * 100).toInt()}%", color = Muted, fontSize = 10.sp)
+                        Text("Pengaturan lanjutan seperti ukuran, font, warna, animasi dan efek akan dibuat per jenis elemen.", color = Muted, fontSize = 10.sp)
+                    }
+                }
+                else -> Text(if (selected >= 0) "Layer terpilih: ${layers.firstOrNull { it.id == selected }?.type ?: "—"}. Geser di canvas untuk memindahkan." else "Canvas preview. Tambahkan elemen melalui tombol +.", color = Muted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().padding(8.dp))
+            }
         }
     }
 
@@ -765,7 +787,7 @@ private fun iconFor(type: String) = when (type) {
     "Camera" -> Icons.Default.Videocam
     "Image / Logo" -> Icons.Default.Image
     "Text" -> Icons.Default.TextFields
-    "Alert", "TikTok LIVE Event", "Song Request Alert" -> Icons.Default.Notifications
-    "Now Playing", "Song Queue" -> Icons.Default.MusicNote
+    "Alert", "TikTok LIVE Event" -> Icons.Default.Notifications
+    "Music Widget" -> Icons.Default.MusicNote
     else -> Icons.Default.Layers
 }
