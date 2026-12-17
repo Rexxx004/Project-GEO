@@ -1734,11 +1734,11 @@ private fun Editor(
                                         OverlaySettingsGroup("Tampilan Teks", "Atur gaya tulisan yang berjalan di layar.") {
                                             SettingSlider("Ukuran teks", item.textSize, 8f, 96f, { item.textSize = it }, "sp", "Mengubah tinggi huruf running text.")
                                             ColorPaletteSetting("Warna teks", item.textColor) { item.textColor = it }
-                                        }
                                             ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
                                             EventSetting("Teks tebal", item.textBold, "Tebalkan tulisan berjalan.") { item.textBold = it }
                                             OutlinedTextField(item.marqueeSeparator, { item.marqueeSeparator = it }, label = { Text("Pemisah antarbaris") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                             Text("Tekan Enter untuk membuat baris baru. Setiap baris akan digabung dengan pemisah ini saat berjalan; teks tidak digandakan.", color = Muted, fontSize = 9.sp)
+                                        }
                                         OverlaySettingsGroup("Gerakan", "Atur arah dan kecepatan pergerakan tulisan.") {
                                             SettingSlider("Kecepatan", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%", "Nilai lebih tinggi membuat tulisan bergerak lebih cepat.", percentageIsFraction = false)
                                             ChoiceSetting("Arah gerak", item.scrollDirection, listOf("Kiri ke kanan", "Kanan ke kiri", "Atas ke bawah", "Bawah ke atas", "Diam"), "Pilih jalur gerak tulisan.") { item.scrollDirection = it }
@@ -1832,8 +1832,8 @@ private fun Editor(
                                         OverlaySettingsGroup("Background", "Atur warna atau gambar latar preset.") {
                                             OutlinedTextField(item.backgroundColor, { item.backgroundColor = it }, label = { Text("Warna latar (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                             OutlinedTextField(item.gradientEndColor, { item.gradientEndColor = it }, label = { Text("Warna gradasi akhir (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            ChoiceSetting("Gaya latar", item.imageFit, listOf("Fit", "Fill", "Gradient"), "Pilih cara gambar memenuhi area atau mode gradasi.") { item.imageFit = it }
-                                            Text("Pilih warna atau gambar sebagai latar. Pemilih warna dan file masih perlu disambungkan.", color = Muted, fontSize = 9.sp)
+                                            ChoiceSetting("Gaya latar", item.imageFit, listOf("Solid", "Gradient"), "Solid memakai satu warna; Gradient memadukan dua warna.") { item.imageFit = it }
+                                            Text("Warna latar dan gradasi langsung terlihat di canvas preview.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                 }
