@@ -770,7 +770,7 @@ private fun GeoApp(
                 setupPrefs.edit().putString("language", code).apply()
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
-            onTikTokLogin = { tab = "Account Management" },
+            onTikTokLogin = { onTikTokLogin() },
             onContinue = {
                 val permissions = buildList {
                     add(android.Manifest.permission.CAMERA)
@@ -2029,7 +2029,7 @@ private fun GeozenFirstLaunchSetup(
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
