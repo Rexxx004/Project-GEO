@@ -1030,8 +1030,16 @@ private fun LiveAccessScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     val isEnglish = (prefs.getString("language", "id") ?: "id") == "en"
+    var studioState by remember { mutableStateOf(prefs.getString("tiktok_studio_application", "not_started") ?: "not_started") }
+    var thirdPartyState by remember { mutableStateOf(prefs.getString("tiktok_third_party_application", "not_started") ?: "not_started") }
     val helpUrl = "https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"
     val studioUrl = "https://www.tiktok.com/studio/download"
+    val streamElementsUrl = "https://streamelements.com/selive"
+    val streamlabsUrl = "https://streamlabs.com/platforms/tiktok"
+
+    fun openUrl(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
 
     fun openTikTok() {
         val packages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
@@ -1040,14 +1048,32 @@ private fun LiveAccessScreen() {
         }
         try {
             if (launch != null) context.startActivity(launch)
-            else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(helpUrl)))
+            else openUrl(helpUrl)
         } catch (_: Exception) {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(helpUrl))) }
+            openUrl(helpUrl)
         }
     }
 
-    fun openUrl(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    fun saveStudioState(value: String) {
+        studioState = value
+        prefs.edit().putString("tiktok_studio_application", value).apply()
+    }
+
+    fun saveThirdPartyState(value: String) {
+        thirdPartyState = value
+        prefs.edit().putString("tiktok_third_party_application", value).apply()
+    }
+
+    fun statusLabel(value: String): String = when (value) {
+        "submitted" -> if (isEnglish) "APPLICATION REPORTED AS SUBMITTED" else "PENGAJUAN DILAPORKAN SUDAH DIKIRIM"
+        "approved_reported" -> if (isEnglish) "APPROVAL REPORTED BY YOU • NOT VERIFIED" else "DIKLAIM DISETUJUI • BELUM TERVERIFIKASI"
+        else -> if (isEnglish) "NOT APPLIED YET" else "BELUM DIAJUKAN"
+    }
+
+    fun statusDescription(value: String): String = when (value) {
+        "submitted" -> if (isEnglish) "Saved on this device as your report. GEOZEN cannot read TikTok's review status automatically." else "Dicatat di perangkat ini berdasarkan laporan lu. GEOZEN belum bisa membaca status peninjauan TikTok secara otomatis."
+        "approved_reported" -> if (isEnglish) "You reported that TikTok approved this route. This is not an official verification and does not activate GEOZEN output." else "Lu melaporkan bahwa TikTok sudah menyetujui jalur ini. Ini bukan verifikasi resmi dan belum mengaktifkan output GEOZEN."
+        else -> if (isEnglish) "Start the application in the selected official service. TikTok decides whether to approve it." else "Mulai pengajuan melalui layanan resmi yang dipilih. TikTok yang menentukan persetujuannya."
     }
 
     Column(
@@ -1056,77 +1082,129 @@ private fun LiveAccessScreen() {
     ) {
         Text("TikTok Output", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text(
-            if (isEnglish) "TikTok stays in your output list. Connect the account and verify access before enabling the output."
-            else "TikTok selalu tersedia di daftar output. Hubungkan akun dan pastikan aksesnya sebelum output dapat diaktifkan.",
+            if (isEnglish) "TikTok remains visible as a destination. Choose the access route that matches how you want to stream."
+            else "TikTok tetap tampil sebagai tujuan streaming. Pilih jalur akses sesuai cara lu ingin melakukan LIVE.",
             color = Muted, fontSize = 11.sp
         )
+
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("TIKTOK", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(if (isEnglish) "Vertical LIVE output" else "Output LIVE vertikal", color = Muted, fontSize = 10.sp)
+                        Text(if (isEnglish) "Vertical LIVE destination" else "Tujuan LIVE vertikal", color = Muted, fontSize = 10.sp)
                     }
                     Surface(color = Color(0xFF3B2B1A), shape = RoundedCornerShape(20.dp)) {
-                        Text(if (isEnglish) "NOT CONNECTED" else "BELUM TERHUBUNG", color = Color(0xFFFFC16B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                        Text(if (isEnglish) "NOT VERIFIED" else "BELUM TERVERIFIKASI", color = Color(0xFFFFC16B), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                     }
                 }
                 HorizontalDivider(color = Color(0xFF303A49))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (isEnglish) "TikTok output" else "Output TikTok", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Text(if (isEnglish) "OFF • account and LIVE permission not verified" else "OFF • akun dan izin LIVE belum diverifikasi", color = Muted, fontSize = 10.sp)
+                        Text(if (isEnglish) "GEOZEN TikTok output" else "Output TikTok GEOZEN", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(if (isEnglish) "OFF • publishing connection is not configured" else "OFF • koneksi publikasi belum tersedia", color = Muted, fontSize = 10.sp)
                     }
                     Switch(checked = false, onCheckedChange = {}, enabled = false)
                 }
-                OutlinedButton(onClick = { openTikTok() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open TikTok account" else "Buka akun TikTok")
-                }
-                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Connect account • developer setup required" else "Hubungkan akun • perlu setup developer")
-                }
                 Text(
-                    if (isEnglish) "Official Login Kit is not configured yet. This button will only be enabled after GEOZEN's developer app, redirect URI and secure token backend are ready."
-                    else "Login Kit resmi belum dikonfigurasi. Tombol hubungkan baru bisa diaktifkan setelah aplikasi developer GEOZEN, redirect URI, dan backend token aman siap.",
-                    color = Muted, fontSize = 10.sp
+                    if (isEnglish) "TikTok account login, LIVE Studio access, third-party streaming access, and GEOZEN's own publishing integration are separate permissions."
+                    else "Login akun TikTok, akses LIVE Studio, izin streaming pihak ketiga, dan integrasi publikasi GEOZEN adalah izin yang berbeda.",
+                    color = Color.White, fontSize = 11.sp
                 )
             }
         }
+
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(if (isEnglish) "LIVE access status" else "Status akses LIVE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (isEnglish) "NOT VERIFIED" else "BELUM TERVERIFIKASI", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if (isEnglish) "ROUTE 1 • TikTok LIVE Studio" else "JALUR 1 • TikTok LIVE Studio", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (isEnglish) "GEOZEN cannot read personal LIVE eligibility through Login Kit. Check the account directly in TikTok; this status is not a rejection."
-                    else "GEOZEN belum bisa membaca kelayakan LIVE akun melalui Login Kit. Periksa langsung di TikTok; status ini bukan penolakan akses.",
+                    if (isEnglish) "For access to TikTok's own desktop broadcasting app. On a supported computer, sign in to the same TikTok account, open “Your LIVE access”, then choose the option TikTok offers (Get access or Apply)."
+                    else "Untuk izin menggunakan aplikasi siaran desktop milik TikTok. Di komputer yang didukung, login dengan akun TikTok yang sama, buka “Your LIVE access”, lalu pilih opsi yang tersedia (Get access atau Apply).",
                     color = Color.White, fontSize = 11.sp
                 )
-                Button(onClick = { openTikTok() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Check access in TikTok" else "Periksa akses di TikTok")
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(statusLabel(studioState), color = if (studioState == "approved_reported") Accent else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(statusDescription(studioState), color = Muted, fontSize = 10.sp)
+                    }
                 }
-                OutlinedButton(onClick = { openUrl(helpUrl) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "TikTok LIVE help" else "Bantuan TikTok LIVE")
-                }
-            }
-        }
-        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(if (isEnglish) "Apply for LIVE Studio access" else "Ajukan akses LIVE Studio", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (isEnglish) "TikTok handles LIVE Studio access applications. Open TikTok LIVE Studio on a supported computer, sign in, then open “Your LIVE access” and follow the option shown for your account. Review may take several days."
-                    else "Pengajuan akses LIVE Studio diproses oleh TikTok. Buka TikTok LIVE Studio di komputer yang didukung, login, lalu buka “Your LIVE access” dan ikuti opsi yang tersedia untuk akun lu. Peninjauan bisa memerlukan beberapa hari.",
-                    color = Color.White, fontSize = 11.sp
-                )
                 Button(onClick = { openUrl(studioUrl) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isEnglish) "Open official LIVE Studio page" else "Buka halaman resmi LIVE Studio")
                 }
+                OutlinedButton(onClick = { openTikTok() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Open TikTok to check account LIVE" else "Buka TikTok untuk periksa akses LIVE akun")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { saveStudioState("submitted") }, modifier = Modifier.weight(1f)) {
+                        Text(if (isEnglish) "I applied" else "Sudah mengajukan")
+                    }
+                    OutlinedButton(onClick = { saveStudioState("approved_reported") }, modifier = Modifier.weight(1f)) {
+                        Text(if (isEnglish) "I got access" else "Sudah disetujui")
+                    }
+                }
+                TextButton(onClick = { saveStudioState("not_started") }) {
+                    Text(if (isEnglish) "Reset my application note" else "Reset catatan pengajuan", color = Muted)
+                }
             }
         }
-        Text(
-            if (isEnglish) "Account login, account LIVE eligibility, GEOZEN developer app approval, and permission to publish a LIVE from GEOZEN are four separate things. GEOZEN will not mark the output ready until the required official permissions are actually available."
-            else "Login akun, kelayakan LIVE akun, persetujuan aplikasi developer GEOZEN, dan izin untuk mempublikasikan LIVE dari GEOZEN adalah empat hal berbeda. GEOZEN tidak akan menandai output siap sebelum izin resmi yang diperlukan benar-benar tersedia.",
-            color = Muted, fontSize = 10.sp
-        )
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(if (isEnglish) "ROUTE 2 • Third-party streaming access" else "JALUR 2 • Izin streaming pihak ketiga", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (isEnglish) "This is a separate approval for streaming through software such as StreamElements SE.Live or Streamlabs. Approval for LIVE Studio alone does not guarantee this access."
+                    else "Ini adalah persetujuan terpisah untuk streaming melalui software seperti StreamElements SE.Live atau Streamlabs. Persetujuan LIVE Studio saja tidak menjamin izin ini.",
+                    color = Color.White, fontSize = 11.sp
+                )
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(statusLabel(thirdPartyState), color = if (thirdPartyState == "approved_reported") Accent else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(statusDescription(thirdPartyState), color = Muted, fontSize = 10.sp)
+                    }
+                }
+                OutlinedButton(onClick = { openUrl(streamElementsUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Open StreamElements SE.Live" else "Buka StreamElements SE.Live")
+                }
+                Text(
+                    if (isEnglish) "SE.Live is an OBS desktop plugin. Its TikTok output stays visible; connecting the TikTok account can fast-track review. Once TikTok grants access, the output can be enabled inside SE.Live."
+                    else "SE.Live adalah plugin OBS untuk desktop. Output TikTok tetap muncul; menghubungkan akun TikTok dapat mempercepat proses review. Setelah TikTok memberi akses, output dapat diaktifkan di SE.Live.",
+                    color = Muted, fontSize = 10.sp
+                )
+                OutlinedButton(onClick = { openUrl(streamlabsUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Open Streamlabs TikTok application" else "Buka pengajuan TikTok Streamlabs")
+                }
+                Text(
+                    if (isEnglish) "In Streamlabs Desktop, choose TikTok as the streaming destination and follow its Apply for access flow. TikTok—not Streamlabs—makes the approval decision."
+                    else "Di Streamlabs Desktop, pilih TikTok sebagai tujuan streaming lalu ikuti proses Apply for access. Keputusan persetujuan tetap dibuat TikTok, bukan Streamlabs.",
+                    color = Muted, fontSize = 10.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { saveThirdPartyState("submitted") }, modifier = Modifier.weight(1f)) {
+                        Text(if (isEnglish) "I applied" else "Sudah mengajukan")
+                    }
+                    OutlinedButton(onClick = { saveThirdPartyState("approved_reported") }, modifier = Modifier.weight(1f)) {
+                        Text(if (isEnglish) "I got access" else "Sudah disetujui")
+                    }
+                }
+                TextButton(onClick = { saveThirdPartyState("not_started") }) {
+                    Text(if (isEnglish) "Reset my application note" else "Reset catatan pengajuan", color = Muted)
+                }
+            }
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(if (isEnglish) "After TikTok approves access" else "Setelah TikTok menyetujui akses", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (isEnglish) "Return to GEOZEN and check your access again. The application notes above are saved only on this device and are self-reported—not read from TikTok. GEOZEN's TikTok publishing connection is still a separate integration and will remain OFF until officially implemented and authorized."
+                    else "Kembali ke GEOZEN dan periksa akses lu lagi. Catatan pengajuan di atas hanya disimpan di perangkat ini dan berdasarkan laporan lu—bukan data langsung dari TikTok. Koneksi publikasi TikTok GEOZEN tetap terpisah dan akan OFF sampai integrasi resmi tersedia serta mendapat izin.",
+                    color = Color.White, fontSize = 10.sp
+                )
+                OutlinedButton(onClick = { openUrl(helpUrl) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "TikTok LIVE help and troubleshooting" else "Bantuan dan pemecahan masalah TikTok LIVE")
+                }
+            }
+        }
     }
 }
 
