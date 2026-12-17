@@ -584,7 +584,10 @@ private fun GeoApp() {
                         outputName = outputPreset.name,
                         resolution = "${outputPreset.width} × ${outputPreset.height}",
                         captureReady = capturePermissionGranted,
-                        outputPreview = outputPreset.layers.filter { it.visible }.map { it.type },
+                        outputPreview = outputPreset.layers.filter { it.visible }.map { layer ->
+                            OverlayPreviewItem(layer.type, layer.x, layer.y, layer.width, layer.height, layer.detail, layer.textColor, layer.textSize, layer.textBold, layer.visible)
+                        },
+                        language = selectedLanguage,
                         testEvent = homeTestEvent,
                         onTestEvent = { homeTestEvent = it },
                         liveTitle = liveTitle,
