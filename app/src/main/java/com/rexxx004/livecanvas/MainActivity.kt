@@ -725,6 +725,7 @@ private fun GeoApp() {
                                         }
                                     }
                                 }
+                                DeviceRuntimePanel()
                                 Text("Resolusi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Menentukan detail gambar dan beban pemrosesan. Resolusi lebih tinggi memakai lebih banyak sumber daya dan bitrate.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("480p", "720p", "1080p").forEach { option ->
