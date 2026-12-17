@@ -46,3 +46,24 @@ The LIVE event relay uses `tiktok-live-connector` to observe public LIVE room ev
 ## TikTok connector caveat
 
 `tiktok-live-connector` is an unofficial reverse-engineered client, not an official TikTok API. TikTok protocol changes can break it. The package is AGPL-3.0-only; review its license obligations before distributing a combined derivative service.
+
+
+## Server-side custom webhook delivery
+
+Set `GEOZEN_WEBHOOKS_JSON` on the backend service to a JSON array. Each entry supports:
+- `url`: required HTTPS endpoint.
+- `secret`: optional signing secret. When present, GEOZEN sends an HMAC-SHA256 signature in `X-GEOZEN-Signature` as `sha256=<hex>`.
+- `events`: optional array of normalized event types (for example `["gift","follow","comment"]`). Omit it or use `["*"]` to receive all event types.
+
+Example (replace the URL and secret with values you control):
+```json
+[
+  {
+    "url": "https://example.com/geozen-events",
+    "secret": "replace-with-a-long-random-secret",
+    "events": ["gift", "follow", "comment"]
+  }
+]
+```
+
+Delivery is server-to-server, uses HTTPS only, does not follow redirects, times out after seven seconds, and retries once for transient failures. Non-2xx responses are not treated as successful delivery. Keep webhook secrets in backend environment variables; never put them in the Android APK. This backend configuration is separate from the app's local webhook test form.
