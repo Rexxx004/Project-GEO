@@ -73,7 +73,7 @@ private fun scanDeviceCapabilities(): List<String> {
 
 private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
-private val Accent = Color(0xFF8B6CFF)
+private val Accent = Color(0xFFE0B15A)
 private val Muted = Color(0xFF929DB0)
 private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background", "TikTok LIVE Event", "Now Playing", "Song Queue", "Song Request Alert")
 
@@ -187,7 +187,7 @@ private fun GeoApp() {
             Column(Modifier.fillMaxSize().padding(pad).then(if (tab == "Editor") Modifier else Modifier.padding(horizontal = 15.dp, vertical = 10.dp))) {
                 if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("PROJECT GEO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Text("GEOZEN STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                         Text("Mobile live streaming studio", color = Muted, fontSize = 11.sp)
                     }
                     Text("BETA", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -208,7 +208,7 @@ private fun GeoApp() {
                                 .border(1.dp, Accent, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(Icons.Default.LiveTv, null, tint = Accent, modifier = Modifier.size(30.dp))
-                                    Text("GEO CANVAS", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("GEOZEN CANVAS", color = Color.White, fontWeight = FontWeight.Bold)
                                     Text("OUTPUT • ${outputPreset.name}", color = Muted, fontSize = 10.sp)
                                     Text("$w × $h px • ${outputPreset.layers.size} layers", color = Muted, fontSize = 10.sp)
                                 }
@@ -326,7 +326,7 @@ private fun GeoApp() {
                                                     connection.readTimeout = 7000
                                                     connection.doOutput = true
                                                     connection.setRequestProperty("Content-Type", "application/json")
-                                                    connection.outputStream.use { it.write("{\"event\":\"geo.webhook.test\",\"source\":\"Project GEO\"}".toByteArray()) }
+                                                    connection.outputStream.use { it.write("{\"event\":\"geo.webhook.test\",\"source\":\"GEOZEN\"}".toByteArray()) }
                                                     val code = connection.responseCode
                                                     connection.disconnect()
                                                     "HTTP $code"
@@ -359,7 +359,7 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Surface(color = Color(0xFF292342), shape = RoundedCornerShape(9.dp)) { Text("Webhook test tersedia; forwarding event LIVE menunggu integrasi resmi.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp)) }
+                        Surface(color = Color(0xFF3A3020), shape = RoundedCornerShape(9.dp)) { Text("Webhook test tersedia; forwarding event LIVE menunggu integrasi resmi.", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(12.dp)) }
                     }
                     else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -509,7 +509,7 @@ private fun GeoApp() {
                         Spacer(Modifier.height(8.dp))
                         Text("Mixer dan filter masih kontrol UI; pemrosesan audio sungguhan belum aktif.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("Project GEO • 0.3.0-dev", color = Muted, fontSize = 11.sp)
+                        Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
                     }
                 }
             }
@@ -670,7 +670,7 @@ private fun Editor(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 presets.forEachIndexed { i, preset ->
                     Surface(
-                        color = if (i == activePresetIndex) Color(0xFF292342) else Panel,
+                        color = if (i == activePresetIndex) Color(0xFF3A3020) else Panel,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                             .combinedClickable(onClick = { onPreset(i); editing = true }, onLongClick = { menuIndex = i })
@@ -737,7 +737,7 @@ private fun Editor(
             Row(verticalAlignment = Alignment.CenterVertically) { Text("LAYERS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("Select a layer to manage it", color = Muted, fontSize = 9.sp) }
             Column(Modifier.fillMaxWidth().heightIn(max = 132.dp).verticalScroll(rememberScrollState())) {
                 layers.forEachIndexed { i, layer ->
-                    Surface(color = if (selected == layer.id) Color(0xFF292342) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { select(layer.id) }) { Icon(iconFor(layer.type), null, tint = Accent) }
                             Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
