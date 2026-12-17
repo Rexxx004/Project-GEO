@@ -45,7 +45,10 @@ fun HomeDashboard(
     onLiveDescriptionChange: (String) -> Unit,
     liveGame: String,
     onLiveGameChange: (String) -> Unit,
+    broadcastStatus: String,
+    broadcastMessage: String,
     onGoLive: () -> Unit,
+    onStopLive: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenPerformance: () -> Unit,
     onOpenIntegrations: () -> Unit
@@ -112,10 +115,23 @@ fun HomeDashboard(
                         SuggestionChip(onClick = { onLiveGameChange(game) }, label = { Text(game, fontSize = 9.sp) })
                     }
                 }
-                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth(), enabled = liveTitle.isNotBlank()) {
-                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "GO LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold)
+                if (broadcastStatus == "live" || broadcastStatus == "connecting") {
+                    OutlinedButton(onClick = onStopLive, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Stop, null); Spacer(Modifier.width(7.dp))
+                        Text(if (language == "en") "STOP OUTPUT" else "HENTIKAN OUTPUT", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth(), enabled = liveTitle.isNotBlank() && broadcastStatus != "stopping") {
+                        Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text(if (language == "en") "GO LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold)
+                    }
                 }
-                Text(if (captureReady) "Izin screen capture tersedia untuk sesi ini. Publikasi LIVE masih menunggu integrasi resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("OUTPUT STATUS • " + broadcastStatus.uppercase(), color = if (broadcastStatus == "live") Color(0xFF80D6A2) else HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(broadcastMessage, color = Color.White, fontSize = 10.sp)
+                        Text(if (captureReady) "Izin screen capture pernah diberikan pada sesi ini." else "Izin screen capture akan diminta saat memulai jalur RTMP fallback.", color = HomeMuted, fontSize = 9.sp)
+                    }
+                }
                 Text(stringResource(R.string.live_center_api_note), color = HomeMuted, fontSize = 9.sp)
             }
         }
