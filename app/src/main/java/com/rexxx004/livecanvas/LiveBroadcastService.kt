@@ -36,6 +36,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopBroadcast()
+            setStatus("offline", "Siaran dihentikan.")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -111,8 +112,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.startStream(endpoint)
             START_STICKY
         } catch (error: Exception) {
-            setStatus("error", error.message ?: "Gagal menyiapkan siaran.")
             stopBroadcast()
+            setStatus("error", error.message ?: "Gagal menyiapkan siaran.")
             stopSelf()
             START_NOT_STICKY
         }
@@ -124,7 +125,6 @@ class LiveBroadcastService : Service(), ConnectChecker {
         stream = null
         runCatching { projection?.stop() }
         projection = null
-        setStatus("offline", "Siaran dihentikan.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -179,8 +179,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onConnectionFailed(reason: String) {
-        setStatus("error", reason)
         stopBroadcast()
+        setStatus("error", reason)
         stopSelf()
     }
 
@@ -189,8 +189,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onAuthError() {
-        setStatus("error", "Server menolak autentikasi output siaran.")
         stopBroadcast()
+        setStatus("error", "Server menolak autentikasi output siaran.")
         stopSelf()
     }
 
