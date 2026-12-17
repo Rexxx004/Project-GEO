@@ -8,7 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,18 +21,98 @@ private val HomeAccent = Color(0xFFE0B15A)
 private val HomeMuted = Color(0xFF929DB0)
 
 @Composable
-fun HomeDashboard(outputName: String, resolution: String, captureReady: Boolean, onGoLive: () -> Unit, onOpenEditor: () -> Unit, onOpenPerformance: () -> Unit, onOpenIntegrations: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(color = HomePanel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(15.dp)) {
+fun HomeDashboard(
+    outputName: String,
+    resolution: String,
+    captureReady: Boolean,
+    outputPreview: List<String>,
+    testEvent: String,
+    onTestEvent: (String) -> Unit,
+    onGoLive: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onOpenPerformance: () -> Unit,
+    onOpenIntegrations: () -> Unit
+) {
+    var testComment by remember { mutableStateOf("Halo GEOZEN!") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Surface(color = HomePanel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("LIVE CONTROL CENTER", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Siap untuk LIVE?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Text("Preset output: $outputName • Canvas $resolution", color = HomeMuted, fontSize = 11.sp)
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold) }
-                Text(if (captureReady) "Izin screen capture diberikan untuk sesi ini. Status publikasi LIVE menunggu akses resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
+                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold)
+                }
+                Text(if (captureReady) "Izin screen capture tersedia untuk sesi ini. Publikasi LIVE masih menunggu integrasi resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
             }
         }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("PRESET OUTPUT", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onOpenEditor) { Text("Buka preset", color = HomeAccent); Icon(Icons.Default.ChevronRight, null, tint = HomeAccent) }
+        }
+        Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(outputName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("$resolution px • Preview overlay aktif", color = HomeMuted, fontSize = 10.sp)
+                    }
+                    Icon(Icons.Default.Layers, null, tint = HomeAccent)
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF070A10), RoundedCornerShape(10.dp)).padding(10.dp), contentAlignment = Alignment.Center) {
+                    val previewRatio = 9f / 16f
+                    val previewHeight = maxHeight.coerceAtMost(maxWidth / previewRatio)
+                    Box(Modifier.width(previewHeight * previewRatio).height(previewHeight).background(Color(0xFF1B2635), RoundedCornerShape(6.dp))) {
+                        if (outputPreview.isEmpty()) {
+                            Text("PRESET KOSONG", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.Center))
+                        } else {
+                            outputPreview.take(8).forEachIndexed { index, type ->
+                                Surface(
+                                    color = HomeAccent.copy(alpha = .9f),
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.align(if (index % 2 == 0) Alignment.TopStart else Alignment.BottomEnd)
+                                        .padding(5.dp)
+                                ) { Text(type.uppercase(), color = Color(0xFF111722), fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)) }
+                            }
+                        }
+                    }
+                }
+                Text("Preview ini merepresentasikan susunan layer preset. Ini bukan capture output LIVE.", color = HomeMuted, fontSize = 9.sp)
+            }
+        }
+
+        Text("TIKTOK EVENT & COMMENT TEST", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("SIMULASI EVENT", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("TEST ONLY", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedTextField(
+                    value = testComment, onValueChange = { testComment = it },
+                    label = { Text("Tulis komentar uji") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                Button(onClick = { onTestEvent("COMMENT • $testComment") }, modifier = Modifier.fillMaxWidth(), enabled = testComment.isNotBlank()) {
+                    Icon(Icons.Default.Chat, null); Spacer(Modifier.width(7.dp)); Text("Test comment")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("GIFT", "FOLLOW", "LIKE", "SHARE").forEach { event ->
+                        OutlinedButton(onClick = { onTestEvent("$event • Event simulasi") }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp)) {
+                            Text(event, fontSize = 9.sp)
+                        }
+                    }
+                }
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("PREVIEW ALERT", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(testEvent, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Event simulasi hanya untuk memeriksa tampilan. Event asli dan pengiriman ke LIVE memerlukan integrasi TikTok resmi yang saat ini belum aktif.", color = HomeMuted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+
         Text("STATUS SISTEM", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -49,6 +129,10 @@ fun HomeDashboard(outputName: String, resolution: String, captureReady: Boolean,
                 Text("Belum ada riwayat LIVE.", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Jumlah penonton, likes, gift, dan statistik lainnya akan ditampilkan setelah sesi LIVE selesai dan data aslinya tersedia.", color = HomeMuted, fontSize = 10.sp)
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenPerformance, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Speed, null); Spacer(Modifier.width(5.dp)); Text("Device & Wi-Fi") }
+            OutlinedButton(onClick = onOpenIntegrations, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Extension, null); Spacer(Modifier.width(5.dp)); Text("Integrasi") }
         }
         Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
