@@ -763,16 +763,16 @@ private fun GeoApp() {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(if (selectedLanguage == "en") "Language" else "Bahasa", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text(if (selectedLanguage == "id") if (selectedLanguage == "en") "Indonesian" else "Bahasa Indonesia" else if (selectedLanguage == "en") "English" else "Inggris", color = Muted, fontSize = 10.sp)
+                                    Text(if (selectedLanguage == "id") "Bahasa Indonesia" else "English", color = Muted, fontSize = 10.sp)
                                 }
                                 Box {
                                     OutlinedButton(onClick = { languageMenuExpanded = true }) { Text(if (selectedLanguage == "id") "ID" else "EN"); Icon(Icons.Default.ArrowDropDown, null) }
                                     DropdownMenu(expanded = languageMenuExpanded, onDismissRequest = { languageMenuExpanded = false }) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.language_indonesian)) }, onClick = {
+                                        DropdownMenuItem(text = { Text("Bahasa Indonesia") }, onClick = {
                                             selectedLanguage = "id"; setupPrefs.edit().putString("language", "id").apply()
                                             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("id")); languageMenuExpanded = false
                                         })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.language_english)) }, onClick = {
+                                        DropdownMenuItem(text = { Text("English") }, onClick = {
                                             selectedLanguage = "en"; setupPrefs.edit().putString("language", "en").apply()
                                             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en")); languageMenuExpanded = false
                                         })
