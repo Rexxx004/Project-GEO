@@ -1026,6 +1026,7 @@ private fun Editor(
     var editing by remember { mutableStateOf(false) }
     var editorTab by remember { mutableStateOf("Canvas") }
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
+    var captureFitMode by remember(selected) { mutableStateOf("Fit") }
     var saveStatus by remember { mutableStateOf("") }
     var addDialog by remember { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
@@ -1230,18 +1231,22 @@ private fun Editor(
                                 TextButton(onClick = { editorTab = "Layers" }) { Text("Buka daftar Layers") }
                             } else {
                                 Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                OverlaySettingsGroup("Konten", "Atur isi utama overlay yang sedang dipilih.") {
-                                    OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
-                                        label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; "Text" -> "Isi teks"; else -> "Content / label" }) },
-                                        modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text")
+                                if (item.type in listOf("Text", "Running Text", "Browser Source")) {
+                                    OverlaySettingsGroup("Konten", "Atur isi utama overlay yang sedang dipilih.") {
+                                        OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
+                                            label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; else -> "Isi teks" }) },
+                                            modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text")
+                                    }
                                 }
                                 OverlaySettingsGroup("Posisi & Ukuran", "Atur letak dan ukuran elemen pada canvas output. Nilai memakai persentase canvas, bukan ukuran layar HP.") {
                                     SettingSlider("Position X", item.x, 0f, .95f, { item.x = it }, "%", "Geser elemen secara horizontal pada canvas.")
                                     SettingSlider("Position Y", item.y, 0f, .95f, { item.y = it }, "%", "Geser elemen secara vertikal pada canvas.")
                                     SettingSlider("Width", item.width, .05f, 1f, { item.width = it }, "%", "Lebar area elemen relatif terhadap lebar output.")
                                     SettingSlider("Height", item.height, .03f, 1f, { item.height = it }, "%", "Tinggi area elemen relatif terhadap tinggi output.")
-                                    SettingSlider("Scale", item.scale, .25f, 3f, { item.scale = it }, "×", "Perbesar atau perkecil seluruh elemen tanpa mengubah posisi.")
-                                    SettingSlider("Rotation", item.rotation, -180f, 180f, { item.rotation = it }, "°", "Putar elemen searah atau berlawanan arah jarum jam.")
+                                    if (item.type !in listOf("Screen Capture", "Game Capture")) {
+                                        SettingSlider("Scale", item.scale, .25f, 3f, { item.scale = it }, "×", "Perbesar atau perkecil seluruh elemen tanpa mengubah posisi.")
+                                        SettingSlider("Rotation", item.rotation, -180f, 180f, { item.rotation = it }, "°", "Putar elemen searah atau berlawanan arah jarum jam.")
+                                    }
                                     SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%", "Atur tingkat transparansi elemen.")
                                 }
                                 when (item.type) {
@@ -1292,8 +1297,12 @@ private fun Editor(
                                         }
                                     }
                                     "Screen Capture", "Game Capture" -> {
-                                        OverlaySettingsGroup("Sumber Capture", "Sumber layar memakai izin MediaProjection dari Android.") {
-                                            Text("Android akan meminta izin capture secara eksplisit. Sistem ini belum menyediakan capture game universal untuk semua aplikasi.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Tampilan Capture", "Atur cara gambar layar mengisi area layer di canvas.") {
+                                            ChoiceSetting("Mode tampilan", captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { captureFitMode = it }
+                                            Text("Sumber: layar perangkat melalui izin MediaProjection Android. Game Capture memakai sumber layar yang sama; belum bisa memilih proses game secara terpisah.", color = Muted, fontSize = 9.sp)
+                                        }
+                                        OverlaySettingsGroup("Catatan Sumber", "Status kemampuan sumber video saat ini.") {
+                                            Text("Capture aktif dari tab Stream. Layer ini menampilkan preview frame langsung; compositing dan encoder LIVE masih tahap berikutnya.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Image / Logo" -> {
