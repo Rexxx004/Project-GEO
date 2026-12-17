@@ -34,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -87,7 +88,7 @@ private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
 private val Accent = Color(0xFFE0B15A)
 private val Muted = Color(0xFF929DB0)
-private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Camera", "Image / Logo", "Text", "Alert", "Background", "TikTok LIVE Event", "Music Widget")
+private val sourceTypes = listOf("Screen Capture", "Game Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Background", "Music Widget")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -97,13 +98,34 @@ private class Layer(val id: Int, val type: String) {
         "Browser Source" -> if (detail.isBlank()) "BROWSER • URL belum diatur" else detail
         "Camera" -> "CAMERA • permission required"
         "Image / Logo" -> "IMAGE • choose file next"
-        "Alert" -> "NEW FOLLOWER • preview"
-        "TikTok LIVE Event" -> "LIVE EVENT • Gift / Follow"
+        "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share"
+        "Running Text" -> if (detail.isBlank()) "GEOZEN • Running Text" else detail
         "Music Widget" -> "MUSIC • Now Playing / Queue / Requests"
         else -> "BACKGROUND"
     }
     var x by mutableFloatStateOf(.08f)
     var y by mutableFloatStateOf(.12f)
+    var width by mutableFloatStateOf(.42f)
+    var height by mutableFloatStateOf(.12f)
+    var scale by mutableFloatStateOf(1f)
+    var rotation by mutableFloatStateOf(0f)
+    var opacity by mutableFloatStateOf(1f)
+    var textSize by mutableFloatStateOf(18f)
+    var textColor by mutableStateOf("#FFFFFF")
+    var scrollSpeed by mutableFloatStateOf(35f)
+    var scrollDirection by mutableStateOf("Kiri ke kanan")
+    var entranceAnimation by mutableStateOf("Fade")
+    var exitAnimation by mutableStateOf("Fade")
+    var durationSeconds by mutableFloatStateOf(5f)
+    var eventGift by mutableStateOf(true)
+    var eventFollow by mutableStateOf(true)
+    var eventLike by mutableStateOf(false)
+    var eventShare by mutableStateOf(false)
+    var eventComment by mutableStateOf(false)
+    var eventJoin by mutableStateOf(false)
+    var cameraFacing by mutableStateOf("Back")
+    var cameraShape by mutableStateOf("Rectangle")
+    var browserRefreshSeconds by mutableFloatStateOf(0f)
     var visible by mutableStateOf(true)
     var locked by mutableStateOf(false)
 }
@@ -136,6 +158,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun GeoApp() {
     var tab by remember { mutableStateOf("Studio") }
+    var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
     var tiktokConnected by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
@@ -256,9 +279,21 @@ private fun GeoApp() {
         FirstLaunchSetup(onGrant = { permissions -> setupPermissionLauncher.launch(permissions.toTypedArray()) }, onContinue = { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true })
         return
     }
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        val originalFlags = window?.decorView?.systemUiVisibility ?: 0
+        onDispose { window?.decorView?.systemUiVisibility = originalFlags }
+    }
+    SideEffect {
+        val decor = (context as? Activity)?.window?.decorView
+        if (decor != null) decor.systemUiVisibility = if (immersiveEditor) {
+            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        } else 0
+    }
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Scaffold(containerColor = Bg, bottomBar = {
-            if (tab != "Editor") NavigationBar(containerColor = Panel) {
+            if (!immersiveEditor) NavigationBar(containerColor = Panel) {
                 listOf("Studio", "Editor", "Stream", "Songs", "LIVE Access", "Settings").forEach { name ->
                     val icon = when (name) {
                         "Studio" -> Icons.Default.Home
@@ -273,7 +308,7 @@ private fun GeoApp() {
                 }
             }
         }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).then(if (tab == "Editor") Modifier else Modifier.padding(horizontal = 15.dp, vertical = 10.dp))) {
+            Column(Modifier.fillMaxSize().padding(pad).then(if (tab == "Editor" && immersiveEditor) Modifier else Modifier.padding(horizontal = 15.dp, vertical = 10.dp))) {
                 if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("GEOZEN STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
@@ -297,8 +332,10 @@ private fun GeoApp() {
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, presets.toList(), activePresetIndex, outputPresetIndex,
-                        onBack = { tab = "Studio" },
-                        onNavigate = { destination -> tab = destination },
+                        onBack = { tab = "Studio"; immersiveEditor = false },
+                        onNavigate = { destination -> tab = destination; immersiveEditor = false },
+                        onImmersiveChange = { immersiveEditor = it },
+                        onSave = { },
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
                             layers.clear()
@@ -657,7 +694,8 @@ private fun SongRequestScreen(
 private fun Editor(
     width: Int, height: Int, layers: List<Layer>, selected: Int,
     presets: List<OverlayPreset>, activePresetIndex: Int, outputPresetIndex: Int,
-    onBack: () -> Unit, onNavigate: (String) -> Unit, onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
+    onBack: () -> Unit, onNavigate: (String) -> Unit, onImmersiveChange: (Boolean) -> Unit, onSave: () -> Unit,
+    onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
@@ -700,6 +738,7 @@ private fun Editor(
             onRestore(redoStack.removeAt(redoStack.lastIndex))
         }
     }
+    SideEffect { onImmersiveChange(editing) }
     BackHandler(enabled = true) {
         if (editing) editing = false else onBack()
     }
@@ -752,19 +791,7 @@ private fun Editor(
                     }
                 }
             }
-            NavigationBar(containerColor = Panel) {
-                listOf("Studio", "Editor", "Stream", "Songs", "Settings").forEach { name ->
-                    val icon = when (name) {
-                        "Studio" -> Icons.Default.Home
-                        "Editor" -> Icons.Default.Layers
-                        "Stream" -> Icons.Default.LiveTv
-                        "Songs" -> Icons.Default.MusicNote
-                        else -> Icons.Default.Settings
-                    }
-                    NavigationBarItem(selected = name == "Editor", onClick = { if (name != "Editor") onNavigate(name) },
-                        icon = { Icon(icon, name) }, label = { Text(name, fontSize = 10.sp) })
-                }
-            }
+            // Uses the shared application navigation bar from Scaffold.
         }
     } else {
         Box(Modifier.fillMaxSize().background(Color(0xFF070A10))) {
@@ -805,7 +832,7 @@ private fun Editor(
                     IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) { Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted) }
                     IconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
                     IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Icon(Icons.Default.AspectRatio, "Canvas size", tint = Accent) }
-                    TextButton(onClick = { saveStatus = "Preset aktif tersimpan dalam sesi aplikasi." }) { Text("SAVE", color = Accent, fontSize = 10.sp) }
+                    TextButton(onClick = { onSave(); saveStatus = "Preset siap disimpan; penyimpanan permanen masih perlu disambungkan." }) { Text("SAVE", color = Accent, fontSize = 10.sp) }
                 }
             }
 
