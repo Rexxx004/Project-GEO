@@ -28,6 +28,12 @@ fun HomeDashboard(
     outputPreview: List<String>,
     testEvent: String,
     onTestEvent: (String) -> Unit,
+    liveTitle: String,
+    onLiveTitleChange: (String) -> Unit,
+    liveDescription: String,
+    onLiveDescriptionChange: (String) -> Unit,
+    liveGame: String,
+    onLiveGameChange: (String) -> Unit,
     onGoLive: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenPerformance: () -> Unit,
@@ -40,10 +46,33 @@ fun HomeDashboard(
                 Text("LIVE CONTROL CENTER", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Siap untuk LIVE?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Text("Preset output: $outputName • Canvas $resolution", color = HomeMuted, fontSize = 11.sp)
-                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = Color.White.copy(alpha = .08f))
+                Text("PENGATURAN LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = liveTitle, onValueChange = onLiveTitleChange,
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Judul LIVE") }, placeholder = { Text("Contoh: Push rank bareng viewer") }
+                )
+                OutlinedTextField(
+                    value = liveDescription, onValueChange = onLiveDescriptionChange,
+                    modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                    label = { Text("Deskripsi LIVE") }, placeholder = { Text("Tulis deskripsi untuk penonton...") }
+                )
+                OutlinedTextField(
+                    value = liveGame, onValueChange = onLiveGameChange,
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Game / kategori") }, placeholder = { Text("Masukkan nama game") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
+                        SuggestionChip(onClick = { onLiveGameChange(game) }, label = { Text(game, fontSize = 9.sp) })
+                    }
+                }
+                Button(onClick = onGoLive, modifier = Modifier.fillMaxWidth(), enabled = liveTitle.isNotBlank()) {
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold)
                 }
                 Text(if (captureReady) "Izin screen capture tersedia untuk sesi ini. Publikasi LIVE masih menunggu integrasi resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
+                Text("Judul, deskripsi, dan game disimpan di perangkat. Pengiriman metadata ke TikTok bergantung pada akses publishing resmi.", color = HomeMuted, fontSize = 9.sp)
             }
         }
 
