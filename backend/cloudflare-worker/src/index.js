@@ -1,0 +1,142 @@
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+function b64(bytes) {
+  let s = "";
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s);
+}
+function fromB64(value) {
+  return Uint8Array.from(atob(value), c => c.charCodeAt(0));
+}
+async function sha256(value) {
+  return b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+async function encrypt(value, secret) {
+  const raw = fromB64(secret);
+  if (raw.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY must be base64 for exactly 32 random bytes");
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(value)));
+  return JSON.stringify({ iv: b64(iv), data: b64(ciphertext) });
+}
+async function decrypt(value, secret) {
+  const envelope = JSON.parse(value);
+  const key = await crypto.subtle.importKey("raw", fromB64(secret), "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(envelope.iv) }, key, fromB64(envelope.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+function randomToken() {
+  return b64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+async function readBody(request) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > 12000) throw new Error("Request body too large");
+  return await request.json();
+}
+async function exchangeCode(env, code, codeVerifier) {
+  const form = new URLSearchParams({
+    client_key: env.TIKTOK_CLIENT_KEY,
+    client_secret: env.TIKTOK_CLIENT_SECRET,
+    code,
+    grant_type: "authorization_code",
+    redirect_uri: env.TIKTOK_REDIRECT_URI,
+    code_verifier: codeVerifier
+  });
+  const response = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-cache" },
+    body: form
+  });
+  const data = await response.json();
+  if (!response.ok || data.error || !data.access_token || !data.open_id) {
+    return { error: data.error || "token_exchange_failed", detail: data.error_description || "TikTok token exchange failed" };
+  }
+  return { token: data };
+}
+async function getProfile(accessToken) {
+  const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", {
+    headers: { authorization: `Bearer ${accessToken}` }
+  });
+  const data = await response.json();
+  if (!response.ok || data.error?.code && data.error.code !== "ok") throw new Error("TikTok profile request failed");
+  return data.data?.user || {};
+}
+async function refreshIfNeeded(env, row, tokenData) {
+  if (Number(row.access_expires_at) - Date.now() > 5 * 60 * 1000) return tokenData;
+  const form = new URLSearchParams({
+    client_key: env.TIKTOK_CLIENT_KEY,
+    client_secret: env.TIKTOK_CLIENT_SECRET,
+    grant_type: "refresh_token",
+    refresh_token: tokenData.refresh_token
+  });
+  const response = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: form
+  });
+  const next = await response.json();
+  if (!response.ok || next.error || !next.access_token) throw new Error("TikTok token refresh failed; reconnect account");
+  return next;
+}
+async function requireSession(request, env) {
+  const header = request.headers.get("authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (token.length < 32) return null;
+  const hash = await sha256(token);
+  const row = await env.DB.prepare("SELECT session_hash, encrypted_tokens, access_expires_at, refresh_expires_at FROM tiktok_sessions WHERE session_hash = ? AND refresh_expires_at > ?").bind(hash, Date.now()).first();
+  if (!row) return null;
+  let tokens = await decrypt(row.encrypted_tokens, env.TOKEN_ENCRYPTION_KEY);
+  tokens = await refreshIfNeeded(env, row, tokens);
+  const now = Date.now();
+  await env.DB.prepare("UPDATE tiktok_sessions SET encrypted_tokens = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE session_hash = ?")
+    .bind(await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, hash).run();
+  return { hash, tokens };
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "geozen-oauth", configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB) });
+    if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
+      try {
+        if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !env.TIKTOK_REDIRECT_URI || !env.TOKEN_ENCRYPTION_KEY || !env.DB) return json({ error: "server_not_configured" }, 503);
+        const body = await readBody(request);
+        const code = String(body.code || "");
+        const verifier = String(body.codeVerifier || "");
+        if (code.length < 8 || code.length > 4096 || verifier.length < 43 || verifier.length > 128) return json({ error: "invalid_oauth_payload" }, 400);
+        const result = await exchangeCode(env, code, verifier);
+        if (result.error) return json({ error: result.error, detail: result.detail }, 401);
+        const tokens = result.token;
+        const profile = await getProfile(tokens.access_token);
+        const sessionToken = randomToken();
+        const sessionHash = await sha256(sessionToken);
+        const now = Date.now();
+        await env.DB.prepare("INSERT INTO tiktok_sessions (session_hash, encrypted_tokens, access_expires_at, refresh_expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(sessionHash, await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, now).run();
+        return json({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" }, scopes: tokens.scope || "", expiresIn: tokens.expires_in });
+      } catch (error) {
+        return json({ error: "oauth_exchange_error", detail: error instanceof Error ? error.message : "Unexpected error" }, 500);
+      }
+    }
+    if (request.method === "GET" && url.pathname === "/v1/tiktok/session") {
+      try {
+        const session = await requireSession(request, env);
+        if (!session) return json({ error: "session_invalid" }, 401);
+        const profile = await getProfile(session.tokens.access_token);
+        return json({ connected: true, profile: { openId: profile.open_id || session.tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" }, scopes: session.tokens.scope || "" });
+      } catch (error) {
+        return json({ error: "session_check_failed", detail: error instanceof Error ? error.message : "Unexpected error" }, 401);
+      }
+    }
+    if (request.method === "POST" && url.pathname === "/v1/tiktok/logout") {
+      const header = request.headers.get("authorization") || "";
+      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+      if (token.length < 32) return json({ error: "session_invalid" }, 401);
+      await env.DB.prepare("DELETE FROM tiktok_sessions WHERE session_hash = ?").bind(await sha256(token)).run();
+      return json({ ok: true });
+    }
+    return json({ error: "not_found" }, 404);
+  }
+};
