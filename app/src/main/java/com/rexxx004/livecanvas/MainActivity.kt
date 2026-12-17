@@ -1019,25 +1019,44 @@ private fun Editor(
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
-                    layers.forEach { layer -> if (layer.visible) Surface(
-                        color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
-                        modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
-                            .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp)
-                            .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
-                            .border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
-                            .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
-                            .pointerInput(layer.id, cw, ch, layer.locked) {
-                                if (!layer.locked) detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
-                                    change.consume()
-                                    move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value)
+                    layers.forEach { layer -> if (layer.visible) {
+                        val isBackground = layer.type == "Background"
+                        Surface(
+                            color = if (isBackground) Color(0xFF202938) else Color.Transparent,
+                            shape = RoundedCornerShape(5.dp),
+                            modifier = Modifier
+                                .then(if (isBackground) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
+                                    .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
+                                .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
+                                .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp)))
+                                .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
+                                .pointerInput(layer.id, cw, ch, layer.locked) {
+                                    if (!layer.locked && !isBackground) detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
+                                        change.consume()
+                                        move(layer.id, drag.x / density / cw.value, drag.y / density / ch.value)
+                                    }
                                 }
+                        ) {
+                            when (layer.type) {
+                                "Browser Source" -> if (layer.detail.startsWith("https://")) AndroidView(
+                                    factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
+                                    update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.fillMaxSize()
+                                ) else SourcePlaceholder("BROWSER SOURCE", "Masukkan URL HTTPS di pengaturan.")
+                                "Running Text" -> RunningTextPreview(layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" }, layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection)
+                                "Text" -> Text(layer.detail.ifBlank { "Your text" },
+                                    color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
+                                    fontSize = layer.textSize.coerceIn(7f, 96f).sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                                "LIVE Alert" -> LiveAlertPreview(layer)
+                                "Music Widget" -> MusicWidgetPreview(layer.detail)
+                                "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
+                                "Screen Capture", "Game Capture" -> SourcePlaceholder("SCREEN CAPTURE", "Capture aktual menunggu izin Android dan pipeline output.")
+                                "Image / Logo" -> SourcePlaceholder("IMAGE / LOGO", "Sumber gambar belum dipilih.")
+                                "Background" -> Box(Modifier.fillMaxSize().background(Color(0xFF202938)), contentAlignment = Alignment.Center) {
+                                    Text("GEOZEN • BACKGROUND", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                                else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
                             }
-                    ) {
-                        if (layer.type == "Browser Source" && layer.detail.startsWith("https://")) AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } }, update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.fillMaxSize())
-                        else if (layer.type == "Running Text") RunningTextPreview(layer.detail.ifBlank { "GEOZEN • RUNNING TEXT" }, layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection)
-                        else Text(if (layer.type == "Text") layer.detail.ifBlank { "Your text" } else layer.title,
-                            color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
-                            fontSize = layer.textSize.coerceIn(7f, 96f).sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                        }
                     } }
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
@@ -1091,9 +1110,6 @@ private fun Editor(
                                 TextButton(onClick = { editorTab = "Layers" }) { Text("Buka daftar Layers") }
                             } else {
                                 Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
-                                    label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; "Text" -> "Isi teks"; else -> "Content / label" }) },
-                                    modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text")
                                 OverlaySettingsGroup("Konten", "Atur isi utama overlay yang sedang dipilih.") {
                                     OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
                                         label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; "Text" -> "Isi teks"; else -> "Content / label" }) },
@@ -1294,6 +1310,42 @@ private fun OverlaySettingsGroup(title: String, description: String, content: @C
             if (expanded) {
                 Spacer(Modifier.height(7.dp))
                 content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourcePlaceholder(title: String, description: String) {
+    Box(Modifier.fillMaxSize().background(Color(0xCC111827)).padding(6.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = Color.White.copy(alpha = .8f), fontSize = 7.sp)
+        }
+    }
+}
+
+@Composable
+private fun LiveAlertPreview(layer: Layer) {
+    Surface(color = Color(0xE6222935), shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.Center) {
+            Text("LIVE ALERT • SIMULASI", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text(if (layer.eventGift) "Gift diterima" else if (layer.eventFollow) "Follower baru" else "Event preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Contoh tampilan — bukan event TikTok asli", color = Muted, fontSize = 7.sp)
+        }
+    }
+}
+
+@Composable
+private fun MusicWidgetPreview(detail: String) {
+    Surface(color = Color(0xE6222935), shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text("NOW PLAYING", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text(detail.ifBlank { "Judul lagu • Artist" }, color = Color.White, fontSize = 9.sp, maxLines = 1)
+                Text("Music widget preview", color = Muted, fontSize = 7.sp)
             }
         }
     }
