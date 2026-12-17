@@ -7,6 +7,8 @@ Node.js sidecar implementing the first backend slice of the proposed architectur
 - YouTube search metadata via `yt-search` 2.13.1
 - FIFO queue, duplicate checks, and a 20-item limit
 - Socket.IO queue broadcasts and host controls
+- Realtime LIVE event relay: comments, gifts, follows, shares, joins, likes, viewer snapshots, questions, subscriptions, emotes, and social events
+- Normalized event history (`GET /api/events`) plus `live_event` and `live_stats` Socket.IO broadcasts
 - Bearer-token protected HTTP controls
 
 ## Run
@@ -27,18 +29,19 @@ Use a random token of at least 32 characters. Do not commit `.env` or share the 
 
 All routes except `GET /health` require `Authorization: Bearer <GEOZEN_SONG_REQUEST_TOKEN>`.
 
-- `GET /api/state`
+- `GET /api/state` (includes latest event history and viewer/like stats)
+- `GET /api/events?limit=50`
 - `GET /api/search?q=<query>`
 - `POST /api/request` with JSON `{"query":"song title","requester":"host"}`
 - `POST /api/skip`
 - `DELETE /api/queue/:id`
 - `DELETE /api/queue`
 
-Socket.IO clients authenticate with `auth: { token }`. Events: `queue_update`, `song_request_accepted`, and `song_request_rejected`. Host events: `host_skip`, `host_delete`, and `host_clear`.
+Socket.IO clients authenticate with `auth: { token }`. Events: `queue_update`, `live_event`, `live_stats`, `song_request_accepted`, and `song_request_rejected`. Host events: `host_skip`, `host_delete`, and `host_clear`.
 
 ## Playback boundary
 
-This service returns YouTube search metadata and video IDs. It does not extract audio URLs, download tracks, bypass DRM, or hide an embedded YouTube player. YouTube's embedded player must comply with its display and playback policies. An Android audio-only full-track player is a separate integration and requires a source/API that expressly permits that playback. Until that is integrated, this backend handles search and queue only; it does not claim YouTube tracks are already playing inside GEOZEN.
+The LIVE event relay uses `tiktok-live-connector` to observe public LIVE room events for the configured `TIKTOK_USERNAME`; it does not yet derive that username from GEOZEN TikTok OAuth. Viewer counts come from room-user snapshots, not member-join counts. This unofficial connector is subject to protocol changes and events may be absent in some rooms. Sending chat messages is not implemented in this service.\n\nThis service returns YouTube search metadata and video IDs. It does not extract audio URLs, download tracks, bypass DRM, or hide an embedded YouTube player. YouTube's embedded player must comply with its display and playback policies. An Android audio-only full-track player is a separate integration and requires a source/API that expressly permits that playback. Until that is integrated, this backend handles search and queue only; it does not claim YouTube tracks are already playing inside GEOZEN.
 
 ## TikTok connector caveat
 
