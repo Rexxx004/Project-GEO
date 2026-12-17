@@ -762,8 +762,8 @@ private fun GeoApp() {
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.language_label), color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text(if (selectedLanguage == "id") stringResource(R.string.language_indonesian) else stringResource(R.string.language_english), color = Muted, fontSize = 10.sp)
+                                    Text(if (selectedLanguage == "en") "Language" else "Bahasa", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(if (selectedLanguage == "id") if (selectedLanguage == "en") "Indonesian" else "Bahasa Indonesia" else if (selectedLanguage == "en") "English" else "Inggris", color = Muted, fontSize = 10.sp)
                                 }
                                 Box {
                                     OutlinedButton(onClick = { languageMenuExpanded = true }) { Text(if (selectedLanguage == "id") "ID" else "EN"); Icon(Icons.Default.ArrowDropDown, null) }
@@ -794,7 +794,7 @@ private fun GeoApp() {
                                     Column(Modifier.weight(1f)) { Text("Custom RTMP", color = Color.White); Text(if (selectedLanguage == "en") "Use only if your account provides a stream key" else "Gunakan hanya jika akun menyediakan stream key", color = Muted, fontSize = 10.sp) }
                                 }
                                 if (streamMode == "TikTok account") {
-                                    Text(if (tiktokConnected) "TERKONEKSI • TikTok" else "BELUM TERKONEKSI • TikTok", color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(if (tiktokConnected) { if (selectedLanguage == "en") "CONNECTED • TikTok" else "TERKONEKSI • TikTok" } else { if (selectedLanguage == "en") "NOT CONNECTED • TikTok" else "BELUM TERKONEKSI • TikTok" }, color = if (tiktokConnected) Color(0xFF70D6A3) else Color(0xFFFFC16B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     Text(if (selectedLanguage == "en") "Official TikTok sign-in requires GEOZEN registration in TikTok for Developers, Login Kit, an HTTPS redirect URI, and a token backend." else "Login resmi TikTok memerlukan aplikasi GEOZEN terdaftar di TikTok for Developers, Login Kit, redirect URI HTTPS, dan backend token.", color = Muted, fontSize = 10.sp)
                                     OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Connect TikTok • developer setup required" else "Hubungkan TikTok • perlu setup developer") }
                                     OutlinedButton(onClick = { tab = "LIVE Access" }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Request LIVE Access" else "Ajukan Akses LIVE") }
@@ -805,14 +805,14 @@ private fun GeoApp() {
                                     Button(onClick = {
                                         val validUrl = rtmpUrl.trim().startsWith("rtmp://", true) || rtmpUrl.trim().startsWith("rtmps://", true)
                                         if (!validUrl || streamKey.isBlank()) {
-                                            android.widget.Toast.makeText(context, "Masukkan URL RTMP (rtmp:// atau rtmps://) dan Stream Key.", android.widget.Toast.LENGTH_LONG).show()
+                                            android.widget.Toast.makeText(context, if (selectedLanguage == "en") "Enter a valid RTMP URL (rtmp:// or rtmps://) and stream key." else "Masukkan URL RTMP (rtmp:// atau rtmps://) dan Stream Key.", android.widget.Toast.LENGTH_LONG).show()
                                         } else {
                                             setupPrefs.edit().putString("rtmp_url", rtmpUrl.trim()).putString("rtmp_key", streamKey.trim()).putBoolean("rtmp_saved", true).putString("stream_mode", "Custom RTMP").apply()
                                             rtmpConfigSaved = true
-                                            android.widget.Toast.makeText(context, "Konfigurasi RTMP tersimpan di perangkat.", android.widget.Toast.LENGTH_SHORT).show()
+                                            android.widget.Toast.makeText(context, if (selectedLanguage == "en") "RTMP configuration saved on this device." else "Konfigurasi RTMP tersimpan di perangkat.", android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Save & Apply RTMP" else "Simpan & Terapkan RTMP") }
-                                    Text(if (rtmpConfigSaved) "KONFIGURASI TERSIMPAN • belum dites koneksi" else "Belum disimpan", color = if (rtmpConfigSaved) Color(0xFF70D6A3) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(if (rtmpConfigSaved) { if (selectedLanguage == "en") "CONFIGURATION SAVED • connection not tested" else "KONFIGURASI TERSIMPAN • belum dites koneksi" } else { if (selectedLanguage == "en") "Not saved" else "Belum disimpan" }, color = if (rtmpConfigSaved) Color(0xFF70D6A3) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     Text(if (selectedLanguage == "en") "The stream key is stored in the app private storage. Do not share screenshots while the key is visible." else "Stream Key disimpan di penyimpanan privat aplikasi. Jangan bagikan screenshot saat kunci ditampilkan.", color = Muted, fontSize = 9.sp)
                                 }
                             }
@@ -820,8 +820,8 @@ private fun GeoApp() {
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text("Default canvas", color = Color.White); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
-                                TextButton(onClick = { resolutionDialog = true }) { Text("Change") }
+                                Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "Default canvas" else "Kanvas default", color = Color.White); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
+                                TextButton(onClick = { resolutionDialog = true }) { Text(if (selectedLanguage == "en") "Change" else "Ubah") }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
