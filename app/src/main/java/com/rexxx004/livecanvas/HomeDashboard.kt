@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,7 +61,7 @@ private fun StatusLine(label: String, value: String) {
     }
 }
 @Composable
-private fun FirstLaunchSetup(onGrant: (List<String>) -> Unit, onContinue: () -> Unit) {
+fun FirstLaunchSetup(onGrant: (List<String>) -> Unit, onContinue: () -> Unit) {
     val permissions = buildList {
         add(android.Manifest.permission.RECORD_AUDIO)
         add(android.Manifest.permission.CAMERA)
@@ -78,7 +79,7 @@ private fun FirstLaunchSetup(onGrant: (List<String>) -> Unit, onContinue: () -> 
     }
 }
 @Composable
-private fun LiveAccessScreen() {
+fun LiveAccessScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("TikTok LIVE Access", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
