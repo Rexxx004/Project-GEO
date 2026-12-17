@@ -37,7 +37,8 @@ fun HomeDashboard(
     onGoLive: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenPerformance: () -> Unit,
-    onOpenIntegrations: () -> Unit
+    onOpenIntegrations: () -> Unit,
+    onOpenLiveCenter: () -> Unit
 ) {
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -61,8 +62,14 @@ fun HomeDashboard(
                 OutlinedTextField(
                     value = liveGame, onValueChange = onLiveGameChange,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Game / kategori") }, placeholder = { Text("Masukkan nama game") }
+                    label = { Text("Game / kategori (catatan GEOZEN)") }, placeholder = { Text("Catatan game untuk sesi LIVE") }
                 )
+                Text("Pilihan di sini belum dikirim ke TikTok. Untuk memilih kategori/game resmi dan mengubah pengaturan siaran, buka LIVE Center.", color = HomeMuted, fontSize = 9.sp)
+                OutlinedButton(onClick = onOpenLiveCenter, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.OpenInBrowser, null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Buka TikTok LIVE Center / Monitor")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("Mobile Legends", "PUBG Mobile", "Free Fire").forEach { game ->
                         SuggestionChip(onClick = { onLiveGameChange(game) }, label = { Text(game, fontSize = 9.sp) })
@@ -72,7 +79,7 @@ fun HomeDashboard(
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("GO LIVE", fontWeight = FontWeight.Bold)
                 }
                 Text(if (captureReady) "Izin screen capture tersedia untuk sesi ini. Publikasi LIVE masih menunggu integrasi resmi." else "Izin screen capture akan diminta saat memulai alur LIVE.", color = HomeMuted, fontSize = 10.sp)
-                Text("Judul, deskripsi, dan game disimpan di perangkat. Pengiriman metadata ke TikTok bergantung pada akses publishing resmi.", color = HomeMuted, fontSize = 9.sp)
+                Text("Judul, deskripsi, dan catatan game disimpan di perangkat. Perubahan kategori/game dan pemantauan resmi dilakukan di LIVE Center sampai API TikTok yang sesuai tersedia.", color = HomeMuted, fontSize = 9.sp)
             }
         }
 
@@ -201,7 +208,7 @@ fun LiveAccessScreen() {
                 Text("STATUS AKSES LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Belum diverifikasi", color = Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold)
                 Text("Login TikTok tidak otomatis memberi izin untuk menyiarkan LIVE dari aplikasi pihak ketiga. Akses LIVE Studio/publishing harus tersedia untuk akun dan integrasi GEOZEN secara resmi.", color = HomeMuted, fontSize = 11.sp)
-                Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.tiktok.com/live/creator-center"))) }, modifier = Modifier.fillMaxWidth()) { Text("Buka TikTok LIVE Center") }
+                Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.tiktok.com/live/creator-center"))) }, modifier = Modifier.fillMaxWidth()) { Text("Buka TikTok LIVE Center / Monitor") }
                 OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://developers.tiktok.com/"))) }, modifier = Modifier.fillMaxWidth()) { Text("TikTok for Developers") }
             }
         }

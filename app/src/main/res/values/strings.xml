@@ -8,6 +8,9 @@
     <string name="nav_stream">Siaran</string>
     <string name="nav_songs">Musik</string>
     <string name="nav_live_access">Akses LIVE</string>
+    <string name="live_center_open">Buka TikTok LIVE Center / Monitor</string>
+    <string name="live_center_local_note">Pilihan game/kategori di sini hanya catatan lokal dan belum dikirim ke TikTok.</string>
+    <string name="live_center_api_note">Pengaturan kategori/game dan pemantauan resmi dilakukan di LIVE Center sampai API TikTok yang sesuai tersedia.</string>
     <string name="nav_settings">Pengaturan</string>
     <string name="header_subtitle">Studio siaran langsung seluler</string>
     <string name="settings_title">Pengaturan</string>
