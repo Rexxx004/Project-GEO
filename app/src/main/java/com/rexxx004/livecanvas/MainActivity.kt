@@ -1,6 +1,7 @@
 package com.rexxx004.livecanvas
 
 import android.os.Bundle
+import android.content.Intent
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.EncodeHintType
 import com.google.zxing.BarcodeFormat
@@ -303,6 +304,8 @@ private fun GeoApp() {
     var tab by remember { mutableStateOf("Studio") }
     var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
+    var captureIsActive by remember { mutableStateOf(false) }
+    var captureFrameCount by remember { mutableIntStateOf(0) }
     var tiktokConnected by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -314,12 +317,27 @@ private fun GeoApp() {
         if (grants.values.all { it }) { setupPrefs.edit().putBoolean("complete", true).apply(); setupComplete = true }
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        capturePermissionGranted = result.resultCode == Activity.RESULT_OK && result.data != null
-        if (capturePermissionGranted) tab = "Stream"
+        val approved = result.resultCode == Activity.RESULT_OK && result.data != null
+        capturePermissionGranted = approved
+        if (approved) {
+            val serviceIntent = Intent(context, ScreenCaptureService::class.java)
+                .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                .putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
+            context.startForegroundService(serviceIntent)
+            tab = "Stream"
+        }
     }
     fun requestScreenCapture() {
         val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+    LaunchedEffect(context) {
+        val capturePrefs = context.getSharedPreferences("geozen_capture", android.content.Context.MODE_PRIVATE)
+        while (true) {
+            captureIsActive = capturePrefs.getBoolean(ScreenCaptureService.KEY_ACTIVE, false)
+            captureFrameCount = capturePrefs.getInt(ScreenCaptureService.KEY_FRAMES, 0)
+            kotlinx.coroutines.delay(1000)
+        }
     }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
@@ -606,6 +624,28 @@ private fun GeoApp() {
                         Text("Stream", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Kontrol integrasi LIVE dan webhook.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(13.dp))
+                        Text("SCREEN CAPTURE TEST", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (captureIsActive) "Capture aktif" else "Capture belum berjalan", color = if (captureIsActive) Color(0xFF83D6A4) else Color(0xFFFFC16B), fontWeight = FontWeight.SemiBold)
+                                Text("Frame diterima: $captureFrameCount", color = Color.White, fontSize = 12.sp)
+                                Text("Tes ini meminta izin Android, menjalankan foreground service, lalu memeriksa apakah frame layar benar-benar diterima. Ini belum mengirim video ke TikTok atau merender overlay ke output.", color = Muted, fontSize = 10.sp)
+                                Button(
+                                    onClick = {
+                                        if (captureIsActive) {
+                                            context.stopService(Intent(context, ScreenCaptureService::class.java))
+                                            captureIsActive = false
+                                        } else requestScreenCapture()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(if (captureIsActive) Icons.Default.Stop else Icons.Default.ScreenShare, null)
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(if (captureIsActive) "Stop capture" else "Mulai tes capture layar")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
                         IntegrationCenter()
                         Spacer(Modifier.height(12.dp))
                         Text("LIVE CONNECTION", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
