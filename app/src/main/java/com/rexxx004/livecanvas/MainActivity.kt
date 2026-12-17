@@ -1120,9 +1120,10 @@ private fun Editor(
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
+    val editorContext = androidx.compose.ui.platform.LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching { androidx.compose.ui.platform.LocalContext.current.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            runCatching { editorContext.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             layers.firstOrNull { it.id == selected && it.type == "Image / Logo" }?.let { it.detail = uri.toString() }
         }
     }
