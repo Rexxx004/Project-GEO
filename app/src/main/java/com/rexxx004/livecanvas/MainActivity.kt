@@ -1120,8 +1120,11 @@ private fun Editor(
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) layers.firstOrNull { it.id == selected && it.type == "Image / Logo" }?.let { it.detail = uri.toString() }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { androidx.compose.ui.platform.LocalContext.current.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            layers.firstOrNull { it.id == selected && it.type == "Image / Logo" }?.let { it.detail = uri.toString() }
+        }
     }
     val density = LocalDensity.current.density
     val undoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
@@ -1448,7 +1451,7 @@ private fun Editor(
                                             SettingSlider("Sudut membulat", item.cornerRadius, 0f, 48f, { item.cornerRadius = it }, "dp", "Radius sudut gambar.")
                                             SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
                                             OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text("Warna border (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                                            Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                                                 Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text(if (item.detail.startsWith("content://")) "Ganti gambar dari galeri" else "Pilih gambar dari galeri")
                                             }
                                             Text(if (item.detail.startsWith("content://")) "Gambar sudah dipilih." else "Pilih PNG transparan atau JPG dari galeri.", color = Muted, fontSize = 9.sp)
