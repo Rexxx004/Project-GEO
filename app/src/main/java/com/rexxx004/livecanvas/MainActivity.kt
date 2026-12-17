@@ -865,10 +865,7 @@ private fun GeoApp(
                             layers.add(Layer(nextId++, type).also {
                                 it.detail = source.substringAfter("|", "")
                                 if (type == "Screen Capture") {
-                                    it.width = .92f
-                                    it.height = ((.92f * w.toFloat() * 9f / 16f) / h.toFloat()).coerceIn(.08f, .92f)
-                                    it.x = (1f - it.width) / 2f
-                                    it.y = (1f - it.height) / 2f
+                                    it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
                                 }
                                 selected = it.id
                             })
@@ -881,7 +878,7 @@ private fun GeoApp(
                             it.y = (it.y + dy).coerceIn(0f, maxY)
                         } },
                         toggle = { id -> layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible } },
-                        delete = { id -> if (layers.firstOrNull { it.id == id }?.locked != true) { layers.removeAll { it.id == id }; if (selected == id) selected = -1 } },
+                        delete = { id -> layers.removeAll { it.id == id }; if (selected == id) selected = -1 },
                         reorder = { id, d ->
                             val i = layers.indexOfFirst { it.id == id }; val j = i + d
                             if (i >= 0 && j in layers.indices) { val item = layers.removeAt(i); layers.add(j, item) }
@@ -1548,7 +1545,7 @@ private fun Editor(
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
-                    layers.forEach { layer -> if (layer.visible) {
+                    layers.asReversed().forEach { layer -> if (layer.visible) {
                         val isBackground = layer.type == "Background"
                         val layerShape = when {
                             layer.type == "Camera" && layer.cameraShape == "Circle" -> androidx.compose.foundation.shape.CircleShape
@@ -1595,7 +1592,7 @@ private fun Editor(
                         ) {
                             when (layer.type) {
                                 "Browser Source" -> if (layer.detail.startsWith("https://")) AndroidView(
-                                    factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
+                                    factory = { ctx -> WebView(ctx).apply { setBackgroundColor(android.graphics.Color.TRANSPARENT); overScrollMode = android.view.View.OVER_SCROLL_NEVER; settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
                                     update = { view -> if (view.url != layer.detail) view.loadUrl(layer.detail) }, modifier = Modifier.fillMaxSize()
                                 ) else SourcePlaceholder("BROWSER SOURCE", "Masukkan URL HTTPS di pengaturan.")
                                 "Running Text" -> RunningTextPreview(
@@ -2035,7 +2032,7 @@ private fun LiveAlertPreview(layer: Layer, testEvent: String) {
             .replace("{question}", "Bisa mabar?")
             .replace("{goal}", "Target LIVE")
     }
-    Surface(color = Color(0xE6222935), shape = RoundedCornerShape(7.dp), modifier = Modifier.fillMaxSize()) {
+    Surface(color = Color.Transparent, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
         Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.Center) {
             Text("LIVE ALERT • SIMULASI", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
             Text(previewMessage, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 3)
