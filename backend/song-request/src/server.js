@@ -48,8 +48,31 @@ let current = null;
 let listener = null;
 let listenerState = "disabled";
 let lastError = "";
+const liveEvents = [];
+let viewerCount = null;
+let likeTotal = null;
+const MAX_LIVE_EVENTS = 100;
+
+function publishLiveEvent(type, data = {}) {
+  const event = { id: crypto.randomUUID(), type, timestamp: Date.now(),
+    username: data.username || "unknown", nickname: data.nickname || data.username || "Unknown",
+    text: data.text || "", giftName: data.giftName || "",
+    giftCount: Number(data.giftCount || 0), diamondCount: Number(data.diamondCount || 0),
+    viewerCount: data.viewerCount ?? null, likeTotal: data.likeTotal ?? null };
+  liveEvents.unshift(event);
+  if (liveEvents.length > MAX_LIVE_EVENTS) liveEvents.length = MAX_LIVE_EVENTS;
+  io.emit("live_event", event);
+  if (type === "viewer" && event.viewerCount !== null) viewerCount = event.viewerCount;
+  if (type === "like" && event.likeTotal !== null) likeTotal = event.likeTotal;
+  io.emit("live_stats", { viewerCount, likeTotal, listener: listenerState });
+}
+
+function eventUser(data) {
+  return { username: data?.user?.displayId || data?.user?.uniqueId || "unknown",
+    nickname: data?.user?.nickname || data?.user?.displayId || "Unknown" };
+}
 function snapshot() {
-  return { current, queue, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
+  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal }, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
 }
 function broadcast() { io.emit("queue_update", snapshot()); }
 function normalizeTrack(video, requester, query) {
@@ -78,6 +101,10 @@ async function searchTrack(query, requester) {
 
 app.get("/health", (_req, res) => res.json({ ok: true, listener: listenerState, usernameConfigured: Boolean(TIKTOK_USERNAME), queueSize: queue.length, hasCurrent: Boolean(current), lastError: lastError || null }));
 app.get("/api/state", requireHost, (_req, res) => res.json(snapshot()));
+app.get("/api/events", requireHost, (req, res) => {
+  const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+  res.json({ events: liveEvents.slice(0, limit), stats: { viewerCount, likeTotal }, listener: listenerState });
+});
 app.get("/api/search", requireHost, async (req, res) => {
   try { res.json({ results: await searchTrack(req.query.q, "host") }); }
   catch (error) { res.status(400).json({ error: error.message || "search_failed" }); }
@@ -106,11 +133,13 @@ async function startTikTokListener() {
   listenerState = "connecting";
   listener = new TikTokLiveConnection(TIKTOK_USERNAME);
   listener.on(WebcastEvent.CHAT, async data => {
-    const message = String(data.comment || "").trim();
+    const user = eventUser(data);
+    const message = String(data.content || data.comment || "").trim();
+    publishLiveEvent("comment", { ...user, text: message });
     const match = message.match(/^!(?:play|req|request|lagu|song|sr)\s+(.+)$/i);
     if (!match) return;
     const query = match[1].trim().slice(0, MAX_QUERY_LENGTH);
-    const requester = data.user?.nickname || data.user?.uniqueId || "viewer";
+    const requester = user.nickname || user.username || "viewer";
     try {
       const results = await searchTrack(query, requester);
       if (!results.length) {
@@ -125,6 +154,24 @@ async function startTikTokListener() {
       io.emit("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
     }
   });
+  listener.on(WebcastEvent.GIFT, data => {
+    const user = eventUser(data);
+    publishLiveEvent("gift", { ...user, giftName: data.giftDetails?.giftName || data.giftName || String(data.giftId || "Gift"),
+      giftCount: Number(data.repeatCount || data.count || 1),
+      diamondCount: Number(data.giftDetails?.diamondCount || data.diamondCount || 0) });
+  });
+  listener.on(WebcastEvent.FOLLOW, data => publishLiveEvent("follow", eventUser(data)));
+  listener.on(WebcastEvent.SHARE, data => publishLiveEvent("share", eventUser(data)));
+  listener.on(WebcastEvent.MEMBER, data => publishLiveEvent("join", { ...eventUser(data), text: "bergabung ke LIVE" }));
+  listener.on(WebcastEvent.LIKE, data => publishLiveEvent("like", { ...eventUser(data), text: String(data.count || ""), likeTotal: Number(data.total || 0) }));
+  listener.on(WebcastEvent.ROOM_USER, data => publishLiveEvent("viewer", { username: "TikTok LIVE", nickname: "Statistik penonton", viewerCount: Number(data.total ?? data.totalUser ?? 0) }));
+  listener.on(WebcastEvent.QUESTION_NEW, data => {
+    const question = data.data || data;
+    publishLiveEvent("question", { username: question.user?.displayId || "unknown", nickname: question.user?.nickname || question.user?.displayId || "Unknown", text: question.content || "" });
+  });
+  listener.on(WebcastEvent.SUBSCRIBE, data => publishLiveEvent("subscribe", { ...eventUser(data), text: "berlangganan" }));
+  listener.on(WebcastEvent.EMOTE, data => publishLiveEvent("emote", { ...eventUser(data), text: "mengirim emote" }));
+  listener.on(WebcastEvent.SOCIAL, data => publishLiveEvent("social", { ...eventUser(data), text: String(data.action || data.shareType || "aktivitas sosial") }));
   listener.on("error", error => { lastError = error?.message || "TikTok listener error"; listenerState = "error"; broadcast(); });
   try {
     await listener.connect();
