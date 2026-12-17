@@ -113,6 +113,7 @@ function htmlResult(title, message) {
 }
 
 const LEGAL_EMAIL = "rexlapis04@gmail.com";
+const webRedirectUri = env => env.TIKTOK_WEB_REDIRECT_URI || env.TIKTOK_REDIRECT_URI || "";
 function legalPage(title, body) {
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — GEOZEN</title>
@@ -153,7 +154,7 @@ export default {
       }]);
     }
     if (request.method === "GET" && url.pathname === "/oauth/tiktok/start") {
-      if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !env.TIKTOK_WEB_REDIRECT_URI) return htmlResult("GEOZEN Login belum siap", "Konfigurasi Login Kit Web di backend belum lengkap.");
+      if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !webRedirectUri(env)) return htmlResult("GEOZEN Login belum siap", "Konfigurasi Login Kit Web di backend belum lengkap.");
       const state = randomToken();
       const signature = await signState(state, env.TIKTOK_CLIENT_SECRET);
       const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
@@ -161,7 +162,7 @@ export default {
         client_key: env.TIKTOK_CLIENT_KEY,
         response_type: "code",
         scope: "user.info.basic",
-        redirect_uri: env.TIKTOK_WEB_REDIRECT_URI,
+        redirect_uri: webRedirectUri(env),
         state
       }).toString();
       return new Response(null, { status: 302, headers: {
@@ -181,9 +182,9 @@ export default {
       if (!state || !code || !cookieState || cookieState !== state || !signature || !env.TIKTOK_CLIENT_SECRET || !await verifyState(state, signature, env.TIKTOK_CLIENT_SECRET)) {
         return new Response(htmlResult("Permintaan login tidak valid", "Verifikasi keamanan gagal atau sesi login kedaluwarsa. Silakan mulai login lagi dari GEOZEN.").body, { status: 400, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
-      if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_WEB_REDIRECT_URI || !env.TOKEN_ENCRYPTION_KEY || !env.DB) return htmlResult("GEOZEN Login belum siap", "Konfigurasi backend belum lengkap.");
+      if (!env.TIKTOK_CLIENT_KEY || !webRedirectUri(env) || !env.TOKEN_ENCRYPTION_KEY || !env.DB) return htmlResult("GEOZEN Login belum siap", "Konfigurasi backend belum lengkap.");
       try {
-        const result = await exchangeCode(env, code, null, env.TIKTOK_WEB_REDIRECT_URI);
+        const result = await exchangeCode(env, code, null, webRedirectUri(env));
         if (result.error) return new Response(htmlResult("Login TikTok gagal", "TikTok tidak menerima pertukaran kode autentikasi. Silakan coba lagi.").body, { status: 401, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
         const tokens = result.token;
         const profile = await getProfile(tokens.access_token);
