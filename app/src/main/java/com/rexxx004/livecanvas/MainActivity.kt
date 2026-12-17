@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -1126,9 +1127,11 @@ private fun Editor(
                                 "Music Widget" -> MusicWidgetPreview(layer.detail)
                                 "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
                                 "Screen Capture", "Game Capture" -> {
-                                    SourcePlaceholder(
-                                        if (layer.type == "Game Capture") "GAME CAPTURE" else "SCREEN CAPTURE",
-                                        "Preview 2D sumber layar. Capture asli aktif otomatis saat memulai LIVE."
+                                    Image(
+                                        painter = painterResource(R.drawable.game_capture_preview),
+                                        contentDescription = "Ilustrasi 2D preview game untuk sumber capture",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                                 "Image / Logo" -> SourcePlaceholder("IMAGE / LOGO", "Sumber gambar belum dipilih.")
@@ -1262,23 +1265,21 @@ private fun Editor(
                                             ChoiceSetting("Mode tampilan", captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { captureFitMode = it }
                                             Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Area yang ditangkap adalah seluruh layar, bukan hanya satu aplikasi.", color = Muted, fontSize = 9.sp)
                                         }
-                                        OverlaySettingsGroup("Catatan Sumber", "Status kemampuan sumber video saat ini.") {
-                                            Text("Preview Editor hanya placeholder 2D. Saat alur LIVE diaktifkan, GEOZEN akan meminta izin Android lalu menjalankan capture otomatis sebagai sumber overlay. Integrasi ke komposisi dan encoder LIVE masih perlu diselesaikan.", color = Muted, fontSize = 9.sp)
-                                        }
+                                        Text("Preview ini hanya gambar contoh. Capture layar asli akan dimulai saat alur LIVE diaktifkan.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Image / Logo" -> {
-                                        OverlaySettingsGroup("Gambar", "Pengaturan sumber gambar dan logo.") {
-                                            Text("Pemilih file gambar dan opsi crop/fit belum disambungkan. Saat ini yang tersedia adalah transform dan transparansi.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Gambar / Logo", "Pilih file gambar, lalu atur tampilannya.") {
+                                            Text("Pengaturan inti: pilih gambar, sesuaikan posisi, ukuran, dan transparansi. Pemilih file gambar belum tersambung.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Music Widget" -> {
-                                        OverlaySettingsGroup("Now Playing", "Widget musik akan menampilkan informasi lagu yang sedang diputar.") {
-                                            Text("Sumber judul lagu dan antrean berasal dari tab Songs. Render widget ke output LIVE belum tersambung.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Now Playing", "Atur tampilan judul dan artis lagu.") {
+                                            Text("Informasi lagu diambil dari tab Songs. Tampilan preview editor belum terhubung ke pemutar LIVE.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Background" -> {
-                                        OverlaySettingsGroup("Latar Canvas", "Atur sumber latar untuk preset ini.") {
-                                            Text("Pemilih warna, gambar, dan video background belum tersedia pada build ini.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Background", "Atur warna atau gambar latar preset.") {
+                                            Text("Pilih warna atau gambar sebagai latar. Pemilih warna dan file masih perlu disambungkan.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                 }
