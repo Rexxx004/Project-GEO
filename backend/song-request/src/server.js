@@ -107,7 +107,7 @@ async function startTikTokListener() {
   listener = new TikTokLiveConnection(TIKTOK_USERNAME);
   listener.on(WebcastEvent.CHAT, async data => {
     const message = String(data.comment || "").trim();
-    const match = message.match(/^!(?:req|request|lagu)\s+(.+)$/i);
+    const match = message.match(/^!(?:play|req|request|lagu|song|sr)\s+(.+)$/i);
     if (!match) return;
     const query = match[1].trim().slice(0, MAX_QUERY_LENGTH);
     const requester = data.user?.nickname || data.user?.uniqueId || "viewer";
