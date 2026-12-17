@@ -90,6 +90,16 @@ private fun GeoApp() {
     var micMuted by remember { mutableStateOf(false) }
     var gameMuted by remember { mutableStateOf(false) }
     var musicMuted by remember { mutableStateOf(false) }
+    var audioMixerExpanded by remember { mutableStateOf(false) }
+    var micFiltersExpanded by remember { mutableStateOf(false) }
+    var noiseReduction by remember { mutableStateOf(true) }
+    var noiseGate by remember { mutableStateOf(false) }
+    var compressor by remember { mutableStateOf(false) }
+    var limiter by remember { mutableStateOf(false) }
+    var micGain by remember { mutableFloatStateOf(.5f) }
+    var noiseReductionLevel by remember { mutableFloatStateOf(.65f) }
+    var noiseGateLevel by remember { mutableFloatStateOf(.35f) }
+    var compressorLevel by remember { mutableFloatStateOf(.5f) }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
         Scaffold(containerColor = Bg, bottomBar = {
@@ -219,20 +229,6 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("VIDEO OUTPUT", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text("Resolution", color = Muted, fontSize = 11.sp)
-                        Row { listOf("480p", "720p", "1080p").forEach { FilterChip(outputResolution == it, { outputResolution = it }, label = { Text(it) }) } }
-                        Text("Frame rate", color = Muted, fontSize = 11.sp)
-                        Row { listOf("30", "60").forEach { FilterChip(fps == it, { fps = it }, label = { Text("$it FPS") }) } }
-                        OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        Spacer(Modifier.height(12.dp))
-                        Text("ENCODER & PERFORMANCE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text("Codec", color = Muted, fontSize = 11.sp)
-                        Row { listOf("H.264", "H.265").forEach { FilterChip(codec == it, { codec = it }, label = { Text(it) }) } }
-                        Text("Encoder", color = Muted, fontSize = 11.sp)
-                        Row { listOf("Auto", "Hardware", "Software").forEach { FilterChip(encoder == it, { encoder = it }, label = { Text(it) }) } }
-                        Text("Hardware/software availability depends on the phone and codec support.", color = Muted, fontSize = 10.sp)
-                        Spacer(Modifier.height(14.dp))
                         Text("TIKTOK LIVE EVENTS", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
@@ -262,24 +258,103 @@ private fun GeoApp() {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
+                        Text("VIDEO OUTPUT", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Resolution", color = Muted, fontSize = 11.sp)
+                                Row { listOf("480p", "720p", "1080p").forEach { FilterChip(outputResolution == it, { outputResolution = it }, label = { Text(it) }) } }
+                                Spacer(Modifier.height(5.dp))
+                                Text("Frame rate", color = Muted, fontSize = 11.sp)
+                                Row { listOf("30", "60").forEach { FilterChip(fps == it, { fps = it }, label = { Text("$it FPS") }) } }
+                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                Spacer(Modifier.height(8.dp))
+                                Text("Codec", color = Muted, fontSize = 11.sp)
+                                Row { listOf("H.264", "H.265").forEach { FilterChip(codec == it, { codec = it }, label = { Text(it) }) } }
+                                Text("Encoder", color = Muted, fontSize = 11.sp)
+                                Row { listOf("Auto", "Hardware", "Software").forEach { FilterChip(encoder == it, { encoder = it }, label = { Text(it) }) } }
+                                Text("Pengaturan output; dukungan codec bergantung pada perangkat.", color = Muted, fontSize = 10.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Text("AUDIO MIXER", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
-                        listOf("Microphone", "Game audio", "Music").forEach { channel ->
-                            val volume = when (channel) { "Microphone" -> micVolume; "Game audio" -> gameVolume; else -> musicVolume }
-                            val muted = when (channel) { "Microphone" -> micMuted; "Game audio" -> gameMuted; else -> musicMuted }
-                            Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(channel, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                        Text("\u0024{(volume * 100).toInt()}%", color = Muted, fontSize = 11.sp)
-                                        TextButton(onClick = { when (channel) { "Microphone" -> micMuted = !micMuted; "Game audio" -> gameMuted = !gameMuted; else -> musicMuted = !musicMuted } }) { Text(if (muted) "MUTED" else "MUTE") }
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Audio Mixer", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Microphone, game audio, music", color = Muted, fontSize = 10.sp)
                                     }
-                                    Slider(value = volume, onValueChange = { v -> when (channel) { "Microphone" -> micVolume = v; "Game audio" -> gameVolume = v; else -> musicVolume = v } }, enabled = !muted)
+                                    TextButton(onClick = { audioMixerExpanded = !audioMixerExpanded }) {
+                                        Text(if (audioMixerExpanded) "Tutup" else "Buka")
+                                        Icon(if (audioMixerExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                                    }
+                                }
+                                if (audioMixerExpanded) {
+                                    @Composable
+                                    fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onMute: () -> Unit) {
+                                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(label, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                                Text("\${(value * 100).toInt()}%", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                TextButton(onClick = onMute) { Text(if (muted) "UNMUTE" else "MUTE") }
+                                            }
+                                            Slider(value = value, onValueChange = onValue, enabled = !muted)
+                                        }
+                                    }
+                                    mixerChannel("Microphone", micVolume, micMuted, { micVolume = it }, { micMuted = !micMuted })
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Microphone filters", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = { micFiltersExpanded = !micFiltersExpanded }) {
+                                            Text(if (micFiltersExpanded) "Tutup" else "Atur")
+                                            Icon(if (micFiltersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                                        }
+                                    }
+                                    if (micFiltersExpanded) {
+                                        Text("Noise Reduction", color = Muted, fontSize = 11.sp)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(checked = noiseReduction, onCheckedChange = { noiseReduction = it })
+                                            Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
+                                            Text("\${(noiseReductionLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                        }
+                                        Slider(value = noiseReductionLevel, onValueChange = { noiseReductionLevel = it }, enabled = noiseReduction)
+                                        Divider(color = Color(0xFF30394A))
+                                        Text("Noise Gate", color = Muted, fontSize = 11.sp)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(checked = noiseGate, onCheckedChange = { noiseGate = it })
+                                            Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
+                                            Text("\${(noiseGateLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                        }
+                                        Slider(value = noiseGateLevel, onValueChange = { noiseGateLevel = it }, enabled = noiseGate)
+                                        Divider(color = Color(0xFF30394A))
+                                        Text("Compressor", color = Muted, fontSize = 11.sp)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(checked = compressor, onCheckedChange = { compressor = it })
+                                            Text("Aktif", color = Color.White, modifier = Modifier.weight(1f))
+                                            Text("\${(compressorLevel * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                        }
+                                        Slider(value = compressorLevel, onValueChange = { compressorLevel = it }, enabled = compressor)
+                                        Divider(color = Color(0xFF30394A))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Limiter", color = Color.White, modifier = Modifier.weight(1f))
+                                            Checkbox(checked = limiter, onCheckedChange = { limiter = it })
+                                        }
+                                        Text("Mic Gain", color = Muted, fontSize = 11.sp)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Slider(value = micGain, onValueChange = { micGain = it }, modifier = Modifier.weight(1f))
+                                            Text("\${(micGain * 100).toInt()}%", color = Accent, fontSize = 11.sp)
+                                        }
+                                        Text("Filter UI saja; efek audio nyata perlu audio processing engine.", color = Muted, fontSize = 10.sp)
+                                    }
+                                    Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
+                                    mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it }, { gameMuted = !gameMuted })
+                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it }, { musicMuted = !musicMuted })
                                 }
                             }
-                            Spacer(Modifier.height(7.dp))
                         }
-                        Text("Mixer controls are UI controls; audio routing/mixing engine is a later integration step.", color = Muted, fontSize = 10.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Mixer dan filter masih kontrol UI; pemrosesan audio sungguhan belum aktif.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
                         Text("Project GEO • 0.3.0-dev", color = Muted, fontSize = 11.sp)
                     }
