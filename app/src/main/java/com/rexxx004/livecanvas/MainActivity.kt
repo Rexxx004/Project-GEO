@@ -131,7 +131,15 @@ private class Layer(val id: Int, val type: String) {
 }
 
 private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
-private data class LayerSnapshot(val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean, val locked: Boolean = false)
+private data class LayerSnapshot(
+    val id: Int, val type: String, val detail: String, val x: Float, val y: Float, val visible: Boolean, val locked: Boolean = false,
+    val width: Float = .42f, val height: Float = .12f, val scale: Float = 1f, val rotation: Float = 0f, val opacity: Float = 1f,
+    val textSize: Float = 18f, val textColor: String = "#FFFFFF", val scrollSpeed: Float = 35f,
+    val scrollDirection: String = "Kiri ke kanan", val entranceAnimation: String = "Fade", val exitAnimation: String = "Fade",
+    val durationSeconds: Float = 5f, val eventGift: Boolean = true, val eventFollow: Boolean = true, val eventLike: Boolean = false,
+    val eventShare: Boolean = false, val eventComment: Boolean = false, val eventJoin: Boolean = false,
+    val cameraFacing: String = "Back", val cameraShape: String = "Rectangle", val browserRefreshSeconds: Float = 0f
+)
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private data class SongRequest(val title: String, val artist: String, val requester: String, val previewUrl: String = "")
 
@@ -339,7 +347,15 @@ private fun GeoApp() {
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
                             layers.clear()
-                            snap.layers.forEach { item -> layers.add(Layer(item.id, item.type).also { it.detail = item.detail; it.x = item.x; it.y = item.y; it.visible = item.visible; it.locked = item.locked }) }
+                            snap.layers.forEach { item -> layers.add(Layer(item.id, item.type).also {
+                                it.detail = item.detail; it.x = item.x; it.y = item.y; it.visible = item.visible; it.locked = item.locked
+                                it.width = item.width; it.height = item.height; it.scale = item.scale; it.rotation = item.rotation; it.opacity = item.opacity
+                                it.textSize = item.textSize; it.textColor = item.textColor; it.scrollSpeed = item.scrollSpeed; it.scrollDirection = item.scrollDirection
+                                it.entranceAnimation = item.entranceAnimation; it.exitAnimation = item.exitAnimation; it.durationSeconds = item.durationSeconds
+                                it.eventGift = item.eventGift; it.eventFollow = item.eventFollow; it.eventLike = item.eventLike
+                                it.eventShare = item.eventShare; it.eventComment = item.eventComment; it.eventJoin = item.eventJoin
+                                it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds
+                            }) }
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
@@ -347,7 +363,15 @@ private fun GeoApp() {
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
                         onDuplicate = {
                             val cp = OverlayPreset("${activePreset.name} Copy", w, h)
-                            activePreset.layers.forEach { oldLayer -> cp.layers.add(Layer(nextId++, oldLayer.type).also { it.x = oldLayer.x; it.y = oldLayer.y; it.visible = oldLayer.visible; it.locked = oldLayer.locked }) }
+                            activePreset.layers.forEach { oldLayer -> cp.layers.add(Layer(nextId++, oldLayer.type).also {
+                                it.detail = oldLayer.detail; it.x = oldLayer.x; it.y = oldLayer.y; it.visible = oldLayer.visible; it.locked = oldLayer.locked
+                                it.width = oldLayer.width; it.height = oldLayer.height; it.scale = oldLayer.scale; it.rotation = oldLayer.rotation; it.opacity = oldLayer.opacity
+                                it.textSize = oldLayer.textSize; it.textColor = oldLayer.textColor; it.scrollSpeed = oldLayer.scrollSpeed; it.scrollDirection = oldLayer.scrollDirection
+                                it.entranceAnimation = oldLayer.entranceAnimation; it.exitAnimation = oldLayer.exitAnimation; it.durationSeconds = oldLayer.durationSeconds
+                                it.eventGift = oldLayer.eventGift; it.eventFollow = oldLayer.eventFollow; it.eventLike = oldLayer.eventLike
+                                it.eventShare = oldLayer.eventShare; it.eventComment = oldLayer.eventComment; it.eventJoin = oldLayer.eventJoin
+                                it.cameraFacing = oldLayer.cameraFacing; it.cameraShape = oldLayer.cameraShape; it.browserRefreshSeconds = oldLayer.browserRefreshSeconds
+                            }) }
                             presets.add(cp); activePresetIndex = presets.lastIndex; selected = -1
                         },
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
@@ -720,7 +744,11 @@ private fun Editor(
     val density = LocalDensity.current.density
     val undoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
     val redoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
-    fun capture() = EditorSnapshot(width, height, layers.map { LayerSnapshot(it.id, it.type, it.detail, it.x, it.y, it.visible, it.locked) })
+    fun capture() = EditorSnapshot(width, height, layers.map { it -> LayerSnapshot(
+        it.id, it.type, it.detail, it.x, it.y, it.visible, it.locked, it.width, it.height, it.scale, it.rotation, it.opacity,
+        it.textSize, it.textColor, it.scrollSpeed, it.scrollDirection, it.entranceAnimation, it.exitAnimation, it.durationSeconds,
+        it.eventGift, it.eventFollow, it.eventLike, it.eventShare, it.eventComment, it.eventJoin, it.cameraFacing, it.cameraShape, it.browserRefreshSeconds
+    ) })
     fun checkpoint() {
         undoStack.add(capture())
         if (undoStack.size > 50) undoStack.removeAt(0)
@@ -805,6 +833,8 @@ private fun Editor(
                     layers.forEach { layer -> if (layer.visible) Surface(
                         color = if (selected == layer.id) Accent else Color(0xDD111827), shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
+                            .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp)
+                            .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
                             .border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), RoundedCornerShape(5.dp))
                             .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
                             .pointerInput(layer.id, cw, ch, layer.locked) {
@@ -870,12 +900,54 @@ private fun Editor(
                             } else {
                                 Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
-                                    label = { Text(if (item.type == "Browser Source") "URL / source link" else "Content / label") },
-                                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    label = { Text(when (item.type) { "Browser Source" -> "HTTPS URL"; "Running Text" -> "Isi running text"; "Text" -> "Isi teks"; else -> "Content / label" }) },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text")
+                                Text("TRANSFORM", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                SettingSlider("Position X", item.x, 0f, .95f, { item.x = it }, "%")
+                                SettingSlider("Position Y", item.y, 0f, .95f, { item.y = it }, "%")
+                                SettingSlider("Width", item.width, .05f, 1f, { item.width = it }, "%")
+                                SettingSlider("Height", item.height, .03f, 1f, { item.height = it }, "%")
+                                SettingSlider("Scale", item.scale, .25f, 3f, { item.scale = it }, "×")
+                                SettingSlider("Rotation", item.rotation, -180f, 180f, { item.rotation = it }, "°")
+                                SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%")
+                                when (item.type) {
+                                    "Text", "Running Text" -> {
+                                        Text("TYPOGRAPHY & MOTION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                        SettingSlider("Text size", item.textSize, 8f, 96f, { item.textSize = it }, "sp")
+                                        OutlinedTextField(item.textColor, { item.textColor = it }, label = { Text("Text color (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        if (item.type == "Running Text") {
+                                            SettingSlider("Scroll speed", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%")
+                                            ChoiceSetting("Direction", item.scrollDirection, listOf("Kiri ke kanan", "Kanan ke kiri", "Atas ke bawah", "Bawah ke atas", "Diam")) { item.scrollDirection = it }
+                                        }
+                                    }
+                                    "LIVE Alert" -> {
+                                        Text("PILIH EVENT YANG DITAMPILKAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                        EventSetting("Gift / Coins", item.eventGift) { item.eventGift = it }
+                                        EventSetting("New follower", item.eventFollow) { item.eventFollow = it }
+                                        EventSetting("Like", item.eventLike) { item.eventLike = it }
+                                        EventSetting("Share", item.eventShare) { item.eventShare = it }
+                                        EventSetting("Comment", item.eventComment) { item.eventComment = it }
+                                        EventSetting("Join LIVE (jika tersedia)", item.eventJoin) { item.eventJoin = it }
+                                        ChoiceSetting("Entrance", item.entranceAnimation, listOf("Fade", "Slide", "Scale", "Bounce")) { item.entranceAnimation = it }
+                                        ChoiceSetting("Exit", item.exitAnimation, listOf("Fade", "Slide", "Scale")) { item.exitAnimation = it }
+                                        SettingSlider("Display duration", item.durationSeconds, 1f, 30f, { item.durationSeconds = it }, "s")
+                                        Text("Event asli hanya ditampilkan bila sumber integrasi resmi menyediakan datanya. Tombol test tetap simulasi.", color = Muted, fontSize = 9.sp)
+                                    }
+                                    "Camera" -> {
+                                        ChoiceSetting("Camera", item.cameraFacing, listOf("Front", "Back")) { item.cameraFacing = it }
+                                        ChoiceSetting("Frame shape", item.cameraShape, listOf("Rectangle", "Circle", "Rounded")) { item.cameraShape = it }
+                                        Text("Remote Camera dari HP kedua memerlukan layanan pairing HTTPS/WebRTC dan belum aktif pada build ini.", color = Muted, fontSize = 9.sp)
+                                    }
+                                    "Browser Source" -> {
+                                        SettingSlider("Refresh interval", item.browserRefreshSeconds, 0f, 300f, { item.browserRefreshSeconds = it }, "s")
+                                        Text("Gunakan URL HTTPS. JavaScript dan DOM storage aktif pada WebView.", color = Muted, fontSize = 9.sp)
+                                    }
+                                    "Screen Capture", "Game Capture" -> Text("Sumber capture mengikuti izin MediaProjection Android. Android tidak menyediakan akses capture game universal untuk semua aplikasi.", color = Muted, fontSize = 9.sp)
+                                    "Image / Logo" -> Text("Transform dan opacity tersedia; pemilih file gambar perlu disambungkan berikutnya.", color = Muted, fontSize = 9.sp)
+                                    "Music Widget" -> Text("Widget mengambil state Now Playing dan queue dari tab Songs; output overlay LIVE belum tersambung.", color = Muted, fontSize = 9.sp)
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Visible", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.visible, onCheckedChange = { checkpoint(); item.visible = it }) }
-                                Text("Posisi X: ${(item.x * 100).toInt()}% • Y: ${(item.y * 100).toInt()}%", color = Muted, fontSize = 10.sp)
-                                Text("Ukuran, font, warna, animasi, dan efek lanjutan ditambahkan per jenis layer.", color = Muted, fontSize = 10.sp)
                             }
                         }
                     }
@@ -933,8 +1005,39 @@ private fun iconFor(type: String) = when (type) {
     "Browser Source" -> Icons.Default.Language
     "Camera" -> Icons.Default.Videocam
     "Image / Logo" -> Icons.Default.Image
-    "Text" -> Icons.Default.TextFields
-    "Alert", "TikTok LIVE Event" -> Icons.Default.Notifications
+    "Text", "Running Text" -> Icons.Default.TextFields
+    "Alert", "TikTok LIVE Event", "LIVE Alert" -> Icons.Default.Notifications
     "Music Widget" -> Icons.Default.MusicNote
     else -> Icons.Default.Layers
+}
+
+@Composable
+private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text("${(value * if (suffix == "%") 100 else 1).toInt()}$suffix", color = Accent, fontSize = 10.sp)
+        }
+        Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
+    }
+}
+@Composable
+private fun ChoiceSetting(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember(label) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Box {
+            OutlinedButton(onClick = { expanded = true }) { Text(value, fontSize = 10.sp); Icon(Icons.Default.ArrowDropDown, null) }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
+            }
+        }
+    }
+}
+@Composable
+private fun EventSetting(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
 }
