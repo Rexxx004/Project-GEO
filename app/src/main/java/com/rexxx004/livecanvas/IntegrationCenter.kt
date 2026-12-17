@@ -186,7 +186,7 @@ private fun CustomWebhookManager() {
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text("GEOZEN mengirim payload uji melalui HTTP POST JSON. Pastikan endpoint menerima metode POST dan format payload JSON.", color = IMuted, fontSize = 10.sp)
+        Text("Test POST dikirim langsung dari perangkat untuk memeriksa endpoint. Agar event LIVE asli diteruskan saat server aktif, daftarkan URL dan secret di GEOZEN_WEBHOOKS_JSON pada backend; konfigurasi lokal di sini tidak otomatis mengaktifkan pengiriman produksi.", color = IMuted, fontSize = 10.sp)
         hooks.forEach { hook ->
             var expanded by remember(hook.id) { mutableStateOf(true) }
             var reveal by remember(hook.id) { mutableStateOf(false) }
