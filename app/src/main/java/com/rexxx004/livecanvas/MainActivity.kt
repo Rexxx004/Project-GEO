@@ -913,7 +913,7 @@ private fun GeoApp(
                                     val allowedRequest = privileged || raw.startsWith("!play ", ignoreCase = true)
                                     when {
                                         !allowedRequest -> songCommandResult = "Viewer belum follow hanya boleh memakai !play."
-                                        songQueue.size + if (songNowPlaying == null) 0 else 1 >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
+                                        (songQueue.size + (if (songNowPlaying == null) 0 else 1)) >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
                                         songRejectDuplicates && (songNowPlaying?.title.equals(command.query, true) || songQueue.any { it.title.equals(command.query, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
                                         else -> {
                                             songQueue.add(createYouTubeMusicRequest(command.query, "uji lokal"))
