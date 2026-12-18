@@ -26,6 +26,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.SeekBar
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -193,6 +194,9 @@ class FloatingMonitorService : Service() {
         durationLabel = label("Durasi LIVE: 00:00:00", 10f, Color.LTGRAY)
         bitrateLabel = label("Bitrate: Belum tersedia", 10f, Color.LTGRAY)
         updatePanelMetrics()
+        label("AUDIO MIXER", 10f, Color.rgb(226, 190, 111), true)
+        addAudioControl(p, "Mic", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+        addAudioControl(p, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
         label("EVENT TERBARU", 10f, Color.rgb(226, 190, 111), true)
         if (eventHistory.isEmpty()) label("Belum ada event masuk.", 9f, Color.LTGRAY)
         eventHistory.toList().asReversed().take(5).forEach { label("• $it", 9f, Color.LTGRAY) }
@@ -210,6 +214,41 @@ class FloatingMonitorService : Service() {
         p.addView(row)
     }
 
+
+    private fun addAudioControl(parent: LinearLayout, title: String, target: String, preferenceKey: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        val valueLabel = TextView(this).apply {
+            textSize = 9f
+            setTextColor(Color.LTGRAY)
+            text = "$title: ${(prefs.getFloat(preferenceKey, 1f) * 100).toInt()}%"
+        }
+        val slider = SeekBar(this).apply {
+            max = 200
+            progress = (prefs.getFloat(preferenceKey, 1f) * 100).toInt().coerceIn(0, 200)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) valueLabel.text = "$title: $progress%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val level = ((seekBar?.progress ?: 100).coerceIn(0, 200)) / 100f
+                    prefs.edit().putFloat(preferenceKey, level).apply()
+                    startService(
+                        Intent(this@FloatingMonitorService, LiveBroadcastService::class.java)
+                            .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                            .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                            .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, level)
+                    )
+                }
+            })
+        }
+        row.addView(valueLabel)
+        row.addView(slider)
+        parent.addView(row)
+    }
 
     private fun updatePanelMetrics() {
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
