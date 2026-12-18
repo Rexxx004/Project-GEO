@@ -26,6 +26,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ImageView
+import android.graphics.BitmapFactory
 import android.widget.SeekBar
 import android.graphics.Color
 import android.graphics.Typeface
@@ -55,6 +57,7 @@ class FloatingMonitorService : Service() {
     private var statsLabel: TextView? = null
     private var durationLabel: TextView? = null
     private var bitrateLabel: TextView? = null
+    private var relayLabel: TextView? = null
     private val eventHistory = ArrayDeque<String>()
     private val refreshTask = object : Runnable {
         override fun run() {
@@ -96,19 +99,20 @@ class FloatingMonitorService : Service() {
 
     private fun showBubble() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val b = TextView(this).apply {
-            text = "G"
-            textSize = 19f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+        val b = ImageView(this).apply {
+            contentDescription = "GEOZEN LIVE monitor"
+            scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.rgb(190, 150, 65))
                 setStroke(dp(2), Color.WHITE)
             }
+            clipToOutline = true
             elevation = dp(8).toFloat()
         }
+        val avatarUrl = getSharedPreferences("geozen_tiktok_auth", Context.MODE_PRIVATE)
+            .getString("profile_avatar_url", "").orEmpty()
+        loadAvatarIntoBubble(b, avatarUrl)
         val bp = params(dp(54), dp(54))
         bubble = b
         bubbleParams = bp
@@ -144,6 +148,24 @@ class FloatingMonitorService : Service() {
             }
         })
         windowManager.addView(b, bp)
+    }
+
+    private fun loadAvatarIntoBubble(target: ImageView, url: String) {
+        if (!url.startsWith("https://")) return
+        Thread {
+            val bitmap = runCatching {
+                val connection = java.net.URL(url).openConnection().apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", "GEOZEN-Android")
+                }
+                connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            if (bitmap != null) mainHandler.post {
+                if (bubble === target) target.setImageBitmap(bitmap)
+                else bitmap.recycle()
+            }
+        }.apply { name = "GEOZEN-Avatar"; isDaemon = true }.start()
     }
 
     private fun togglePanel() {
@@ -188,6 +210,7 @@ class FloatingMonitorService : Service() {
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
         label("GEOZEN  •  LIVE MONITOR", 13f, Color.rgb(226, 190, 111), true)
+        relayLabel = label("Relay: memeriksa koneksi…", 10f, Color.LTGRAY)
         statusLabel = label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
         messageLabel = label(message, 10f, Color.LTGRAY)
         statsLabel = label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
@@ -329,7 +352,26 @@ class FloatingMonitorService : Service() {
                 .build()
             socket = IO.socket(endpoint, options).apply {
                 on(Socket.EVENT_CONNECT) {
-                    mainHandler.post { latestEvent = "Terhubung ke relay LIVE."; refreshPanel() }
+                    mainHandler.post {
+                        latestEvent = "Terhubung ke relay LIVE."
+                        relayLabel?.text = "Relay: terhubung"
+                        relayLabel?.setTextColor(Color.rgb(100, 220, 150))
+                        refreshPanel()
+                    }
+                }
+                on(Socket.EVENT_DISCONNECT) { args ->
+                    mainHandler.post {
+                        relayLabel?.text = "Relay: terputus • mencoba sambung ulang"
+                        relayLabel?.setTextColor(Color.rgb(240, 170, 90))
+                        latestEvent = "Koneksi relay terputus."
+                        refreshPanel()
+                    }
+                }
+                on(Socket.EVENT_RECONNECT_ATTEMPT) {
+                    mainHandler.post {
+                        relayLabel?.text = "Relay: menyambungkan ulang…"
+                        relayLabel?.setTextColor(Color.rgb(240, 170, 90))
+                    }
                 }
                 on(Socket.EVENT_CONNECT_ERROR) { args ->
                     val reason = args.firstOrNull()?.toString() ?: "koneksi ditolak"
@@ -342,10 +384,15 @@ class FloatingMonitorService : Service() {
                     val detail = when (type) {
                         "comment" -> eventData.optString("text", "")
                         "gift" -> "mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
+                        "gift_combo" -> "combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
                         "follow" -> "mulai mengikuti"
                         "share" -> "membagikan LIVE"
                         "join" -> "bergabung"
                         "like" -> "memberi like"
+                        "question" -> "bertanya: " + eventData.optString("text", "")
+                        "subscribe" -> "berlangganan"
+                        "emote" -> "mengirim emote"
+                        "social" -> eventData.optString("text", "aktivitas sosial")
                         else -> eventData.optString("text", type)
                     }
                     mainHandler.post {
