@@ -27,6 +27,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URI
 import org.json.JSONObject
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 private var IPanel by mutableStateOf(Color(0xFF171E2A))
 private val IAccent = Color(0xFFE0B15A)
@@ -207,7 +209,7 @@ private fun sendWebhookTest(hook: HookConfig): String {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json, text/plain, */*")
             setRequestProperty("X-GEOZEN-Test", "true")
-            if (hook.key.isNotBlank()) setRequestProperty("Authorization", "Bearer ${hook.key}")
+
         }
         val payload = JSONObject()
             .put("source", "GEOZEN")
@@ -216,6 +218,12 @@ private fun sendWebhookTest(hook: HookConfig): String {
             .put("webhook", hook.name)
             .put("timestamp", System.currentTimeMillis())
             .toString()
+        if (hook.key.isNotBlank()) {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(hook.key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            val signature = mac.doFinal(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            connection.setRequestProperty("X-GEOZEN-Signature", "sha256=$signature")
+        }
         connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
         val code = connection.responseCode
         val responseText = runCatching {
