@@ -968,7 +968,7 @@ private fun GeoApp(
                         songCommandResult = "Command LIVE: pemutaran dijeda."
                     }
                     "resume" -> {
-                        runCatching { songPlayer?.start() }
+                        runCatching { songPlayer?.play() }
                         songPlaying = songPlayer != null
                         songCommandResult = if (songPlaying) "Command LIVE: pemutaran dilanjutkan." else "Tidak ada audio lokal untuk dilanjutkan."
                     }
@@ -1403,7 +1403,7 @@ private fun GeoApp(
                                     songCommandResult = "Pemutaran file lokal dijeda."
                                 } else songCommandResult = "Pause hanya mengontrol audio lokal GEOZEN pada mode demo."
                                 command == LiveChatCommand.Resume -> if (privileged && songPlayer != null) {
-                                    runCatching { songPlayer?.start() }
+                                    runCatching { songPlayer?.play() }
                                     songPlaying = true
                                     songCommandResult = "Pemutaran file lokal dilanjutkan."
                                 } else songCommandResult = "Tidak ada pemutar audio lokal yang bisa dilanjutkan."
