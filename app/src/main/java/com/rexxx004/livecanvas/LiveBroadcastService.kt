@@ -42,7 +42,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         }
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
             val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
-            val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 2f)
+            val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 1f)
             val key = when (target) { "microphone" -> KEY_MIC_VOLUME; "game" -> KEY_GAME_VOLUME; else -> null }
             if (key != null) {
                 prefs.edit().putFloat(key, level).apply()
@@ -129,8 +129,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(activeProjection)
-            mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 2f)
-            mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 2f)
+            mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
+            mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
             candidate.changeAudioSource(mixSource)
             }
             stream = candidate
