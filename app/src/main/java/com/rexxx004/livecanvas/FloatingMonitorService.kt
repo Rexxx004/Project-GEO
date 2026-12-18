@@ -528,8 +528,10 @@ class FloatingMonitorService : Service() {
         else recentJoiners.toList().asReversed().forEachIndexed { index, name ->
             body.addView(TextView(this).apply { text = "${index + 1}. $name"; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(4), 0, dp(4)) })
         }
+        hideMasterForSubpanel()
         android.app.AlertDialog.Builder(this).setTitle("GEOZEN · Viewer").setView(body).setPositiveButton("Tutup", null).create().also { dialog ->
             dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.setOnDismissListener { restoreMasterAfterSubpanel() }
             dialog.show()
         }
     }
@@ -543,8 +545,10 @@ class FloatingMonitorService : Service() {
         else topLikers.entries.sortedByDescending { it.value }.take(20).forEachIndexed { index, entry ->
             body.addView(TextView(this).apply { text = "${index + 1}. ${entry.key}  ·  ${compactNumber(entry.value)} likes"; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(4), 0, dp(4)) })
         }
+        hideMasterForSubpanel()
         android.app.AlertDialog.Builder(this).setTitle("GEOZEN · Top Likes").setView(body).setPositiveButton("Tutup", null).create().also { dialog ->
             dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.setOnDismissListener { restoreMasterAfterSubpanel() }
             dialog.show()
         }
     }
@@ -583,9 +587,11 @@ class FloatingMonitorService : Service() {
             val dialog = android.app.AlertDialog.Builder(this)
                 .setTitle("GEOZEN · Audio Mixer")
                 .setView(card)
-                .setPositiveButton("Tutup", null)
+                .setPositiveButton("Kembali", null)
                 .create()
+            hideMasterForSubpanel()
             dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.setOnDismissListener { restoreMasterAfterSubpanel() }
             dialog.show()
         }.onFailure { error ->
             Toast.makeText(this, "Mixer gagal dibuka: ${error.message ?: "kesalahan overlay"}", Toast.LENGTH_LONG).show()
@@ -625,10 +631,12 @@ class FloatingMonitorService : Service() {
                 .create()
             dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
             dialog.setOnDismissListener {
+                restoreMasterAfterSubpanel()
                 monitorRefreshTask?.let(mainHandler::removeCallbacks)
                 monitorRefreshTask = null
                 if (monitorDialog === dialog) monitorDialog = null
             }
+            hideMasterForSubpanel()
             monitorDialog = dialog
             val refresh = object : Runnable {
                 override fun run() {
@@ -1045,6 +1053,7 @@ class FloatingMonitorService : Service() {
         eventPopup = null
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
+        panelAttached = false; bubbleAttached = false
         panel = null; panelContent = null; bubble = null; expanded = false
         stopForeground(true)
     }
