@@ -29,6 +29,7 @@ import android.widget.TextView
 import android.widget.ImageView
 import android.graphics.BitmapFactory
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -41,7 +42,8 @@ import kotlin.math.abs
 class FloatingMonitorService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: View? = null
-    private var panel: LinearLayout? = null
+    private var panel: ScrollView? = null
+    private var panelContent: LinearLayout? = null
     private var eventPopup: TextView? = null
     private var popupDismissTask: Runnable? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -172,32 +174,44 @@ class FloatingMonitorService : Service() {
     private fun togglePanel() {
         if (expanded) {
             panel?.let { runCatching { windowManager.removeView(it) } }
-            panel = null; expanded = false
+            panel = null; panelContent = null; expanded = false
         } else {
-            val p = LinearLayout(this).apply {
+            val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                clipToPadding = false
                 background = GradientDrawable().apply {
                     setColor(Color.rgb(24, 29, 39))
                     cornerRadius = dp(16).toFloat()
                     setStroke(dp(1), Color.rgb(190, 150, 65))
                 }
                 elevation = dp(12).toFloat()
+                addView(content, ScrollView.LayoutParams(
+                    ScrollView.LayoutParams.MATCH_PARENT,
+                    ScrollView.LayoutParams.WRAP_CONTENT
+                ))
             }
-            panel = p
-            panelParams = params(dp(240), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                x = (bubbleParams?.x ?: 18) + dp(58)
-                y = bubbleParams?.y ?: dp(260)
+            panel = scroll
+            panelContent = content
+            val maxPanelHeight = (resources.displayMetrics.heightPixels - dp(140)).coerceAtLeast(dp(300))
+            panelParams = params(dp(250), maxPanelHeight).apply {
+                x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
+                    (resources.displayMetrics.widthPixels - dp(260)).coerceAtLeast(0)
+                )
+                y = (bubbleParams?.y ?: dp(260)).coerceIn(dp(8), (resources.displayMetrics.heightPixels - maxPanelHeight - dp(8)).coerceAtLeast(dp(8)))
                 flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             }
             refreshPanel()
-            windowManager.addView(p, panelParams)
+            windowManager.addView(scroll, panelParams)
             expanded = true
         }
     }
 
     private fun refreshPanel() {
-        val p = panel ?: return
+        val p = panelContent ?: return
         p.removeAllViews()
         fun label(value: String, size: Float = 12f, color: Int = Color.WHITE, bold: Boolean = false): TextView {
             val view = TextView(this).apply {
@@ -472,7 +486,7 @@ class FloatingMonitorService : Service() {
         eventPopup = null
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
-        panel = null; bubble = null; expanded = false
+        panel = null; panelContent = null; bubble = null; expanded = false
         stopForeground(true)
     }
 
