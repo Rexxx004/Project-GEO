@@ -73,6 +73,8 @@ class FloatingMonitorService : Service() {
     private var listenerLabel: TextView? = null
     private var monitorDialog: android.app.AlertDialog? = null
     private var monitorRefreshTask: Runnable? = null
+    private var composerInput: EditText? = null
+    private var feedScrollView: ScrollView? = null
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
     private val bubbleIdleTask = Runnable {
@@ -299,7 +301,12 @@ class FloatingMonitorService : Service() {
 
     private fun refreshPanel() {
         val p = panelContent ?: return
+        val draft = composerInput?.text?.toString().orEmpty()
+        val composerHadFocus = composerInput?.hasFocus() == true
+        val previousScrollY = feedScrollView?.scrollY ?: 0
         p.removeAllViews()
+        composerInput = null
+        feedScrollView = null
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
@@ -381,9 +388,11 @@ class FloatingMonitorService : Service() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
+        feedScrollView = feedScroll
         p.addView(feedScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ).apply { bottomMargin = dp(5) })
+        feedScroll.post { feedScroll.scrollTo(0, previousScrollY) }
 
         // Composer is editable. Sending is deliberately not faked: the current relay
         // has no authorized TikTok host-chat send endpoint.
@@ -393,6 +402,7 @@ class FloatingMonitorService : Service() {
             setPadding(0, dp(5), 0, dp(4))
         }
         val input = EditText(this).apply {
+            setText(draft)
             hint = "Ketik komentar sebagai streamer…"
             textSize = 10f
             setTextColor(Color.WHITE)
@@ -418,7 +428,9 @@ class FloatingMonitorService : Service() {
                 }
             }
         })
+        composerInput = input
         p.addView(composer)
+        if (composerHadFocus) input.requestFocus()
 
         addDivider(p, Color.rgb(57, 64, 78))
 
