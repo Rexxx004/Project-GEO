@@ -875,6 +875,7 @@ private fun GeoApp(
                 val raw = remoteQueuePrefs.getString("snapshot", null)
                 if (!raw.isNullOrBlank()) {
                     runCatching {
+                        stopSongPlayer()
                         val snapshot = JSONObject(raw)
                         val remoteCurrent = snapshot.optJSONObject("current")
                         val remoteItems = snapshot.optJSONArray("queue") ?: org.json.JSONArray()
