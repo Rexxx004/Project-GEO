@@ -82,11 +82,27 @@ The Durable Object binding and first SQLite-class migration are declared in
 Wrangler workflow; Cloudflare applies the Durable Object class migration on
 deployment. No new secret or new D1 database is required.
 
-**Important compatibility status:** the Android app currently speaks
-Socket.IO, while this endpoint is a native WebSocket relay. The Android
-transport adapter and the upstream TikTok LIVE event listener have not yet
-been migrated. Therefore this endpoint is a backend foundation and is not
-yet the app's active relay. Do not change the Android relay URL to this
-endpoint or remove the existing listener service until those integrations
-are completed and tested. TikTok Login Kit basic profile access alone does
-not grant TikTok LIVE event access.
+**Important compatibility status:** the Android app still speaks Socket.IO,
+while this endpoint is a native WebSocket relay. The Node.js listener now has
+an optional authenticated event-ingestion bridge into this Worker, but it is
+not active until its environment values and the Worker secret are configured.
+The Android transport adapter is still pending, so do not change the Android
+relay URL or remove the existing Socket.IO service yet. TikTok Login Kit basic
+profile access alone does not grant TikTok LIVE event access.
+
+### Optional Node.js listener bridge
+
+The existing Node.js listener can forward event history, live stats, and queue
+snapshots to the matching Cloudflare Durable Object. Configure these values in
+the Node service environment:
+
+- `GEOZEN_CLOUDFLARE_RELAY_URL` — Worker base URL, for example `https://YOUR-WORKER.workers.dev`.
+- `GEOZEN_CLOUDFLARE_RELAY_SECRET` — a random secret of at least 32 characters.
+- `GEOZEN_TIKTOK_OPEN_ID` — TikTok `open_id` belonging to the account monitored by this listener.
+
+Set the same secret in Cloudflare with `npx wrangler secret put RELAY_INGEST_SECRET`.
+The Node listener sends authenticated POST requests to `/v1/internal/live/event`.
+This is a one-way event/queue bridge: it does not migrate TikTok's upstream
+listener into Workers, and it does not yet synchronize host control commands
+back into the Node queue. Keep the existing Socket.IO service running until
+native WebSocket support and bidirectional queue control are tested.
