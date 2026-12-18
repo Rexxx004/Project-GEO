@@ -2,6 +2,7 @@ package com.geozen.live
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -176,14 +177,13 @@ fun HomeDashboard(
                 Box {
                     OutlinedTextField(
                         value = liveGame, onValueChange = {}, readOnly = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().clickable { gameMenu = true },
                         label = { Text(if (language == "en") "Game / category" else "Game / kategori", fontSize = 12.sp) },
                         placeholder = { Text(if (language == "en") "Choose a game or search" else "Pilih atau cari game", fontSize = 12.sp) },
                         trailingIcon = {
                             IconButton(onClick = { gameMenu = true }) { Icon(Icons.Default.ArrowDropDown, null) }
                         }
                     )
-                    Box(Modifier.matchParentSize().clickable { gameMenu = true })
                     DropdownMenu(
                         expanded = gameMenu,
                         onDismissRequest = { gameMenu = false; gameSearch = "" },
