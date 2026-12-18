@@ -2,7 +2,7 @@ name: GEOZEN Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "geozen/complete-integration" ]
   workflow_dispatch:
 
 jobs:
