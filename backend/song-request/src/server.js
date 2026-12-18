@@ -217,6 +217,19 @@ app.post("/api/skip", requireHost, (_req, res) => { current = queue.shift() || n
 app.delete("/api/queue/:id", requireHost, (req, res) => { queue = queue.filter(item => item.id !== req.params.id); broadcast(); res.json(snapshot()); });
 app.delete("/api/queue", requireHost, (_req, res) => { queue = []; broadcast(); res.json(snapshot()); });
 
+app.post("/internal/relay/command", (req, res) => {
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/, "");
+  const expected = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
+  const a = Buffer.from(supplied); const b = Buffer.from(expected);
+  if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "unauthorized" });
+  if (!TIKTOK_OPEN_ID || String(req.body?.openId || "") !== TIKTOK_OPEN_ID) return res.status(403).json({ error: "account_mismatch" });
+  const event = String(req.body?.event || "");
+  if (event === "host_skip") current = queue.shift() || null;
+  else if (event === "host_clear") { current = null; queue = []; }
+  else if (event === "host_delete") queue = queue.filter(item => String(item.id) !== String(req.body?.data?.id ?? req.body?.data));
+  else return res.status(400).json({ error: "unsupported_command" });
+  broadcast(); res.json({ ok: true, snapshot: snapshot() });
+});
 io.on("connection", socket => {
   socket.emit("queue_update", snapshot());
   socket.emit("live_history", liveEvents.slice(0, 20));
