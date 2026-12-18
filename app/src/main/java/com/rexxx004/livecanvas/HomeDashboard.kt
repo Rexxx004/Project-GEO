@@ -230,9 +230,6 @@ fun HomeDashboard(
                             Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(5.dp))
                             Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
-                        OutlinedIconButton(onClick = onOpenPerformance, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Tune, if (language == "en") "Output and audio settings" else "Pengaturan output dan audio", tint = HomeAccent)
-                        }
                     }
                 }
                 Surface(color = if (broadcastStatus == "live") Color(0xFF173629) else Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
@@ -286,10 +283,6 @@ fun HomeDashboard(
                 StatusLine("Preset overlay", outputName)
                 StatusLine("Integrasi LIVE", "Menunggu otorisasi resmi")
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onOpenPerformance, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Speed, null); Spacer(Modifier.width(5.dp)); Text(if (language == "en") "Device & Wi-Fi" else "Perangkat & Wi-Fi") }
-            OutlinedButton(onClick = onOpenIntegrations, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Extension, null); Spacer(Modifier.width(5.dp)); Text(if (language == "en") "Integrations" else "Integrasi") }
         }
         Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
