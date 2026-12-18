@@ -130,7 +130,7 @@ private fun LiveEventBackendSettings(english: Boolean) {
 private fun ProviderIntegrationCard(name: String, subtitle: String, events: List<String>, note: String, credentialFields: Boolean, english: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(name) { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
-    var expanded by remember(name) { mutableStateOf(false) }
+    var expanded by remember(name) { mutableStateOf(true) }
     var endpoint by remember(name) { mutableStateOf(prefs.getString("${name}_endpoint", "").orEmpty()) }
     var apiKey by remember(name) { mutableStateOf(prefs.getString("${name}_key", "").orEmpty()) }
     var revealKey by remember(name) { mutableStateOf(false) }
@@ -161,7 +161,7 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                 }
                 if (credentialFields) {
                     OutlinedTextField(endpoint, { endpoint = it; status = "Belum diuji" }, label = { Text(if (english) "Webhook URL (HTTPS)" else "Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(apiKey, { apiKey = it; status = "Belum diuji" }, label = { Text(if (english) "API / Secret Key (optional)" else "API / Secret Key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(apiKey, { apiKey = it; status = "Belum diuji" }, label = { Text(if (english) "Webhook secret / API token (optional)" else "Webhook secret / API token (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                         visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                     Text(note, color = IMuted, fontSize = 10.sp)
