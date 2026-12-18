@@ -431,7 +431,7 @@ export class GeozenLiveRoom {
     if (event === "live_stats") this.broadcast({ event, data: snapshot.stats });
   }
   async forwardHostCommand(openId, event, data) {
-    const base = String(this.env.NODE_CONTROL_URL || "").replace(/\\/+$/, "");
+    const base = String(this.env.NODE_CONTROL_URL || "").replace(/\/+$/, "");
     const secret = String(this.env.RELAY_INGEST_SECRET || "");
     if (!base || !openId || secret.length < 32) return;
     try {
