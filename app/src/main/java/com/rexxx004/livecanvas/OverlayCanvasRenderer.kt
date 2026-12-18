@@ -268,11 +268,12 @@ internal class OverlayCanvasRenderer(
         val latestEvent = livePrefs.getString("latest_event", "").orEmpty()
         val eventType = livePrefs.getString("latest_event_type", "").orEmpty()
         val eventAt = livePrefs.getLong("updated_at", 0L)
+        val eventPayload = runCatching { JSONObject(livePrefs.getString("latest_event_payload", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val age = (System.currentTimeMillis() - eventAt).coerceAtLeast(0L)
         liveAlertViews.forEach { (view, layer) ->
             val enabled = when (eventType) {
                 "gift" -> layer.optBoolean("eventGift", true)
-                "gift_combo" -> layer.optBoolean("eventGiftCombo", false) || layer.optBoolean("eventGift", true)
+                "gift_combo" -> layer.optBoolean("eventGiftCombo", false)
                 "follow" -> layer.optBoolean("eventFollow", true)
                 "like" -> layer.optBoolean("eventLike", false)
                 "share" -> layer.optBoolean("eventShare", false)
@@ -287,9 +288,42 @@ internal class OverlayCanvasRenderer(
                 else -> false
             }
             val duration = (layer.optDouble("durationSeconds", 5.0) * 1000.0).toLong().coerceAtLeast(1000L)
-            val show = latestEvent.isNotBlank() && eventAt > 0L && age <= duration && enabled
-            view.text = if (show) latestEvent else ""
-            view.visibility = if (show) View.VISIBLE else View.GONE
+            val diamondCount = eventPayload.optDouble("diamondCount", 0.0)
+            val giftPassesMinimum = eventType != "gift" && eventType != "gift_combo" || diamondCount >= layer.optDouble("minimumGiftValue", 1.0)
+            val show = latestEvent.isNotBlank() && eventAt > 0L && age <= duration && enabled && giftPassesMinimum
+            val username = eventPayload.optString("nickname", eventPayload.optString("username", "Penonton"))
+            val eventName = eventType.replace('_', ' ')
+            val giftName = eventPayload.optString("giftName", "")
+            val coins = eventPayload.optString("diamondCount", "")
+            val comment = eventPayload.optString("text", "")
+            val rendered = layer.optString("alertMessageTemplate", "{username} • {event}")
+                .replace("{username}", username)
+                .replace("{event}", eventName)
+                .replace("{gift}", giftName)
+                .replace("{coins}", coins)
+                .replace("{comment}", comment)
+                .replace("{count}", eventPayload.optString("giftCount", ""))
+                .replace("{question}", comment)
+                .replace("{goal}", eventPayload.optString("goal", ""))
+            if (show) {
+                view.text = rendered.ifBlank { latestEvent }
+                val isNewEvent = view.tag != eventAt
+                if (view.visibility != View.VISIBLE || isNewEvent) {
+                    view.animate().cancel()
+                    view.tag = eventAt
+                    view.visibility = View.VISIBLE
+                    when (layer.optString("entranceAnimation", "Fade")) {
+                        "Slide" -> { view.translationX = dp(28).toFloat(); view.alpha = 0f; view.animate().translationX(0f).alpha(1f).setDuration(260L).start() }
+                        "Scale", "Bounce" -> { view.scaleX = 0.82f; view.scaleY = 0.82f; view.alpha = 0f; view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(if (layer.optString("entranceAnimation") == "Bounce") 420L else 240L).start() }
+                        else -> { view.alpha = 0f; view.animate().alpha(1f).setDuration(240L).start() }
+                    }
+                }
+            } else if (view.visibility == View.VISIBLE) {
+                view.animate().cancel()
+                val exit = view.animate().alpha(0f).setDuration(220L)
+                if (layer.optString("exitAnimation", "Fade") == "Slide") exit.translationX(dp(24).toFloat())
+                exit.withEndAction { view.visibility = View.GONE; view.translationX = 0f; view.alpha = 1f; view.scaleX = 1f; view.scaleY = 1f }.start()
+            }
         }
         val snapshot = runCatching { JSONObject(queuePrefs.getString("snapshot", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val current = snapshot.optJSONObject("current")
