@@ -308,7 +308,7 @@ export default {
       const openId = String(body.openId || ""); const event = String(body.event || "");
       if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId) || !["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_control"].includes(event)) return json({ error: "invalid_relay_packet" }, 400);
       const id = env.LIVE_ROOMS.idFromName(openId);
-      const result = await env.LIVE_ROOMS.get(id).fetch("https://geozen.internal/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ event, data: body.data ?? {} }) });
+      const result = await env.LIVE_ROOMS.get(id).fetch("https://geozen.internal/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ openId, event, data: body.data ?? {} }) });
       if (!result.ok) return json({ error: "relay_ingest_failed" }, 502);
       return json({ ok: true });
     }
@@ -417,6 +417,7 @@ export class GeozenLiveRoom {
   async applyPacket(packet) {
     const event = String(packet?.event || ""); const data = packet?.data ?? {};
     const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
+    if (packet?.openId) snapshot.openId = String(packet.openId);
     if (event === "host_skip") snapshot.current = snapshot.queue.shift() || null;
     else if (event === "host_clear") { snapshot.current = null; snapshot.queue = []; }
     else if (event === "host_delete") snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
@@ -426,7 +427,20 @@ export class GeozenLiveRoom {
     else if (["song_request_accepted", "song_request_rejected", "song_control"].includes(event)) { this.broadcast({ event, data }); return; }
     else return;
     await this.state.storage.put("snapshot", snapshot); this.broadcast({ event: "queue_update", data: snapshot });
+    if (["host_skip", "host_clear", "host_delete"].includes(event)) await this.forwardHostCommand(snapshot.openId, event, data);
     if (event === "live_stats") this.broadcast({ event, data: snapshot.stats });
+  }
+  async forwardHostCommand(openId, event, data) {
+    const base = String(this.env.NODE_CONTROL_URL || "").replace(/\\/+$/, "");
+    const secret = String(this.env.RELAY_INGEST_SECRET || "");
+    if (!base || !openId || secret.length < 32) return;
+    try {
+      const response = await fetch(base + "/internal/relay/command", {
+        method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + secret },
+        body: JSON.stringify({ openId, event, data })
+      });
+      if (!response.ok) console.error("GEOZEN Node control bridge returned", response.status);
+    } catch (error) { console.error("GEOZEN Node control bridge failed", error); }
   }
   webSocketClose(socket) { try { socket.close(); } catch {} }
   webSocketError(socket) { try { socket.close(1011, "WebSocket error"); } catch {} }
