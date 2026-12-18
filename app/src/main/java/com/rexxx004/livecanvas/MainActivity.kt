@@ -1334,7 +1334,10 @@ private fun GeoApp(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        NetworkSpeedTest(onDeviceTest = { scanDeviceCapabilities() }) { recResolution, recFps, recBitrate ->
+                        NetworkSpeedTest(
+                            onDeviceTest = { scanDeviceCapabilities() },
+                            onDeviceReport = { deviceReport = it }
+                        ) { recResolution, recFps, recBitrate ->
                             recommendedResolution = recResolution
                             recommendedFps = recFps
                             recommendedBitrate = recBitrate
