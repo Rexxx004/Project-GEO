@@ -374,7 +374,7 @@ class FloatingMonitorService : Service() {
         })
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(actionText("⚙", gold) { showMonitorDashboard() })
-        header.addView(actionText("—", muted) { togglePanel() })
+        header.addView(actionText("×", muted) { togglePanel() })
         p.addView(header)
         addDivider(p, Color.rgb(57, 64, 78))
 
@@ -818,8 +818,21 @@ class FloatingMonitorService : Service() {
     }
 
     private fun actionText(value: String, color: Int, action: () -> Unit) = TextView(this).apply {
-        text = value; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(color); setPadding(dp(8), dp(8), dp(4), dp(8))
+        text = value
+        textSize = 21f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        minWidth = dp(48)
+        minHeight = dp(48)
+        setTextColor(color)
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        contentDescription = when (value) {
+            "‹" -> "Kembali ke panel utama"
+            "×" -> "Tutup panel"
+            else -> value
+        }
+        isClickable = true
+        isFocusable = true
         setOnClickListener { action() }
     }
 
