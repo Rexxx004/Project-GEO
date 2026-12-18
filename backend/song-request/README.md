@@ -19,7 +19,7 @@ Requires Node.js 20+.
 cd backend/song-request
 npm install
 cp .env.example .env
-# Set TIKTOK_USERNAME and GEOZEN_SONG_REQUEST_TOKEN in .env
+# Set TIKTOK_USERNAME, GEOZEN_SONG_REQUEST_TOKEN, and GEOZEN_OAUTH_BASE_URL in .env
 npm start
 ```
 
@@ -37,7 +37,7 @@ All routes except `GET /health` require `Authorization: Bearer <GEOZEN_SONG_REQU
 - `DELETE /api/queue/:id`
 - `DELETE /api/queue`
 
-Socket.IO clients authenticate with `auth: { token }`. Events: `queue_update`, `live_event`, `live_stats`, `song_request_accepted`, and `song_request_rejected`. Host events: `host_skip`, `host_delete`, and `host_clear`.
+Socket.IO clients authenticate with `auth: { token }`. The backend accepts the server host token for host tools, or a GEOZEN TikTok session token validated against `GEOZEN_OAUTH_BASE_URL` (`/v1/tiktok/session`) for Android clients. Set that URL to the Cloudflare Worker base URL. The Android session token is never replaced by the server host token. Events: `queue_update`, `live_event`, `live_stats`, `song_request_accepted`, and `song_request_rejected`. Host events: `host_skip`, `host_delete`, and `host_clear`.
 
 ## Playback boundary
 
