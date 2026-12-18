@@ -1248,7 +1248,7 @@ private fun GeoApp(
                         rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
                         onPrevious = { playPreviousSong() },
                         onNext = {
-                            if (songNowPlaying?.trackId?.isNotBlank() == true) {
+                            if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
                                 context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
                             } else playNextSong()
                         },
