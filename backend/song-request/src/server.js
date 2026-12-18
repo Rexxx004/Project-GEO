@@ -218,7 +218,7 @@ app.post("/api/request", requireHost, async (req, res) => {
 });
 app.post("/api/skip", requireHost, (_req, res) => { current = queue.shift() || null; broadcast(); res.json(snapshot()); });
 app.delete("/api/queue/:id", requireHost, (req, res) => { queue = queue.filter(item => item.id !== req.params.id); broadcast(); res.json(snapshot()); });
-app.delete("/api/queue", requireHost, (_req, res) => { queue = []; broadcast(); res.json(snapshot()); });
+app.delete("/api/queue", requireHost, (_req, res) => { current = null; queue = []; broadcast(); res.json(snapshot()); });
 
 app.post("/internal/relay/command", (req, res) => {
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/, "");
@@ -239,7 +239,7 @@ io.on("connection", socket => {
   socket.emit("live_stats", { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState });
   socket.on("host_skip", () => { current = queue.shift() || null; broadcast(); });
   socket.on("host_delete", id => { queue = queue.filter(item => item.id !== String(id)); broadcast(); });
-  socket.on("host_clear", () => { queue = []; broadcast(); });
+  socket.on("host_clear", () => { current = null; queue = []; broadcast(); });
 });
 
 async function startTikTokListener() {
