@@ -58,9 +58,7 @@ fun HomeDashboard(
     broadcastMessage: String,
     onGoLive: () -> Unit,
     onStopLive: () -> Unit,
-    onOpenEditor: () -> Unit,
-    onOpenPerformance: () -> Unit,
-    onOpenIntegrations: () -> Unit
+    onOpenEditor: () -> Unit
 ) {
     val context = LocalContext.current
     SideEffect {
