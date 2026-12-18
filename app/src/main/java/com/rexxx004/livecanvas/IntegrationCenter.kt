@@ -317,7 +317,7 @@ fun NetworkSpeedTest(
     Surface(color = IPanel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("TES PERFORMA & KOMPATIBILITAS", color = IText, fontWeight = FontWeight.SemiBold)
-            Text("Satu proses berurutan: cek encoder dan resolusi yang didukung HP, lalu ukur kecepatan upload internet saja. Pengukuran ini bukan uji panas atau jaminan FPS saat LIVE.", color = IMuted, fontSize = 10.sp)
+            Text("Satu proses berurutan: cek codec/resolusi, uji singkat configure/start encoder H.264 tanpa mengirim frame, lalu ukur upload internet. Ini bukan benchmark FPS atau uji panas jangka panjang.", color = IMuted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Upload internet", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
             }
