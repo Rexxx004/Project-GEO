@@ -283,10 +283,17 @@ private fun CustomWebhookManager(english: Boolean = false) {
                     }
                     if (expanded) {
                         OutlinedTextField(hook.name, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(name = value) else it }; statuses = statuses + (hook.id to if (english) "Not tested" else "Belum diuji") }, label = { Text(if (english) "Webhook name" else "Nama webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(hook.endpoint, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(endpoint = value.trim()) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text(if (english) "HTTPS endpoint" else "Endpoint HTTPS") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(hook.endpoint, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(endpoint = value.trim()) else it }; statuses = statuses + (hook.id to if (english) "Not tested" else "Belum diuji") }, label = { Text(if (english) "HTTPS endpoint" else "Endpoint HTTPS") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(hook.key, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(key = value) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text(if (english) "Bearer token / API key (optional)" else "Bearer token / API key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (testingId == hook.id) if (english) "Sending test payload..." else if (english) "Sending test payload..." else "Mengirim payload uji..." else statuses[hook.id] ?: if (english) "Not tested" else "Belum diuji", color = IMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text(
+                                if (testingId == hook.id) {
+                                    if (english) "Sending test payload..." else "Mengirim payload uji..."
+                                } else {
+                                    statuses[hook.id] ?: if (english) "Not tested" else "Belum diuji"
+                                },
+                                color = IMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)
+                            )
                             OutlinedButton(onClick = {
                                 when {
                                     hook.name.isBlank() -> statuses = statuses + (hook.id to if (english) "Enter a webhook name first." else "Isi nama webhook terlebih dahulu.")
@@ -294,7 +301,7 @@ private fun CustomWebhookManager(english: Boolean = false) {
                                     testingId != -1 -> Unit
                                     else -> {
                                         testingId = hook.id
-                                        statuses = statuses + (hook.id to "Mengirim payload uji...")
+                                        statuses = statuses + (hook.id to if (english) "Sending test payload..." else "Mengirim payload uji...")
                                         scope.launch {
                                             val result = withContext(Dispatchers.IO) { sendWebhookTest(hook) }
                                             statuses = statuses + (hook.id to result)
@@ -308,7 +315,7 @@ private fun CustomWebhookManager(english: Boolean = false) {
                 }
             }
         }
-        OutlinedButton(onClick = { val id = nextId; nextId += 1; hooks = hooks + HookConfig(id, "Webhook $id", "", "") }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { val id = nextId; nextId += 1; hooks = hooks + HookConfig(id, if (english) "Webhook $id" else "Webhook $id", "", "") }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(if (english) "Add custom webhook" else "Tambah Custom Webhook")
         }
         Text(if (english) "The test sends one simulated webhook.test event. A 2xx response means the endpoint accepted the request; it does not prove production event delivery is active." else "Tes mengirim satu event simulasi webhook.test. Respons 2xx berarti endpoint menerima permintaan, bukan jaminan event produksi sudah berjalan.", color = IMuted, fontSize = 10.sp)
