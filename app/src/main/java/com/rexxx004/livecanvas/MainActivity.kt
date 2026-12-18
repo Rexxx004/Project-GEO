@@ -1551,6 +1551,9 @@ private fun FloatingMonitorSettingsCard() {
     var bubbleSize by remember { mutableFloatStateOf(prefs.getInt("bubble_size_dp", 54).toFloat()) }
     var bubbleIdleAlpha by remember { mutableFloatStateOf(prefs.getFloat("bubble_idle_alpha", .38f)) }
     var popupEnabled by remember { mutableStateOf(prefs.getBoolean("popup_enabled", true)) }
+    var popupComments by remember { mutableStateOf(prefs.getBoolean("popup_comment_enabled", true)) }
+    var popupGifts by remember { mutableStateOf(prefs.getBoolean("popup_gift_enabled", true)) }
+    var popupFollows by remember { mutableStateOf(prefs.getBoolean("popup_follow_enabled", true)) }
     var popupDuration by remember { mutableFloatStateOf(prefs.getInt("popup_duration_sec", 4).toFloat()) }
     var popupWidth by remember { mutableFloatStateOf(prefs.getInt("popup_width_dp", 230).toFloat()) }
     var popupTextSize by remember { mutableFloatStateOf(prefs.getFloat("popup_text_sp", 11f)) }
@@ -1579,6 +1582,18 @@ private fun FloatingMonitorSettingsCard() {
                 EventSetting("Tampilkan popup event", popupEnabled, "Matikan jika tidak ingin notifikasi kecil muncul di layar.") {
                     popupEnabled = it
                     prefs.edit().putBoolean("popup_enabled", it).apply()
+                }
+                EventSetting("Popup komentar", popupComments, "Tampilkan pemberitahuan saat komentar masuk.") {
+                    popupComments = it
+                    prefs.edit().putBoolean("popup_comment_enabled", it).apply()
+                }
+                EventSetting("Popup gift", popupGifts, "Tampilkan pemberitahuan saat penonton mengirim gift.") {
+                    popupGifts = it
+                    prefs.edit().putBoolean("popup_gift_enabled", it).apply()
+                }
+                EventSetting("Popup follow", popupFollows, "Tampilkan pemberitahuan saat ada follower baru.") {
+                    popupFollows = it
+                    prefs.edit().putBoolean("popup_follow_enabled", it).apply()
                 }
                 SettingSlider("Lama tampil", popupDuration, 1f, 12f, {
                     popupDuration = it
