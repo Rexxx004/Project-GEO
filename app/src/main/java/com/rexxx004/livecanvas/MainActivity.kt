@@ -1032,10 +1032,18 @@ private fun GeoApp(
             songPlayer = null
         }
     }
-    var songRequestsEnabled by remember { mutableStateOf(true) }
-    var songMaxQueue by remember { mutableIntStateOf(10) }
-    var songCooldown by remember { mutableIntStateOf(30) }
-    var songRejectDuplicates by remember { mutableStateOf(true) }
+    var songRequestsEnabled by remember { mutableStateOf(setupPrefs.getBoolean("song_requests_enabled", true)) }
+    var songMaxQueue by remember { mutableIntStateOf(setupPrefs.getInt("song_max_queue", 10).coerceIn(1, 20)) }
+    var songCooldown by remember { mutableIntStateOf(setupPrefs.getInt("song_cooldown", 30).coerceIn(0, 120)) }
+    var songRejectDuplicates by remember { mutableStateOf(setupPrefs.getBoolean("song_reject_duplicates", true)) }
+    LaunchedEffect(songRequestsEnabled, songMaxQueue, songCooldown, songRejectDuplicates) {
+        setupPrefs.edit()
+            .putBoolean("song_requests_enabled", songRequestsEnabled)
+            .putInt("song_max_queue", songMaxQueue)
+            .putInt("song_cooldown", songCooldown)
+            .putBoolean("song_reject_duplicates", songRejectDuplicates)
+            .apply()
+    }
 
     if (splashVisible) {
         GeozenSplashScreen()
@@ -2004,12 +2012,12 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AdminPanelSettings, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Hak akses command", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text("Hak akses command (simulasi)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
-                Text("Host dan moderator punya akses penuh. Viewer yang follow juga bisa memakai command kontrol; viewer belum follow hanya boleh meminta lagu dengan !play.", color = Muted, fontSize = 10.sp)
+                Text("Pemilih role ini hanya untuk simulasi di aplikasi, bukan verifikasi akun penonton LIVE. Backend memeriksa host, moderator yang dikonfigurasi, dan status follow yang diterima dari listener.", color = Muted, fontSize = 10.sp)
                 Box {
                     OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Simulasi role: $role", modifier = Modifier.weight(1f), maxLines = 1)
+                        Text("Role uji: $role", modifier = Modifier.weight(1f), maxLines = 1)
                         Icon(Icons.Default.ArrowDropDown, null)
                     }
                     DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
@@ -2077,7 +2085,7 @@ private fun SongRequestScreen(
                     Spacer(Modifier.width(7.dp))
                     Text("Pilih file musik dari perangkat")
                 }
-                Text("Request lagu memakai katalog Audius. Lagu yang tersedia bergantung pada katalog dan izin stream tiap track.", color = Muted, fontSize = 10.sp)
+                Text("Request lagu memakai katalog Audius. Pengaturan batas, cooldown, dan duplikat di layar ini tersimpan di perangkat untuk simulasi; belum tersinkron ke listener backend.", color = Muted, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipPrevious, "Sebelumnya") }
                     Spacer(Modifier.width(18.dp))
@@ -2140,7 +2148,7 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
-                        Text("Cegah judul yang sama masuk berulang.", color = Muted, fontSize = 9.sp)
+                        Text("Berlaku pada uji lokal; belum dikirim ke konfigurasi backend.", color = Muted, fontSize = 9.sp)
                     }
                     Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates)
                 }
