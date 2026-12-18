@@ -1337,12 +1337,14 @@ private fun GeoApp(
                             recommendedBitrate = recBitrate
                             hasNetworkRecommendation = true
                         }
+                        Spacer(Modifier.height(10.dp))
+                        FloatingMonitorSettingsCard()
                         if (hasNetworkRecommendation) {
                             Surface(color = Color(0xFF30291D), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text("REKOMENDASI JARINGAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                     Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("Rekomendasi berdasarkan hasil upload speed saja. Kemampuan encoder HP tetap harus diperiksa terpisah.", color = Muted, fontSize = 10.sp)
+                                    Text("Rekomendasi menggabungkan hasil kompatibilitas encoder dan cadangan upload speed. Tetap uji LIVE singkat untuk memeriksa suhu dan frame drop.", color = Muted, fontSize = 10.sp)
                                     Button(onClick = {
                                         outputResolution = recommendedResolution
                                         fps = recommendedFps
@@ -1357,22 +1359,6 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Analisis kemampuan HP", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("Periksa dukungan encoder H.264/H.265 dan ukuran video yang didukung sistem.", color = Muted, fontSize = 10.sp)
-                                    }
-                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("Pindai") }
-                                }
-                                if (deviceReport.isNotEmpty()) {
-                                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(9.dp)) {
-                                            Text(deviceReport.firstOrNull().orEmpty(), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            deviceReport.drop(1).take(8).forEach { Text(it, color = Muted, fontSize = 9.sp) }
-                                            Text("Hasil ini membaca dukungan codec sistem, bukan benchmark FPS, suhu, atau jaminan stabil saat LIVE.", color = Muted, fontSize = 9.sp)
-                                        }
-                                    }
-                                }
                                 DeviceRuntimePanel()
                                 Text("Resolusi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Menentukan detail gambar dan beban pemrosesan. Resolusi lebih tinggi memakai lebih banyak sumber daya dan bitrate.", color = Muted, fontSize = 10.sp)
