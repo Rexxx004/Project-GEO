@@ -2016,6 +2016,11 @@ private fun Editor(
     var renameIndex by remember { mutableIntStateOf(-1) }
     var renameText by remember { mutableStateOf("") }
     var menuIndex by remember { mutableIntStateOf(-1) }
+    var topBarOffsetX by remember { mutableFloatStateOf(0f) }
+    var topBarOffsetY by remember { mutableFloatStateOf(0f) }
+    var layerPanelOffsetX by remember { mutableFloatStateOf(0f) }
+    var layerPanelOffsetY by remember { mutableFloatStateOf(0f) }
+    var layerPanelMinimized by remember { mutableStateOf(false) }
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
@@ -2216,7 +2221,7 @@ private fun Editor(
                             }
                             if (selected == layer.id && !layer.locked && !isBackground) {
                                 Box(
-                                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(12.dp)
+                                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(22.dp)
                                         .background(Accent, RoundedCornerShape(3.dp))
                                         .pointerInput(layer.id, cw, ch, layer.width, layer.height) {
                                             detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
@@ -2238,8 +2243,18 @@ private fun Editor(
                 }
             }
 
-            Surface(color = Panel.copy(alpha = .97f), modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            Surface(color = Panel.copy(alpha = .97f), modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().offset(x = topBarOffsetX.dp, y = topBarOffsetY.dp)) {
                 Row(Modifier.padding(horizontal = 3.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(30.dp).pointerInput(Unit) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                topBarOffsetX = (topBarOffsetX + drag.x / density).coerceIn(-90f, 90f)
+                                topBarOffsetY = (topBarOffsetY + drag.y / density).coerceIn(-45f, 90f)
+                            }
+                        },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Default.DragHandle, "Pindahkan toolbar", tint = Muted) }
                     IconButton(onClick = { editing = false }) { Icon(Icons.Default.Close, "Exit editor", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -2255,13 +2270,27 @@ private fun Editor(
 
             if (editorTab != "Canvas") {
                 Surface(color = Panel.copy(alpha = .98f), shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 290.dp).padding(bottom = 54.dp)) {
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = if (layerPanelMinimized) 54.dp else 290.dp)
+                        .offset(x = layerPanelOffsetX.dp, y = layerPanelOffsetY.dp).padding(bottom = 54.dp)) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(30.dp).pointerInput(Unit) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        layerPanelOffsetX = (layerPanelOffsetX + drag.x / density).coerceIn(-100f, 100f)
+                                        layerPanelOffsetY = (layerPanelOffsetY + drag.y / density).coerceIn(-180f, 100f)
+                                    }
+                                },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.DragHandle, "Pindahkan panel", tint = Muted) }
                             Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { editorTab = "Canvas" }) { Text("Tutup") }
+                            IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
+                                Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
+                            }
+                            TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text("Tutup") }
                         }
-                        if (editorTab == "Layers") {
+                        if (!layerPanelMinimized && editorTab == "Layers") {
                             layers.forEachIndexed { i, layer ->
                                 Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }) {
@@ -2277,7 +2306,7 @@ private fun Editor(
                                 }
                             }
                             if (layers.isEmpty()) Text("Belum ada layer. Tekan + untuk menambahkan.", color = Muted, fontSize = 10.sp)
-                        } else {
+                        } else if (!layerPanelMinimized) {
                             val item = layers.firstOrNull { it.id == selected }
                             if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
                             else {
