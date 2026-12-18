@@ -208,22 +208,81 @@ async function startTikTokListener() {
     const user = eventUser(data);
     const message = String(data.content || data.comment || "").trim();
     publishLiveEvent("comment", { ...user, text: message });
-    const match = message.match(/^!(?:play|req|request|lagu|song|sr)\s+(.+)$/i);
-    if (!match) return;
-    const query = match[1].trim().slice(0, MAX_QUERY_LENGTH);
     const requester = user.nickname || user.username || "viewer";
-    try {
-      const results = await searchTrack(query, requester);
-      if (!results.length) {
-        io.emit("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." });
+    const username = String(user.username || "").replace(/^@/, "").toLowerCase();
+    const hostName = TIKTOK_USERNAME.toLowerCase();
+    const moderators = (process.env.GEOZEN_COMMAND_MODERATORS || "").split(",")
+      .map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
+    const privileged = Boolean(username && (username === hostName || moderators.includes(username)));
+    const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\s+(.+))?$/i);
+    if (!command) return;
+    const action = command[1].toLowerCase();
+    const argument = String(command[2] || "").trim();
+
+    if (["play", "req", "request", "lagu", "song", "sr"].includes(action)) {
+      if (!argument) {
+        io.emit("song_request_rejected", { requester, query: "", reason: "Tulis judul lagu setelah command." });
         return;
       }
-      const result = addTrack(results[0]);
-      if (!result.ok) io.emit("song_request_rejected", { requester, query, reason: result.reason });
-      else io.emit("song_request_accepted", { requester, track: results[0] });
-    } catch (error) {
-      lastError = error.message || "search_failed";
-      io.emit("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
+      const query = argument.slice(0, MAX_QUERY_LENGTH);
+      try {
+        const results = await searchTrack(query, requester);
+        if (!results.length) {
+          io.emit("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." });
+          return;
+        }
+        const result = addTrack(results[0]);
+        if (!result.ok) io.emit("song_request_rejected", { requester, query, reason: result.reason });
+        else io.emit("song_request_accepted", { requester, track: results[0] });
+      } catch (error) {
+        lastError = error.message || "search_failed";
+        io.emit("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
+      }
+      return;
+    }
+
+    if (["queue"].includes(action)) {
+      io.emit("song_command_result", { requester, command: action, message: `Antrean berisi ${queue.length + (current ? 1 : 0)} lagu.`, state: snapshot() });
+      return;
+    }
+    if (["np", "nowplaying"].includes(action)) {
+      const title = current?.title || "Belum ada lagu yang dipilih.";
+      io.emit("song_command_result", { requester, command: action, message: title, state: snapshot() });
+      return;
+    }
+    if (action === "help") {
+      io.emit("song_command_result", { requester, command: action, message: "!play judul • !queue • !np • !skip • !pause • !resume • !vol 0-100 • !clear", state: snapshot() });
+      return;
+    }
+
+    if (!privileged) {
+      io.emit("song_request_rejected", { requester, query: message, reason: "Command kontrol hanya untuk host atau moderator yang terdaftar." });
+      return;
+    }
+    if (["skip", "next"].includes(action)) {
+      current = queue.shift() || null;
+      broadcast();
+      io.emit("song_control", { action: "skip", requester, state: snapshot() });
+      return;
+    }
+    if (action === "clear") {
+      current = null;
+      queue = [];
+      broadcast();
+      io.emit("song_control", { action: "clear", requester, state: snapshot() });
+      return;
+    }
+    if (action === "pause" || action === "resume") {
+      io.emit("song_control", { action, requester });
+      return;
+    }
+    if (["vol", "volume"].includes(action)) {
+      const percent = Number(argument);
+      if (!argument || !Number.isInteger(percent) || percent < 0 || percent > 100) {
+        io.emit("song_request_rejected", { requester, query: message, reason: "Gunakan !vol 0 sampai 100." });
+        return;
+      }
+      io.emit("song_control", { action: "volume", value: percent / 100, percent, requester });
     }
   });
   listener.on(WebcastEvent.GIFT, data => {
