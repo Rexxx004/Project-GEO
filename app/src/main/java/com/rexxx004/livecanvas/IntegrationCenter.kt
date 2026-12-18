@@ -298,7 +298,7 @@ fun NetworkSpeedTest(
     Surface(color = IPanel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("TES PERFORMA & KOMPATIBILITAS", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Satu proses berurutan: cek encoder dan resolusi yang didukung HP, lalu ukur upload/download dan latensi jaringan. Pengukuran ini bukan uji panas atau jaminan FPS saat LIVE.", color = IMuted, fontSize = 10.sp)
+            Text("Satu proses berurutan: cek encoder dan resolusi yang didukung HP, lalu ukur kecepatan upload internet saja. Pengukuran ini bukan uji panas atau jaminan FPS saat LIVE.", color = IMuted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Upload internet", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
             }
@@ -338,7 +338,7 @@ fun NetworkSpeedTest(
                         deviceReport = scan.getOrThrow()
                         onDeviceReport(deviceReport)
                         stage = "network"
-                        result = "Kompatibilitas selesai. Melanjutkan tes upload dan download…"
+                        result = "Kompatibilitas selesai. Melanjutkan tes upload internet…"
                         val test = withContext(Dispatchers.IO) {
                             runCatching {
                                 val payload = ByteArray(2_000_000)
