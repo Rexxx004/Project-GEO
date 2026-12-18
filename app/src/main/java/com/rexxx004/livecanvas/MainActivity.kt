@@ -862,6 +862,7 @@ private fun GeoApp(
     var liveDescription by remember { mutableStateOf(setupPrefs.getString("live_description", "") ?: "") }
     var liveGame by remember { mutableStateOf(setupPrefs.getString("live_game", "") ?: "") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
+    val musicScope = rememberCoroutineScope()
     var songPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     fun stopSongPlayer() {
         songPlayer?.let { player ->
@@ -1287,7 +1288,7 @@ private fun GeoApp(
                         onTogglePlaying = {
                             val current = songNowPlaying
                             songPlayer?.let { player ->
-                                runCatching { if (player.isPlaying) { player.pause(); songPlaying = false } else { player.start(); songPlaying = true } }
+                                runCatching { if (player.isPlaying) { player.pause(); songPlaying = false } else { player.play(); songPlaying = true } }
                                     .onFailure { songCommandResult = "Kontrol pemutar gagal: ${it.message ?: "error"}" }
                             } ?: run { songCommandResult = "Belum ada lagu yang bisa diputar." }
                         },
