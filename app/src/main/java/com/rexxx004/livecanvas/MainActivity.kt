@@ -1374,7 +1374,7 @@ private fun GeoApp(
                                         gameVolume = level
                                         applyMixerLevel("game", level)
                                     })
-                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it }, { /* Music output is not yet routed into the broadcast audio mix. */ }, { musicMuted = !musicMuted })
+                                    Text("Music: kontrol volume belum diaktifkan. Pemutar musik belum masuk ke jalur audio LIVE, jadi slider palsu tidak ditampilkan.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
                                     }
                                 }
                             }
