@@ -82,15 +82,13 @@ The Durable Object binding and first SQLite-class migration are declared in
 Wrangler workflow; Cloudflare applies the Durable Object class migration on
 deployment. No new secret or new D1 database is required.
 
-**Important compatibility status:** the Android app still speaks Socket.IO,
-while this endpoint is a native WebSocket relay. The Node.js listener now has
-an optional authenticated event-ingestion bridge into this Worker, but it is
-not active until its environment values and the Worker secret are configured.
-The Android floating monitor now has a native authenticated WebSocket transport
-that connects to `GEOZEN_OAUTH_BASE_URL` at `/v1/live/ws`. The legacy Render
-relay URL is no longer used by this monitor. Keep the existing Node.js listener
-running until its authenticated Cloudflare bridge is configured and verified. TikTok Login Kit basic
-profile access alone does not grant TikTok LIVE event access.
+**Current integration status:** the Android floating monitor now uses a native
+authenticated WebSocket connection to `GEOZEN_OAUTH_BASE_URL` at `/v1/live/ws`.
+The legacy Render relay URL is no longer used by this monitor. The Node.js
+listener still supplies upstream TikTok LIVE events through an optional,
+authenticated bridge; configure its environment values and the Worker secret
+before expecting real LIVE events. TikTok Login Kit basic profile access alone
+does not grant TikTok LIVE event access.
 
 ### Optional Node.js listener bridge
 
@@ -108,7 +106,8 @@ Set the same secret in Cloudflare with `npx wrangler secret put RELAY_INGEST_SEC
 The Node listener sends authenticated POST requests to `/v1/internal/live/event`.
 This bridge forwards event history, live stats, queue snapshots, song request
 notifications, and song control notifications. It does not migrate TikTok's
-upstream listener into Workers. Host queue controls currently update the
-Cloudflare room; the Node listener's in-memory queue is not yet guaranteed to
-stay in sync after host controls from the Android monitor. Keep the Node listener
-available until queue control synchronization is completed and tested.
+upstream listener into Workers. When `NODE_CONTROL_URL` is configured, host
+queue controls are forwarded back to the Node listener and its queue snapshot
+is relayed back to Cloudflare. Without that optional URL, only the Cloudflare
+room changes. Keep the Node listener available until the full round trip is
+configured and tested.
