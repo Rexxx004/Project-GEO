@@ -296,6 +296,22 @@ export default {
         return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
     }
+    if (request.method === "POST" && url.pathname === "/v1/internal/live/event") {
+      if (!env.LIVE_ROOMS || !env.RELAY_INGEST_SECRET) return json({ error: "relay_ingest_not_configured" }, 503);
+      const supplied = request.headers.get("authorization") || "";
+      const token = supplied.startsWith("Bearer ") ? supplied.slice(7) : "";
+      const expected = String(env.RELAY_INGEST_SECRET);
+      let mismatch = token.length ^ expected.length;
+      for (let i = 0; i < Math.min(token.length, expected.length); i++) mismatch |= token.charCodeAt(i) ^ expected.charCodeAt(i);
+      if (!token || mismatch !== 0) return json({ error: "unauthorized" }, 401);
+      let body; try { body = await readBody(request); } catch { return json({ error: "invalid_body" }, 400); }
+      const openId = String(body.openId || ""); const event = String(body.event || "");
+      if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId) || !["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_control"].includes(event)) return json({ error: "invalid_relay_packet" }, 400);
+      const id = env.LIVE_ROOMS.idFromName(openId);
+      const result = await env.LIVE_ROOMS.get(id).fetch("https://geozen.internal/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ event, data: body.data ?? {} }) });
+      if (!result.ok) return json({ error: "relay_ingest_failed" }, 502);
+      return json({ ok: true });
+    }
     if (url.pathname === "/v1/live/ws") {
       if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return json({ error: "websocket_upgrade_required" }, 426);
@@ -380,104 +396,39 @@ export default {
  * separate upstream integration and is not fabricated by this class.
  */
 export class GeozenLiveRoom {
-  constructor(state, env) {
-    this.state = state;
-    this.env = env;
-    this.sessions = new Set();
-  }
-
+  constructor(state, env) { this.state = state; this.env = env; }
+  emptySnapshot() { return { current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] }, listener: { state: "not_connected", username: null, error: null } }; }
   async fetch(request) {
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-      return new Response("WebSocket upgrade required", { status: 426 });
-    }
-    const pair = new WebSocketPair();
-    const client = pair[0];
-    const server = pair[1];
-    this.state.acceptWebSocket(server);
-    const snapshot = await this.state.storage.get("snapshot") || {
-      current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] },
-      listener: { state: "not_connected", username: null, error: null }
-    };
-    server.send(JSON.stringify({ event: "queue_update", data: snapshot }));
-    server.send(JSON.stringify({ event: "live_history", data: snapshot.events.slice(0, 20) }));
-    server.send(JSON.stringify({ event: "live_stats", data: snapshot.stats }));
-    return new Response(null, { status: 101, webSocket: client });
+    if (request.method === "POST") { let packet; try { packet = await request.json(); } catch { return new Response("invalid_json", { status: 400 }); } await this.applyPacket(packet); return new Response(null, { status: 204 }); }
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
+    const pair = new WebSocketPair(); this.state.acceptWebSocket(pair[1]);
+    const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
+    pair[1].send(JSON.stringify({ event: "queue_update", data: snapshot }));
+    pair[1].send(JSON.stringify({ event: "live_history", data: snapshot.events.slice(0, 20) }));
+    pair[1].send(JSON.stringify({ event: "live_stats", data: snapshot.stats }));
+    return new Response(null, { status: 101, webSocket: pair[0] });
   }
-
   async webSocketMessage(socket, message) {
-    if (typeof message !== "string" || message.length > 32768) {
-      socket.close(1009, "Message too large");
-      return;
-    }
-    let packet;
-    try { packet = JSON.parse(message); } catch {
-      socket.send(JSON.stringify({ event: "relay_error", data: { error: "invalid_json" } }));
-      return;
-    }
-    const event = String(packet.event || "");
-    const data = packet.data ?? {};
-    const allowed = new Set([
-      "host_skip", "host_clear", "host_delete", "queue_update",
-      "live_event", "live_stats", "song_request_accepted",
-      "song_request_rejected", "song_control"
-    ]);
-    if (!allowed.has(event)) {
-      socket.send(JSON.stringify({ event: "relay_error", data: { error: "event_not_allowed" } }));
-      return;
-    }
-    const snapshot = await this.state.storage.get("snapshot") || {
-      current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] },
-      listener: { state: "not_connected", username: null, error: null }
-    };
-    if (event === "host_skip") {
-      snapshot.current = snapshot.queue.shift() || null;
-      await this.state.storage.put("snapshot", snapshot);
-      this.broadcast({ event: "queue_update", data: snapshot });
-      return;
-    }
-    if (event === "host_clear") {
-      snapshot.current = null;
-      snapshot.queue = [];
-      await this.state.storage.put("snapshot", snapshot);
-      this.broadcast({ event: "queue_update", data: snapshot });
-      return;
-    }
-    if (event === "host_delete") {
-      snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
-      await this.state.storage.put("snapshot", snapshot);
-      this.broadcast({ event: "queue_update", data: snapshot });
-      return;
-    }
-    if (event === "queue_update") {
-      if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return;
-      snapshot.current = data.current ?? null;
-      snapshot.queue = data.queue.slice(0, 20);
-      await this.state.storage.put("snapshot", snapshot);
-      this.broadcast({ event, data: snapshot });
-      return;
-    }
-    if (event === "live_event") {
-      snapshot.events.unshift(data);
-      snapshot.events = snapshot.events.slice(0, 100);
-      await this.state.storage.put("snapshot", snapshot);
-      this.broadcast({ event, data });
-      this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) });
-      return;
-    }
-    if (event === "live_stats") {
-      snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
-      await this.state.storage.put("snapshot", snapshot);
-    }
-    this.broadcast({ event, data });
+    if (typeof message !== "string" || message.length > 32768) { socket.close(1009, "Message too large"); return; }
+    let packet; try { packet = JSON.parse(message); } catch { socket.send(JSON.stringify({ event: "relay_error", data: { error: "invalid_json" } })); return; }
+    if (!["host_skip", "host_clear", "host_delete", "queue_update"].includes(String(packet.event || ""))) { socket.send(JSON.stringify({ event: "relay_error", data: { error: "event_not_allowed" } })); return; }
+    await this.applyPacket(packet);
   }
-
+  async applyPacket(packet) {
+    const event = String(packet?.event || ""); const data = packet?.data ?? {};
+    const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
+    if (event === "host_skip") snapshot.current = snapshot.queue.shift() || null;
+    else if (event === "host_clear") { snapshot.current = null; snapshot.queue = []; }
+    else if (event === "host_delete") snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
+    else if (event === "queue_update") { if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return; snapshot.current = data.current ?? null; snapshot.queue = data.queue.slice(0, 20); if (data.listener) snapshot.listener = data.listener; }
+    else if (event === "live_event") { snapshot.events.unshift(data); snapshot.events = snapshot.events.slice(0, 100); if (data.type === "viewer" && data.viewerCount != null) snapshot.stats.viewerCount = data.viewerCount; if (data.type === "like" && data.likeTotal != null) snapshot.stats.likeTotal = data.likeTotal; this.broadcast({ event: "live_event", data }); this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) }); }
+    else if (event === "live_stats") snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
+    else if (["song_request_accepted", "song_request_rejected", "song_control"].includes(event)) { this.broadcast({ event, data }); return; }
+    else return;
+    await this.state.storage.put("snapshot", snapshot); this.broadcast({ event: "queue_update", data: snapshot });
+    if (event === "live_stats") this.broadcast({ event, data: snapshot.stats });
+  }
   webSocketClose(socket) { try { socket.close(); } catch {} }
   webSocketError(socket) { try { socket.close(1011, "WebSocket error"); } catch {} }
-
-  broadcast(packet) {
-    const encoded = JSON.stringify(packet);
-    for (const socket of this.state.getWebSockets()) {
-      try { socket.send(encoded); } catch { try { socket.close(1011, "Relay send failed"); } catch {} }
-    }
-  }
+  broadcast(packet) { const encoded = JSON.stringify(packet); for (const socket of this.state.getWebSockets()) { try { socket.send(encoded); } catch { try { socket.close(1011, "Relay send failed"); } catch {} } } }
 }
