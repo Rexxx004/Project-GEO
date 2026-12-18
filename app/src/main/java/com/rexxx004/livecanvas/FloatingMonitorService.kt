@@ -1289,7 +1289,7 @@ class FloatingMonitorService : Service() {
             current.animate().scaleX(1.025f).scaleY(1.025f).setDuration(80)
                 .withEndAction { current.animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
         }
-        eventPopup?.animate()?.alpha(uiPrefs.getFloat("popup_opacity", 1f).coerceIn(.35f, 1f))?.translationX(0f)?.setDuration(220)
+        eventPopup?.animate()?.alpha(popupOpacity)?.translationX(0f)?.setDuration(220)
             ?.setInterpolator(android.view.animation.DecelerateInterpolator())?.start()
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = Runnable {
