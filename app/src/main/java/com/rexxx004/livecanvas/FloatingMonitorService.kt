@@ -59,6 +59,7 @@ class FloatingMonitorService : Service() {
     private var expanded = false
     private var bubbleAttached = false
     private var panelAttached = false
+    private var activeSubpage: String? = null
     private var socket: Socket? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestEvent = "Belum ada event LIVE."
@@ -220,6 +221,9 @@ class FloatingMonitorService : Service() {
         panelAttached = false
         panel = null
         panelContent = null
+        activeSubpage = null
+        monitorRefreshTask?.let(mainHandler::removeCallbacks)
+        monitorRefreshTask = null
         expanded = false
         showBubbleAgain()
     }
@@ -299,6 +303,14 @@ class FloatingMonitorService : Service() {
             }
             try {
                 refreshPanel()
+                content.isFocusableInTouchMode = true
+                content.setOnKeyListener { _, keyCode, event ->
+                    if (keyCode == android.view.KeyEvent.KEYCODE_BACK &&
+                        event.action == android.view.KeyEvent.ACTION_UP) {
+                        navigateBack()
+                        true
+                    } else false
+                }
                 content.setOnTouchListener { _, event ->
                     if (event.action == MotionEvent.ACTION_OUTSIDE) {
                         hidePanel()
@@ -308,6 +320,7 @@ class FloatingMonitorService : Service() {
                 windowManager.addView(content, panelParams)
                 panelAttached = true
                 expanded = true
+                content.requestFocus()
             } catch (error: Exception) {
                 runCatching { windowManager.removeView(content) }
                 panel = null
@@ -475,7 +488,7 @@ class FloatingMonitorService : Service() {
         bottom.addView(metricControl("♙", compactNumber(viewerCount.toLong()), "VIEWER", gold) { showViewerDetails() }, bottomCell())
         bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKES", Color.rgb(238, 112, 143)) { showLikesDetails() }, bottomCell())
         bottom.addView(iconControl("≋", "MIXER", gold) { showAudioMixer() }, bottomCell())
-        bottom.addView(iconControl("♫", "QUEUE", gold) { openSongRequest() }, bottomCell())
+        bottom.addView(iconControl("♫", "QUEUE", Color.rgb(174, 132, 245)) { showQueuePage() }, bottomCell())
         bottom.addView(iconControl("▣", "MONITOR", gold) { showMonitorDashboard() }, bottomCell())
         p.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -548,41 +561,103 @@ class FloatingMonitorService : Service() {
             })
         }
 
+    private fun navigateBack(): Boolean {
+        if (!expanded) return false
+        if (activeSubpage != null) {
+            activeSubpage = null
+            monitorRefreshTask?.let(mainHandler::removeCallbacks)
+            monitorRefreshTask = null
+            refreshPanel()
+            panel?.requestFocus()
+            return true
+        }
+        hidePanel()
+        return true
+    }
+
+    private fun openSubpage(page: String, title: String, build: (LinearLayout) -> Unit) {
+        val root = panelContent ?: return
+        activeSubpage = page
+        monitorRefreshTask?.let(mainHandler::removeCallbacks)
+        monitorRefreshTask = null
+        root.removeAllViews()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        header.addView(actionText("‹", Color.rgb(226, 190, 111)) { navigateBack() })
+        header.addView(TextView(this).apply {
+            text = title
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(actionText("×", Color.LTGRAY) { navigateBack() })
+        root.addView(header)
+        addDivider(root, Color.rgb(57, 64, 78))
+        val scroll = ScrollView(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(12))
+        }
+        build(body)
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        root.isFocusableInTouchMode = true
+        root.requestFocus()
+    }
+
     private fun showViewerDetails() {
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        body.addView(TextView(this).apply { text = "Penonton saat ini"; textSize = 12f; setTextColor(Color.DKGRAY) })
-        body.addView(TextView(this).apply { text = viewerCount.toString(); textSize = 28f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.BLACK) })
-        body.addView(TextView(this).apply {
-            text = "Daftar semua akun yang sedang menonton tidak disediakan oleh relay TikTok yang terhubung. Di bawah ini adalah akun yang baru bergabung, bukan daftar penonton aktif lengkap."
-            textSize = 11f; setTextColor(Color.DKGRAY); setPadding(0, dp(6), 0, dp(10))
-        })
-        body.addView(TextView(this).apply { text = "BARU BERGABUNG"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.DKGRAY) })
-        if (recentJoiners.isEmpty()) body.addView(TextView(this).apply { text = "Belum ada event bergabung yang diterima."; textSize = 11f; setTextColor(Color.GRAY) })
-        else recentJoiners.toList().asReversed().forEachIndexed { index, name ->
-            body.addView(TextView(this).apply { text = "${index + 1}. $name"; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(4), 0, dp(4)) })
-        }
-        hideMasterForSubpanel()
-        android.app.AlertDialog.Builder(this).setTitle("GEOZEN · Viewer").setView(body).setPositiveButton("Tutup", null).create().also { dialog ->
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            dialog.setOnDismissListener { restoreMasterAfterSubpanel() }
-            dialog.show()
-        }
+        openSubpage("viewer", "VIEWER", Color.WHITE.let { _ -> { body: LinearLayout ->
+            body.addView(TextView(this).apply {
+                text = "PENONTON SAAT INI"
+                textSize = 10f; setTextColor(Color.rgb(166, 174, 188))
+            })
+            body.addView(TextView(this).apply {
+                text = viewerCount.toString()
+                textSize = 34f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE); setPadding(0, 0, 0, dp(8))
+            })
+            body.addView(TextView(this).apply {
+                text = "Daftar semua akun yang sedang menonton tidak disediakan oleh relay yang terhubung. Data berikut hanya akun yang baru bergabung."
+                textSize = 10f; setTextColor(Color.rgb(166, 174, 188))
+            })
+            body.addView(sectionTitle("BARU BERGABUNG"))
+            if (recentJoiners.isEmpty()) {
+                body.addView(TextView(this).apply { text = "Belum ada event bergabung."; setTextColor(Color.LTGRAY); textSize = 11f })
+            } else recentJoiners.toList().asReversed().forEachIndexed { index, name ->
+                body.addView(TextView(this).apply {
+                    text = "${index + 1}. $name"; textSize = 12f
+                    setTextColor(Color.WHITE); setPadding(0, dp(5), 0, dp(5))
+                })
+            }
+        } }))
     }
 
     private fun showLikesDetails() {
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        body.addView(TextView(this).apply { text = "Total likes LIVE"; textSize = 12f; setTextColor(Color.DKGRAY) })
-        body.addView(TextView(this).apply { text = compactNumber(likeTotal); textSize = 28f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.BLACK) })
-        body.addView(TextView(this).apply { text = "TOP LIKERS · sesi relay ini"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.DKGRAY); setPadding(0, dp(8), 0, dp(6)) })
-        if (topLikers.isEmpty()) body.addView(TextView(this).apply { text = "Belum ada data kontribusi like per akun."; textSize = 11f; setTextColor(Color.GRAY) })
-        else topLikers.entries.sortedByDescending { it.value }.take(20).forEachIndexed { index, entry ->
-            body.addView(TextView(this).apply { text = "${index + 1}. ${entry.key}  ·  ${compactNumber(entry.value)} likes"; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(4), 0, dp(4)) })
-        }
-        hideMasterForSubpanel()
-        android.app.AlertDialog.Builder(this).setTitle("GEOZEN · Top Likes").setView(body).setPositiveButton("Tutup", null).create().also { dialog ->
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            dialog.setOnDismissListener { restoreMasterAfterSubpanel() }
-            dialog.show()
+        openSubpage("likes", "LIKES & TOP LIKERS") { body ->
+            body.addView(TextView(this).apply {
+                text = "TOTAL LIKES"; textSize = 10f
+                setTextColor(Color.rgb(166, 174, 188))
+            })
+            body.addView(TextView(this).apply {
+                text = compactNumber(likeTotal); textSize = 34f
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            })
+            body.addView(sectionTitle("TOP LIKERS · SESI RELAY INI"))
+            if (topLikers.isEmpty()) body.addView(TextView(this).apply {
+                text = "Belum ada data kontribusi like per akun."
+                textSize = 11f; setTextColor(Color.LTGRAY)
+            }) else topLikers.entries.sortedByDescending { it.value }.take(20).forEachIndexed { index, entry ->
+                body.addView(TextView(this).apply {
+                    text = "${index + 1}. ${entry.key}  ·  ${compactNumber(entry.value)} likes"
+                    textSize = 12f; setTextColor(Color.WHITE); setPadding(0, dp(5), 0, dp(5))
+                })
+            }
         }
     }
 
@@ -610,44 +685,40 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showAudioMixer() {
-        runCatching {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(8), dp(16), dp(8))
-            }
-            addAudioControl(card, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-            addAudioControl(card, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            val dialog = android.app.AlertDialog.Builder(this)
-                .setTitle("GEOZEN · Audio Mixer")
-                .setView(card)
-                .setPositiveButton("Kembali", null)
-                .create()
-            hideMasterForSubpanel()
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            dialog.setOnDismissListener { restoreMasterAfterSubpanel() }
-            dialog.show()
-        }.onFailure { error ->
-            Toast.makeText(this, "Mixer gagal dibuka: ${error.message ?: "kesalahan overlay"}", Toast.LENGTH_LONG).show()
+        openSubpage("mixer", "AUDIO MIXER") { body ->
+            addAudioControl(body, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(body, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            body.addView(TextView(this).apply {
+                text = "Perubahan volume diterapkan ke LiveBroadcastService saat mesin siaran aktif."
+                textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
+            })
         }
     }
 
-    private fun openSongRequest() {
-        runCatching {
-            val intent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                putExtra(MainActivity.EXTRA_OPEN_TAB, "Songs")
-            }
-            startActivity(intent)
-        }.onFailure { error ->
-            Toast.makeText(this, "Song Request tidak dapat dibuka: ${error.message ?: "kesalahan navigasi"}", Toast.LENGTH_LONG).show()
+    private fun showQueuePage() {
+        openSubpage("queue", "SONG REQUEST · QUEUE") { body ->
+            body.addView(TextView(this).apply {
+                text = "Pemutar lagu GEOZEN"
+                textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            })
+            body.addView(TextView(this).apply {
+                text = "Queue sekarang sudah berada di panel internal dan tidak lagi membuka tab Musik. Kontrol pemutar bersama (play/pause, next/previous, volume, dan antrean) belum tersambung ke state MediaPlayer utama, jadi kontrol belum ditampilkan sebagai fungsi aktif agar tidak memberi kesan palsu."
+                textSize = 11f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(8), 0, dp(8))
+            })
+            body.addView(TextView(this).apply {
+                text = "Status integrasi mesin pemutar: MENUNGGU MIGRASI KE SHARED PLAYBACK CONTROLLER"
+                textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(226, 190, 111))
+            })
         }
     }
 
     private fun showMonitorDashboard() {
-        runCatching {
-            monitorDialog?.dismiss()
-            val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
-            fun metric(): TextView = TextView(this).apply { textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(5), 0, dp(5)); content.addView(this) }
+        openSubpage("monitor", "LIVE TECHNICAL MONITOR") { body ->
+            fun metric(): TextView = TextView(this).apply {
+                textSize = 11f; setTextColor(Color.WHITE); setPadding(0, dp(6), 0, dp(6))
+                body.addView(this)
+            }
             val statusView = metric()
             val durationView = metric()
             val bitrateView = metric()
@@ -655,35 +726,21 @@ class FloatingMonitorService : Service() {
             val listenerView = metric()
             val viewerView = metric()
             val likesView = metric()
-            val warningView = metric().apply { setTextColor(Color.rgb(190, 90, 45)) }
-            val eventView = metric().apply { maxLines = 3 }
-            val dialog = android.app.AlertDialog.Builder(this)
-                .setTitle("GEOZEN · LIVE Technical Monitor")
-                .setView(ScrollView(this).apply { addView(content) })
-                .setPositiveButton("Tutup", null)
-                .create()
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            dialog.setOnDismissListener {
-                restoreMasterAfterSubpanel()
-                monitorRefreshTask?.let(mainHandler::removeCallbacks)
-                monitorRefreshTask = null
-                if (monitorDialog === dialog) monitorDialog = null
-            }
-            hideMasterForSubpanel()
-            monitorDialog = dialog
+            val warningView = metric().apply { setTextColor(Color.rgb(238, 150, 110)) }
+            val eventView = metric()
             val refresh = object : Runnable {
                 override fun run() {
-                    if (!dialog.isShowing) return
+                    if (!expanded || activeSubpage != "monitor") return
                     val state = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
                     val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Belum ada sesi siaran.") ?: ""
                     val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
-                    val elapsed = if (state.equals("live", true) && startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
+                    val elapsed = if (state.equals("live", true) && startedAt > 0L)
+                        ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
                     val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsed / 3600, (elapsed % 3600) / 60, elapsed % 60)
                     val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
                     val bitrateText = if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia"
                     val relayConnected = socket?.connected() == true
                     statusView.text = "Status siaran: ${state.uppercase(java.util.Locale.ROOT)} · $message"
-                    statusView.setTextColor(if (state.equals("live", true)) Color.rgb(35, 145, 85) else Color.DKGRAY)
                     durationView.text = "Durasi LIVE: $duration"
                     bitrateView.text = "Bitrate encoder: $bitrateText"
                     relayView.text = "Event relay: ${if (relayConnected) "TERHUBUNG" else "TERPUTUS"}"
@@ -691,19 +748,16 @@ class FloatingMonitorService : Service() {
                     viewerView.text = "Penonton (snapshot): $viewerCount"
                     likesView.text = "Total likes: ${compactNumber(likeTotal)}"
                     val warnings = mutableListOf<String>()
-                    if (!state.equals("live", true)) warnings.add(if (state.equals("error", true)) message else "Output siaran belum berstatus LIVE.")
-                    if (!relayConnected) warnings.add("Event relay belum tersambung; data event dapat tertunda.")
+                    if (!state.equals("live", true)) warnings.add("Output siaran belum berstatus LIVE.")
+                    if (!relayConnected) warnings.add("Event relay belum tersambung.")
                     if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("TikTok listener berstatus $backendListenerState.")
-                    warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\n• " + warnings.joinToString("\n• ")
+                    warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\\n• " + warnings.joinToString("\\n• ")
                     eventView.text = "Aktivitas terakhir: $latestEvent"
                     mainHandler.postDelayed(this, 1000L)
                 }
             }
-            dialog.show()
             refresh.run()
             monitorRefreshTask = refresh
-        }.onFailure { error ->
-            Toast.makeText(this, "Monitor gagal dibuka: ${error.message ?: "kesalahan overlay"}", Toast.LENGTH_LONG).show()
         }
     }
 
