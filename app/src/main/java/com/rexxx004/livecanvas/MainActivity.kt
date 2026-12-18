@@ -2092,22 +2092,22 @@ private fun SongRequestScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
-                        IconButton(onClick = onRunCommand, enabled = enabled && commandInput.isNotBlank()) {
+                        IconButton(onClick = onRunCommand, enabled = enabled && !searching && commandInput.isNotBlank()) {
                             Icon(Icons.Default.Send, contentDescription = "Jalankan command", tint = Accent)
                         }
                     }
                 )
-                Button(onClick = onRunCommand, enabled = enabled && commandInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onRunCommand, enabled = enabled && !searching && commandInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Jalankan simulasi command")
+                    Text(if (searching) "Mencari lagu…" else "Cari & putar / uji command")
                 }
                 if (commandResult.isNotBlank()) {
                     Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(commandResult, color = Accent, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
                     }
                 }
-                Text(if (searching) "Sedang mencari lagu di katalog…" else "Command dari komentar LIVE diproses oleh backend saat listener aktif. Simulasi di atas hanya menguji aturan lokal.", color = Muted, fontSize = 10.sp)
+                Text(if (searching) "Sedang mencari lagu di katalog Audius…" else "Command uji akan mencari dan memutar lagu di GEOZEN. Command dari komentar LIVE diproses oleh backend saat listener aktif.", color = Muted, fontSize = 10.sp)
             }
         }
 
