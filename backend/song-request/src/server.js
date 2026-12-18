@@ -71,7 +71,12 @@ let lastError = "";
 const liveEvents = [];
 let viewerCount = null;
 let likeTotal = null;
+const likerTotals = new Map();
 const MAX_LIVE_EVENTS = 100;
+function topLikers() {
+  return [...likerTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50)
+    .map(([username, likes]) => ({ username, nickname: username, likes }));
+}
 
 // Server-side webhook targets. Secrets stay on the backend and never ship in the APK.
 // Example: [{"url":"https://example.com/geozen","secret":"...","events":["gift","follow"]}]
@@ -118,14 +123,18 @@ function publishLiveEvent(type, data = {}) {
     username: data.username || "unknown", nickname: data.nickname || data.username || "Unknown",
     text: data.text || "", giftName: data.giftName || "",
     giftCount: Number(data.giftCount || 0), diamondCount: Number(data.diamondCount || 0),
-    viewerCount: data.viewerCount ?? null, likeTotal: data.likeTotal ?? null };
+    likeCount: Number(data.likeCount || 0), viewerCount: data.viewerCount ?? null, likeTotal: data.likeTotal ?? null };
   liveEvents.unshift(event);
   if (liveEvents.length > MAX_LIVE_EVENTS) liveEvents.length = MAX_LIVE_EVENTS;
   io.emit("live_event", event);
   dispatchWebhooks(event);
   if (type === "viewer" && event.viewerCount !== null) viewerCount = event.viewerCount;
-  if (type === "like" && event.likeTotal !== null) likeTotal = event.likeTotal;
-  io.emit("live_stats", { viewerCount, likeTotal, listener: listenerState });
+  if (type === "like") {
+    if (event.likeTotal !== null) likeTotal = event.likeTotal;
+    const key = String(event.username || "unknown");
+    if (key !== "unknown" && event.likeCount > 0) likerTotals.set(key, (likerTotals.get(key) || 0) + event.likeCount);
+  }
+  io.emit("live_stats", { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState });
 }
 
 function eventUser(data) {
@@ -133,7 +142,7 @@ function eventUser(data) {
     nickname: data?.user?.nickname || data?.user?.displayId || "Unknown" };
 }
 function snapshot() {
-  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal }, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
+  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
 }
 function broadcast() { io.emit("queue_update", snapshot()); }
 function normalizeTrack(video, requester, query) {
@@ -185,7 +194,7 @@ app.delete("/api/queue", requireHost, (_req, res) => { queue = []; broadcast(); 
 io.on("connection", socket => {
   socket.emit("queue_update", snapshot());
   socket.emit("live_history", liveEvents.slice(0, 20));
-  socket.emit("live_stats", { viewerCount, likeTotal, listener: listenerState });
+  socket.emit("live_stats", { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState });
   socket.on("host_skip", () => { current = queue.shift() || null; broadcast(); });
   socket.on("host_delete", id => { queue = queue.filter(item => item.id !== String(id)); broadcast(); });
   socket.on("host_clear", () => { queue = []; broadcast(); });
@@ -233,7 +242,9 @@ async function startTikTokListener() {
   listener.on(WebcastEvent.FOLLOW, data => publishLiveEvent("follow", eventUser(data)));
   listener.on(WebcastEvent.SHARE, data => publishLiveEvent("share", eventUser(data)));
   listener.on(WebcastEvent.MEMBER, data => publishLiveEvent("join", { ...eventUser(data), text: "bergabung ke LIVE" }));
-  listener.on(WebcastEvent.LIKE, data => publishLiveEvent("like", { ...eventUser(data), text: String(data.count || ""), likeTotal: Number(data.total || 0) }));
+  listener.on(WebcastEvent.LIKE, data => publishLiveEvent("like", {
+    ...eventUser(data), text: String(data.count || ""), likeCount: Number(data.count || 0), likeTotal: Number(data.total || 0)
+  }));
   listener.on(WebcastEvent.ROOM_USER, data => publishLiveEvent("viewer", { username: "TikTok LIVE", nickname: "Statistik penonton", viewerCount: Number(data.total ?? data.totalUser ?? 0) }));
   listener.on(WebcastEvent.QUESTION_NEW, data => {
     const question = data.data || data;
