@@ -248,6 +248,7 @@ internal class OverlayCanvasRenderer(
         val artist = textLine(10f, Color.argb(190, 255, 255, 255))
         val requester = textLine(9f, accent)
         val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(65, 255, 255, 255))
             visibility = View.GONE
