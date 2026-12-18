@@ -129,7 +129,7 @@ private class Layer(val id: Int, val type: String) {
         "Text" -> "Your text"
         "Screen Capture", "Game Capture" -> "$type • MediaProjection permission required"
         "Browser Source" -> if (detail.isBlank()) "BROWSER • URL belum diatur" else detail
-        "Camera" -> "CAMERA • permission required"
+        "Camera" -> "CAMERA • sumber kamera belum tersedia di engine saat ini"
         "Image / Logo" -> "IMAGE • choose file next"
         "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share / Comment / Join / Subscribe / Goal / PK"
         "Running Text" -> if (detail.isBlank()) "GEOZEN • Running Text" else detail
@@ -722,14 +722,7 @@ private fun GeoApp(
             Toast.makeText(context, "Simpan URL RTMP dan stream key fallback di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
-        if (!android.provider.Settings.canDrawOverlays(context)) {
-            val settingsIntent = Intent(
-                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            overlayPermissionLauncher.launch(settingsIntent)
-            return
-        }
+        // Floating monitor permission is optional; it must not block the actual screen broadcast.
         requestScreenCapture()
     }
     fun stopLiveFlow() {
@@ -1378,7 +1371,6 @@ private fun GeoApp(
                             refreshKey = permissionRefreshKey,
                             onRequestRuntimePermissions = {
                                 val required = buildList {
-                                    add(android.Manifest.permission.CAMERA)
                                     add(android.Manifest.permission.RECORD_AUDIO)
                                     if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
                                 }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
@@ -2695,7 +2687,6 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onReque
     val context = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val permissionRefresh = refreshKey
     val isEnglish = language == "en"
-    val cameraGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val notificationsGranted = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val overlayGranted = android.provider.Settings.canDrawOverlays(context)
@@ -2715,11 +2706,11 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onReque
             Text(if (isEnglish) "App permissions" else "Izin Aplikasi", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(if (isEnglish) "Only permissions used by GEOZEN are listed here." else "Hanya izin yang dipakai GEOZEN yang ditampilkan di sini.", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.height(5.dp))
-            permissionRow(if (isEnglish) "Camera" else "Kamera", if (isEnglish) "Required for the camera overlay." else "Diperlukan untuk overlay kamera.", cameraGranted)
+            Text(if (isEnglish) "Camera source is not available in this build yet; no camera permission is requested." else "Sumber kamera belum tersedia pada build ini; GEOZEN tidak meminta izin kamera.", color = Muted, fontSize = 10.sp)
             permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu saat siaran.", micGranted)
             if (Build.VERSION.SDK_INT >= 33) permissionRow(if (isEnglish) "Notifications" else "Notifikasi", if (isEnglish) "Shows foreground LIVE/capture service status." else "Menampilkan status layanan LIVE dan capture.", notificationsGranted)
             permissionRow(if (isEnglish) "Display over other apps" else "Tampil di atas aplikasi lain", if (isEnglish) "Needed for the floating LIVE monitor." else "Diperlukan untuk monitor LIVE mengambang.", overlayGranted)
-            if (!cameraGranted || !micGranted || !notificationsGranted) {
+            if (!micGranted || !notificationsGranted) {
                 Button(onClick = onRequestRuntimePermissions, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isEnglish) "Request app permissions" else "Minta izin aplikasi")
                 }
