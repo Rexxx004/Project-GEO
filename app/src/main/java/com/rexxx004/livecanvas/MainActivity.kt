@@ -28,6 +28,7 @@ import android.media.projection.MediaProjectionManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import androidx.activity.ComponentActivity
