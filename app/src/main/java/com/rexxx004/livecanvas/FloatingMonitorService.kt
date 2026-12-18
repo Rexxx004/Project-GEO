@@ -60,6 +60,7 @@ class FloatingMonitorService : Service() {
     private var durationLabel: TextView? = null
     private var bitrateLabel: TextView? = null
     private var relayLabel: TextView? = null
+    private var listenerLabel: TextView? = null
     private val eventHistory = ArrayDeque<String>()
     private val refreshTask = object : Runnable {
         override fun run() {
@@ -226,6 +227,7 @@ class FloatingMonitorService : Service() {
         val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
         label("GEOZEN  •  LIVE MONITOR", 13f, Color.rgb(226, 190, 111), true)
         relayLabel = label("Relay: memeriksa koneksi…", 10f, Color.LTGRAY)
+        listenerLabel = label("TikTok listener: menunggu status backend", 10f, Color.LTGRAY)
         statusLabel = label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
         messageLabel = label(message, 10f, Color.LTGRAY)
         statsLabel = label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
@@ -422,8 +424,17 @@ class FloatingMonitorService : Service() {
                 on("live_stats") { args ->
                     val stats = args.firstOrNull() as? JSONObject ?: return@on
                     mainHandler.post {
-                        viewerCount = stats.optInt("viewerCount", viewerCount)
-                        likeTotal = stats.optLong("likeTotal", likeTotal)
+                        if (!stats.isNull("viewerCount")) viewerCount = stats.optInt("viewerCount", viewerCount)
+                        if (!stats.isNull("likeTotal")) likeTotal = stats.optLong("likeTotal", likeTotal)
+                        val listenerState = stats.optString("listener", "")
+                        if (listenerState.isNotBlank()) {
+                            listenerLabel?.text = "TikTok listener: $listenerState"
+                            listenerLabel?.setTextColor(
+                                if (listenerState == "connected") Color.rgb(100, 220, 150)
+                                else if (listenerState == "error" || listenerState == "disabled") Color.rgb(240, 170, 90)
+                                else Color.LTGRAY
+                            )
+                        }
                         refreshPanel()
                     }
                 }
