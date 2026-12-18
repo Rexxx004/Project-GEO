@@ -2304,13 +2304,24 @@ private fun ColorPaletteSetting(title: String, selected: String, onSelect: (Stri
 @Composable
 private fun MusicWidgetPreview(detail: String, style: String, accentHex: String, showCover: Boolean, showTitle: Boolean, showArtist: Boolean, showRequester: Boolean, showProgress: Boolean) {
     val accent = runCatching { Color(android.graphics.Color.parseColor(accentHex)) }.getOrDefault(Color(0xFF1DB954))
-    Surface(color = Color(0xF012171F), shape = RoundedCornerShape(if (style == "Compact") 8.dp else 16.dp),
-        modifier = Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp))) {
+    val cardColor = when (style) {
+        "Minimal", "Ticker", "Cover Only" -> Color.Transparent
+        "Glass" -> Color(0x9912171F)
+        "Neon" -> Color(0xE60A0E18)
+        else -> Color(0xF012171F)
+    }
+    val cardShape = RoundedCornerShape(if (style == "Compact") 8.dp else 16.dp)
+    val cardModifier = Modifier.fillMaxSize().then(if (style == "Neon") Modifier.border(1.dp, accent, cardShape) else Modifier)
+    Surface(color = cardColor, shape = cardShape, modifier = cardModifier) {
         Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showCover) {
                 Box(Modifier.size(if (style == "Compact") 38.dp else 54.dp).background(
                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color(0xFF26364D))), RoundedCornerShape(9.dp)),
-                    contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(27.dp)) }
+                    contentAlignment = Alignment.Center) {
+                    if (style == "Vinyl") Text("◉", color = Color.White, fontSize = 30.sp)
+                    else if (style == "Waveform") Text("▥", color = Color.White, fontSize = 26.sp)
+                    else Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                }
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
