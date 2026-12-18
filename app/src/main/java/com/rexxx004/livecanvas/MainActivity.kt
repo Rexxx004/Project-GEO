@@ -122,11 +122,12 @@ private fun scanDeviceCapabilities(): List<String> {
         if (info.name.startsWith("OMX.google.", true) || info.name.startsWith("c2.android.", true)) 1 else 0
     }
     val smokeResult = h264Candidates.firstNotNullOfOrNull { info ->
-        val caps = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }.getOrNull()
+        val codecCapabilities = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC) }.getOrNull()
             ?: return@firstNotNullOfOrNull null
+        val caps = codecCapabilities.videoCapabilities ?: return@firstNotNullOfOrNull null
         val dimensions = listOf(720 to 1280, 1280 to 720).firstOrNull { (width, height) ->
             runCatching { caps.areSizeAndRateSupported(width, height, 30.0) }.getOrDefault(false) &&
-                caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                codecCapabilities.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         } ?: return@firstNotNullOfOrNull null
         val result = runCatching {
             val codec = MediaCodec.createByCodecName(info.name)
