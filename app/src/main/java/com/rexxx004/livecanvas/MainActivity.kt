@@ -1159,8 +1159,7 @@ private fun GeoApp(
                                         (songQueue.size + (if (songNowPlaying == null) 0 else 1)) >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
                                         songRejectDuplicates && (songNowPlaying?.title.equals(command.query, true) || songQueue.any { it.title.equals(command.query, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
                                         else -> {
-                                            songQueue.add(createYouTubeMusicRequest(command.query, "uji lokal"))
-                                            if (songNowPlaying == null) playNextSong() else songCommandResult = "Request ditambahkan ke antrean demo."
+                                            songCommandResult = "Simulasi command tidak mencari katalog. Untuk uji stream, kirim !play judul lagu dari komentar LIVE atau pilih file audio lokal."
                                         }
                                     }
                                 }
