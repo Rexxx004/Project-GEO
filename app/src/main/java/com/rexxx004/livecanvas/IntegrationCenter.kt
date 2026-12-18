@@ -41,7 +41,7 @@ fun IntegrationCenter(language: String = "id") {
         Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
         LiveEventBackendSettings(en)
-        ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
+        ProviderAvailabilityCard("TikTok LIVE Events", en)
         ProviderAvailabilityCard("Saweria", en)
         ProviderAvailabilityCard("Sociabuzz", en)
         ProviderAvailabilityCard("Tako", en)
@@ -105,7 +105,6 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(name) { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
     var expanded by remember(name) { mutableStateOf(false) }
-    var autoActivate by remember(name) { mutableStateOf(prefs.getBoolean("${name}_auto", true)) }
     var endpoint by remember(name) { mutableStateOf(prefs.getString("${name}_endpoint", "").orEmpty()) }
     var apiKey by remember(name) { mutableStateOf(prefs.getString("${name}_key", "").orEmpty()) }
     var revealKey by remember(name) { mutableStateOf(false) }
@@ -145,7 +144,6 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                                 prefs.edit()
                                     .putString("${name}_endpoint", endpoint)
                                     .putString("${name}_key", apiKey)
-                                    .putBoolean("${name}_auto", autoActivate)
                                     .putStringSet("${name}_events", selectedEvents)
                                     .putBoolean("${name}_saved", true)
                                     .apply()
