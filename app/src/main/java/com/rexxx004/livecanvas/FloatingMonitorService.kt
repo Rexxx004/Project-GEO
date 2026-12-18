@@ -850,12 +850,12 @@ class FloatingMonitorService : Service() {
         val valueLabel = TextView(this).apply {
             textSize = 9f
             setTextColor(Color.LTGRAY)
-            text = "$title: ${(prefs.getFloat(preferenceKey, 1f) * 100).toInt()}%"
+            text = "$title: ${(prefs.getFloat(preferenceKey, 1f).coerceIn(0f, 1f) * 100).toInt()}%"
         }
         var muteButton: TextView? = null
         val slider = SeekBar(this).apply {
-            max = 200
-            progress = (prefs.getFloat(preferenceKey, 1f) * 100).toInt().coerceIn(0, 200)
+            max = 100
+            progress = (prefs.getFloat(preferenceKey, 1f).coerceIn(0f, 1f) * 100).toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) valueLabel.text = "$title: $progress%"
@@ -863,7 +863,7 @@ class FloatingMonitorService : Service() {
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    val level = ((seekBar?.progress ?: 100).coerceIn(0, 200)) / 100f
+                    val level = ((seekBar?.progress ?: 100).coerceIn(0, 100)) / 100f
                     applyAudioLevel(target, preferenceKey, level)
                 }
             })
