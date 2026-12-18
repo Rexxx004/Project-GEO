@@ -18,6 +18,8 @@ import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRender
 import com.pedro.library.generic.GenericStream
+import com.pedro.common.VideoCodec
+import com.pedro.encoder.utils.CodecUtil
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -131,6 +133,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         val videoHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
         val targetFps = intent?.getIntExtra(EXTRA_FPS, DEFAULT_FPS) ?: DEFAULT_FPS
+        val requestedCodec = intent?.getStringExtra(EXTRA_VIDEO_CODEC).orEmpty().ifBlank { "H.264" }
+        val requestedEncoder = intent?.getStringExtra(EXTRA_ENCODER_TYPE).orEmpty().ifBlank { "Auto" }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
@@ -160,6 +164,13 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 MicrophoneSource()
             )
             candidate.getGlInterface().setForceRender(true, targetFps)
+            candidate.setVideoCodec(if (requestedCodec.equals("H.265", true)) VideoCodec.H265 else VideoCodec.H264)
+            val codecType = when (requestedEncoder) {
+                "Hardware" -> CodecUtil.CodecType.HARDWARE
+                "Software" -> CodecUtil.CodecType.SOFTWARE
+                else -> CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND
+            }
+            candidate.forceCodecType(codecType, CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND)
 
             val prepared = candidate.prepareVideo(
                 videoWidth,
@@ -308,6 +319,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val EXTRA_HEIGHT = "broadcast_height"
         const val EXTRA_VIDEO_BITRATE = "broadcast_video_bitrate"
         const val EXTRA_FPS = "broadcast_fps"
+        const val EXTRA_VIDEO_CODEC = "broadcast_video_codec"
+        const val EXTRA_ENCODER_TYPE = "broadcast_encoder_type"
         const val PREFS = "geozen_broadcast"
         const val KEY_STATUS = "broadcast_status"
         const val KEY_MESSAGE = "broadcast_message"

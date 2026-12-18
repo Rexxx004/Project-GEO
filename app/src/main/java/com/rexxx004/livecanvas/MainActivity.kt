@@ -636,11 +636,20 @@ private fun GeoApp(
     var streamKey by remember { mutableStateOf(setupPrefs.getString("rtmp_key", "") ?: "") }
     var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
     var revealKey by remember { mutableStateOf(false) }
-    var outputResolution by remember { mutableStateOf("720p") }
-    var fps by remember { mutableStateOf("30") }
-    var bitrate by remember { mutableStateOf("4500") }
-    var codec by remember { mutableStateOf("H.264") }
-    var encoder by remember { mutableStateOf("Auto") }
+    var outputResolution by remember { mutableStateOf(setupPrefs.getString("output_resolution", "720p") ?: "720p") }
+    var fps by remember { mutableStateOf(setupPrefs.getString("output_fps", "30") ?: "30") }
+    var bitrate by remember { mutableStateOf(setupPrefs.getString("output_bitrate", "4500") ?: "4500") }
+    var codec by remember { mutableStateOf(setupPrefs.getString("output_codec", "H.264") ?: "H.264") }
+    var encoder by remember { mutableStateOf(setupPrefs.getString("output_encoder", "Auto") ?: "Auto") }
+    LaunchedEffect(outputResolution, fps, bitrate, codec, encoder) {
+        setupPrefs.edit()
+            .putString("output_resolution", outputResolution)
+            .putString("output_fps", fps)
+            .putString("output_bitrate", bitrate)
+            .putString("output_codec", codec)
+            .putString("output_encoder", encoder)
+            .apply()
+    }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
         capturePermissionGranted = approved
@@ -655,6 +664,8 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_HEIGHT, when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 })
                 .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
                 .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
+                .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
+                .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
             try {
                 context.startForegroundService(serviceIntent)
                 if (android.provider.Settings.canDrawOverlays(context)) {
