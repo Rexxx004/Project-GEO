@@ -1,6 +1,10 @@
 package com.geozen.live
 
 import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -12,8 +16,10 @@ import io.socket.client.Socket
 import org.json.JSONObject
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.IBinder
+import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -43,6 +49,7 @@ class FloatingMonitorService : Service() {
     private var latestEvent = "Belum ada event LIVE."
     private var viewerCount = 0
     private var likeTotal = 0L
+    private val eventHistory = ArrayDeque<String>()
     private val refreshTask = object : Runnable {
         override fun run() {
             if (expanded) refreshPanel()
@@ -56,6 +63,7 @@ class FloatingMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_HIDE) {
             removeViews()
+            stopForeground(true)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -63,6 +71,7 @@ class FloatingMonitorService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        startMonitorForeground()
         if (bubble == null) showBubble()
         connectEventRelay()
         mainHandler.removeCallbacks(refreshTask)
@@ -77,7 +86,7 @@ class FloatingMonitorService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 260 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(18); y = dp(260) }
 
     private fun showBubble() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -113,7 +122,15 @@ class FloatingMonitorService : Service() {
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (!dragged) togglePanel()
+                        if (!dragged) {
+                            togglePanel()
+                        } else {
+                            val screenWidth = resources.displayMetrics.widthPixels
+                            val screenHeight = resources.displayMetrics.heightPixels
+                            bp.x = if (bp.x + dp(27) < screenWidth / 2) dp(8) else (screenWidth - dp(62)).coerceAtLeast(0)
+                            bp.y = bp.y.coerceIn(dp(8), (screenHeight - dp(62)).coerceAtLeast(dp(8)))
+                            runCatching { windowManager.updateViewLayout(b, bp) }
+                        }
                         return true
                     }
                 }
@@ -163,10 +180,12 @@ class FloatingMonitorService : Service() {
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
         label("GEOZEN  •  LIVE MONITOR", 13f, Color.rgb(226, 190, 111), true)
-        label("Status: $status", 12f, if (status == "connected") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
+        label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
         label(message, 10f, Color.LTGRAY)
         label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
-        label(latestEvent, 10f, Color.LTGRAY)
+        label("EVENT TERBARU", 10f, Color.rgb(226, 190, 111), true)
+        if (eventHistory.isEmpty()) label("Belum ada event masuk.", 9f, Color.LTGRAY)
+        eventHistory.toList().asReversed().take(5).forEach { label("• $it", 9f, Color.LTGRAY) }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         row.addView(TextView(this).apply {
             text = "TUTUP PANEL"; textSize = 10f; setTextColor(Color.rgb(226, 190, 111))
@@ -240,6 +259,8 @@ class FloatingMonitorService : Service() {
                     }
                     mainHandler.post {
                         latestEvent = name + ": " + detail
+                        eventHistory.addLast(latestEvent)
+                        while (eventHistory.size > 20) eventHistory.removeFirst()
                         showEventPopup(latestEvent)
                         refreshPanel()
                     }
@@ -312,6 +333,34 @@ class FloatingMonitorService : Service() {
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
         panel = null; bubble = null; expanded = false
+        stopForeground(true)
+    }
+
+    private fun startMonitorForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "GEOZEN LIVE Monitor", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val openApp = PendingIntent.getActivity(
+            this, 4203, Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.presence_online)
+            .setContentTitle("GEOZEN • LIVE Monitor")
+            .setContentText("Memantau event LIVE dan menampilkan bubble di atas game.")
+            .setContentIntent(openApp)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -320,5 +369,7 @@ class FloatingMonitorService : Service() {
     companion object {
         const val ACTION_HIDE = "com.geozen.live.action.HIDE_MONITOR"
         const val ACTION_SHOW = "com.geozen.live.action.SHOW_MONITOR"
+        private const val CHANNEL_ID = "geozen_floating_monitor"
+        private const val NOTIFICATION_ID = 4203
     }
 }
