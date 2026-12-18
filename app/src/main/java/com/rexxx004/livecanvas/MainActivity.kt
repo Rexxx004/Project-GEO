@@ -1571,7 +1571,7 @@ private fun FloatingMonitorSettingsCard() {
         Column(Modifier.padding(12.dp)) {
             Text("FLOATING MONITOR & LIVE BUBBLE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             Text("Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali.", color = Muted, fontSize = 10.sp)
-            OverlaySettingsGroup("Gelembung LIVE", "Ukuran dan keterlihatan ikon GEOZEN yang mengambang.") {
+            MonitorSettingsGroup("Gelembung LIVE", "Ukuran dan keterlihatan ikon GEOZEN yang mengambang.") {
                 SettingSlider("Ukuran gelembung", bubbleSize, 42f, 82f, {
                     bubbleSize = it
                     prefs.edit().putInt("bubble_size_dp", it.toInt()).apply()
@@ -1581,7 +1581,7 @@ private fun FloatingMonitorSettingsCard() {
                     prefs.edit().putFloat("bubble_idle_alpha", it).apply()
                 }, "%", "Saat tidak disentuh, gelembung meredup sesuai nilai ini.")
             }
-            OverlaySettingsGroup("Notifikasi komentar, gift & follow", "Popup singkat yang muncul dekat gelembung saat event diterima.") {
+            MonitorSettingsGroup("Notifikasi komentar, gift & follow", "Popup singkat yang muncul dekat gelembung saat event diterima.") {
                 EventSetting("Tampilkan popup event", popupEnabled, "Matikan jika tidak ingin notifikasi kecil muncul di layar.") {
                     popupEnabled = it
                     prefs.edit().putBoolean("popup_enabled", it).apply()
@@ -1619,7 +1619,7 @@ private fun FloatingMonitorSettingsCard() {
                     prefs.edit().putFloat("popup_background_alpha", it).apply()
                 }, "%", "Latar lebih pekat membuat tulisan lebih kontras.")
             }
-            OverlaySettingsGroup("Panel master LIVE", "Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama.") {
+            MonitorSettingsGroup("Panel master LIVE", "Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama.") {
                 SettingSlider("Lebar panel", masterWidth, 280f, 520f, {
                     masterWidth = it
                     prefs.edit().putInt("master_width_dp", it.toInt()).apply()
@@ -1642,6 +1642,26 @@ private fun FloatingMonitorSettingsCard() {
                 }, " event", "Jumlah baris aktivitas yang ditampilkan sekaligus.", percentageIsFraction = false)
             }
             Text("Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun MonitorSettingsGroup(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by remember(title) { mutableStateOf(false) }
+    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.padding(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, color = Muted, fontSize = 9.sp)
+                }
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
+            }
+            if (expanded) {
+                Spacer(Modifier.height(7.dp))
+                content()
+            }
         }
     }
 }
