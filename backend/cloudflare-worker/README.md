@@ -102,6 +102,8 @@ the Node service environment:
 - `GEOZEN_CLOUDFLARE_RELAY_SECRET` — a random secret of at least 32 characters.
 - `GEOZEN_TIKTOK_OPEN_ID` — TikTok `open_id` belonging to the account monitored by this listener.
 
+For host queue controls to update the Node listener's in-memory queue as well, set the Worker variable `NODE_CONTROL_URL` to the public base URL of that Node service (without a trailing slash). The Node endpoint `/internal/relay/command` validates the same shared secret and the configured `GEOZEN_TIKTOK_OPEN_ID` before applying `host_skip`, `host_clear`, or `host_delete`. This bridge is optional until the Node service has a reachable HTTPS endpoint.
+
 Set the same secret in Cloudflare with `npx wrangler secret put RELAY_INGEST_SECRET`.
 The Node listener sends authenticated POST requests to `/v1/internal/live/event`.
 This bridge forwards event history, live stats, queue snapshots, song request
