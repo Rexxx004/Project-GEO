@@ -1046,7 +1046,6 @@ private fun GeoApp(
                 setupPrefs.edit().putString("language", code).apply()
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
-            onTikTokLogin = { onTikTokLogin() },
             onContinue = {
                 setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).apply()
                 setupComplete = true
@@ -2822,7 +2821,6 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onReque
 private fun GeozenFirstLaunchSetup(
     language: String,
     onLanguageChange: (String) -> Unit,
-    onTikTokLogin: () -> Unit,
     onContinue: () -> Unit
 ) {
     val isEnglish = language == "en"
@@ -2854,37 +2852,16 @@ private fun GeozenFirstLaunchSetup(
                     FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
                 }
                 Spacer(Modifier.height(18.dp))
-                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text(
-                            if (isEnglish) "TikTok account" else "Akun TikTok",
-                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
-                        )
-                        Text(
-                            if (isEnglish) "Connect your TikTok account securely in your browser. GEOZEN never asks for or stores your TikTok password."
-                            else "Hubungkan akun TikTok dengan aman melalui browser. GEOZEN tidak meminta atau menyimpan password TikTok.",
-                            color = Muted, fontSize = 11.sp
-                        )
-                        OutlinedButton(
-                            onClick = onTikTokLogin,
-                            enabled = true,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Language, null)
-                            Spacer(Modifier.width(7.dp))
-                            Text(if (isEnglish) "Continue with TikTok in browser" else "Lanjutkan dengan TikTok di browser")
-                        }
-                    }
-                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    if (isEnglish) "You can connect TikTok and manage app permissions later from Settings."
+                    else "Lu bisa menghubungkan TikTok dan mengatur izin aplikasi nanti melalui Pengaturan.",
+                    color = Muted, fontSize = 10.sp
+                )
                 Spacer(Modifier.height(14.dp))
                 Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isEnglish) "Finish setup" else "Selesaikan setup")
                 }
-                Text(
-                    if (isEnglish) "TikTok login and official LIVE authorization are not configured yet. GEOZEN can be explored in limited mode."
-                    else "Login TikTok dibuka melalui browser. Akses publikasi dan fitur LIVE tetap mengikuti izin resmi TikTok.",
-                    color = Muted, fontSize = 10.sp
-                )
             }
         }
     }
