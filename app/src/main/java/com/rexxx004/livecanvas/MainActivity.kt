@@ -1801,8 +1801,38 @@ private fun FloatingMonitorSettingsCard() {
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 18).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text("FLOATING MONITOR & LIVE BUBBLE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("FLOATING MONITOR & LIVE BUBBLE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text("Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali.", color = Muted, fontSize = 10.sp)
+            Surface(color = Color(0xFF101722), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("LIVE PREVIEW • SIMULASI", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(bubbleSize.dp).background(Color(0xFFE0B15A).copy(alpha = bubbleIdleAlpha), RoundedCornerShape(50)).border(1.dp, Accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.GraphicEq, "Live bubble preview", tint = Color(0xFF151923), modifier = Modifier.size((bubbleSize * .48f).dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Surface(color = Color(0xEE171E2A).copy(alpha = popupBackground), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(.96f)) {
+                                Column(Modifier.padding(8.dp)) {
+                                    if (popupEnabled && popupComments) Text("Komentar • @viewer: Halo bre!", color = Color.White.copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (popupEnabled && popupGifts) Text("Gift • @viewer mengirim Rose", color = Color(0xFFFFD27A).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (popupEnabled && popupFollows) Text("Follow • @viewer mengikuti", color = Color(0xFF80D6A2).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (!popupEnabled || (!popupComments && !popupGifts && !popupFollows)) Text("Popup event disembunyikan", color = Muted, fontSize = 9.sp)
+                                }
+                            }
+                            Text("Durasi ${popupDuration.toInt()} dtk • lebar ${popupWidth.toInt()} dp", color = Muted, fontSize = 8.sp)
+                        }
+                    }
+                    Surface(color = Color(0xEE171E2A).copy(alpha = masterOpacity), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("GEOZEN • LIVE MONITOR", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("Komentar masuk: Halo, suaranya jelas!", color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
+                            Text("Gift: Rose  •  Follow: @viewer", color = Color.White.copy(alpha = .85f), fontSize = masterTextSize.sp, maxLines = 1)
+                            Text("Preview ${maxEvents.toInt()} event • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp", color = Muted, fontSize = 8.sp)
+                        }
+                    }
+                    Text("Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan.", color = Muted, fontSize = 8.sp)
+                }
+            }
             MonitorSettingsGroup("Gelembung LIVE", "Ukuran dan keterlihatan ikon GEOZEN yang mengambang.") {
                 SettingSlider("Ukuran gelembung", bubbleSize, 42f, 82f, {
                     bubbleSize = it
@@ -1885,8 +1915,8 @@ private fun MonitorSettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = UiText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text(description, color = Muted, fontSize = 9.sp)
+                    Text(title, color = UiText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, color = Muted, fontSize = 11.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
             }
@@ -2615,7 +2645,7 @@ private fun OverlaySettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(description, color = Muted, fontSize = 9.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
