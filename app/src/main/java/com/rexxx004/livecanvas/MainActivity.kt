@@ -865,6 +865,48 @@ private fun GeoApp(
             delay(250)
         }
     }
+    LaunchedEffect(Unit) {
+        val remoteQueuePrefs = context.getSharedPreferences("geozen_remote_queue", android.content.Context.MODE_PRIVATE)
+        var lastSnapshotAt = remoteQueuePrefs.getLong("updated_at", 0L)
+        while (true) {
+            val updatedAt = remoteQueuePrefs.getLong("updated_at", 0L)
+            if (updatedAt > lastSnapshotAt) {
+                lastSnapshotAt = updatedAt
+                val raw = remoteQueuePrefs.getString("snapshot", null)
+                if (!raw.isNullOrBlank()) {
+                    runCatching {
+                        val snapshot = JSONObject(raw)
+                        val remoteCurrent = snapshot.optJSONObject("current")
+                        val remoteItems = snapshot.optJSONArray("queue") ?: org.json.JSONArray()
+                        songQueue.clear()
+                        for (i in 0 until remoteItems.length()) {
+                            val item = remoteItems.optJSONObject(i) ?: continue
+                            songQueue.add(SongRequest(
+                                item.optString("title", "Unknown track"),
+                                item.optString("artist", "Unknown artist"),
+                                item.optString("requester", "LIVE viewer"),
+                                ""
+                            ))
+                        }
+                        songNowPlaying = remoteCurrent?.let { item ->
+                            SongRequest(
+                                item.optString("title", "Unknown track"),
+                                item.optString("artist", "Unknown artist"),
+                                item.optString("requester", "LIVE viewer"),
+                                ""
+                            )
+                        }
+                        if (songNowPlaying != null) {
+                            songCommandResult = "Queue LIVE tersinkron. Audio belum tersedia dari hasil pencarian YouTube."
+                        } else if (songQueue.isEmpty()) {
+                            songCommandResult = "Queue LIVE kosong."
+                        }
+                    }
+                }
+            }
+            delay(400)
+        }
+    }
     val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
