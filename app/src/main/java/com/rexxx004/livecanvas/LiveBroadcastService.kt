@@ -181,8 +181,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 AUDIO_SAMPLE_RATE,
                 true,
                 AUDIO_BITRATE,
-                echoCanceler = true,
-                noiseSuppressor = true
+                echoCanceler = prefs.getBoolean(KEY_ECHO_CANCELLATION, true),
+                noiseSuppressor = prefs.getBoolean(KEY_NOISE_SUPPRESSION, true)
             )
 
             if (!prepared) {
@@ -329,6 +329,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MIC_VOLUME = "broadcast_mic_volume"
         const val KEY_GAME_VOLUME = "broadcast_game_volume"
         const val KEY_MUSIC_VOLUME = "broadcast_music_volume"
+        const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
+        const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
         const val EXTRA_AUDIO_TARGET = "audio_target"
         const val EXTRA_AUDIO_LEVEL = "audio_level"
