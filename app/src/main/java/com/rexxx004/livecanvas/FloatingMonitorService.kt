@@ -57,6 +57,8 @@ class FloatingMonitorService : Service() {
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var bubbleAttached = false
+    private var panelAttached = false
     private var socket: Socket? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestEvent = "Belum ada event LIVE."
@@ -180,6 +182,7 @@ class FloatingMonitorService : Service() {
             }
         })
         windowManager.addView(b, bp)
+        bubbleAttached = true
         scheduleBubbleDim()
     }
 
@@ -188,11 +191,37 @@ class FloatingMonitorService : Service() {
         mainHandler.postDelayed(bubbleIdleTask, 4500L)
     }
 
+    private fun hideBubble() {
+        bubble?.let { if (bubbleAttached) runCatching { windowManager.removeView(it) } }
+        bubbleAttached = false
+        mainHandler.removeCallbacks(bubbleIdleTask)
+    }
+
+    private fun showBubbleAgain() {
+        val view = bubble ?: return
+        val lp = bubbleParams ?: return
+        if (!bubbleAttached) runCatching { windowManager.addView(view, lp); bubbleAttached = true; scheduleBubbleDim() }
+    }
+
+    private fun hideMasterForSubpanel() {
+        panel?.let { if (panelAttached) runCatching { windowManager.removeView(it) } }
+        panelAttached = false
+    }
+
+    private fun restoreMasterAfterSubpanel() {
+        if (!expanded) return
+        val view = panel ?: return
+        val lp = panelParams ?: return
+        if (!panelAttached) runCatching { windowManager.addView(view, lp); panelAttached = true }
+    }
+
     private fun hidePanel() {
         panel?.let { runCatching { windowManager.removeView(it) } }
+        panelAttached = false
         panel = null
         panelContent = null
         expanded = false
+        showBubbleAgain()
     }
 
     private fun formatLiveEvent(eventData: JSONObject): String {
@@ -238,6 +267,7 @@ class FloatingMonitorService : Service() {
         if (expanded) {
             hidePanel()
         } else {
+            hideBubble()
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -276,12 +306,15 @@ class FloatingMonitorService : Service() {
                     } else false
                 }
                 windowManager.addView(content, panelParams)
+                panelAttached = true
                 expanded = true
             } catch (error: Exception) {
                 runCatching { windowManager.removeView(content) }
                 panel = null
                 panelContent = null
+                panelAttached = false
                 expanded = false
+                showBubbleAgain()
                 Toast.makeText(
                     this,
                     "Floating Monitor gagal dibuka: ${error.message ?: "kesalahan overlay"}",
