@@ -214,6 +214,8 @@ class FloatingMonitorService : Service() {
             if (lp.width != bubbleSize || lp.height != bubbleSize) {
                 lp.width = bubbleSize
                 lp.height = bubbleSize
+                lp.x = lp.x.coerceIn(dp(8), (resources.displayMetrics.widthPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
+                lp.y = lp.y.coerceIn(dp(8), (resources.displayMetrics.heightPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
                 bubble?.let { view -> if (bubbleAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
             }
         }
@@ -232,6 +234,8 @@ class FloatingMonitorService : Service() {
                 if (lp.width != width || lp.height != height) {
                     lp.width = width
                     lp.height = height
+                    lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+                    lp.y = lp.y.coerceIn(dp(8), (screenHeight - height - dp(8)).coerceAtLeast(dp(8)))
                     panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
                 }
             }
@@ -1184,7 +1188,7 @@ class FloatingMonitorService : Service() {
                     }
                     eventHistory.addLast(formatLiveEvent(item))
                 }
-                while (eventHistory.size > 20) eventHistory.removeFirst()
+                while (eventHistory.size > 50) eventHistory.removeFirst()
                 latestEvent = eventHistory.lastOrNull() ?: "Belum ada event LIVE."
                 refreshPanel()
             }
@@ -1229,7 +1233,7 @@ class FloatingMonitorService : Service() {
                     .putLong("updated_at", System.currentTimeMillis())
                     .apply()
                 eventHistory.addLast(latestEvent)
-                while (eventHistory.size > 20) eventHistory.removeFirst()
+                while (eventHistory.size > 50) eventHistory.removeFirst()
                 showEventPopup(latestEvent, type)
                 refreshPanel()
             }
