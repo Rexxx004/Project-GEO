@@ -183,6 +183,12 @@ class FloatingMonitorService : Service() {
         label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
         label(message, 10f, Color.LTGRAY)
         label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
+        val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
+        val elapsedSeconds = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
+        val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds % 3600) / 60, elapsedSeconds % 60)
+        val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
+        label("Durasi LIVE: $duration", 10f, Color.LTGRAY)
+        label("Bitrate: " + if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia", 10f, Color.LTGRAY)
         label("EVENT TERBARU", 10f, Color.rgb(226, 190, 111), true)
         if (eventHistory.isEmpty()) label("Belum ada event masuk.", 9f, Color.LTGRAY)
         eventHistory.toList().asReversed().take(5).forEach { label("• $it", 9f, Color.LTGRAY) }
