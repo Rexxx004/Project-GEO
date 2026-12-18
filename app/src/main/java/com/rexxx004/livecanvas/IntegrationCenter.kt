@@ -330,7 +330,14 @@ fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String
                     downloadMbps = null
                     pingMs = null
                     scope.launch {
-                        deviceReport = withContext(Dispatchers.Default) { onDeviceTest() }
+                        val scan = withContext(Dispatchers.Default) { runCatching { onDeviceTest() } }
+                        if (scan.isFailure) {
+                            result = "Pemeriksaan perangkat gagal: " + (scan.exceptionOrNull()?.message ?: "tidak dapat membaca encoder")
+                            stage = "done"
+                            running = false
+                            return@launch
+                        }
+                        deviceReport = scan.getOrThrow()
                         stage = "network"
                         result = "Kompatibilitas selesai. Melanjutkan tes upload dan download…"
                         val test = withContext(Dispatchers.IO) {
@@ -386,14 +393,21 @@ fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String
                             uploadMbps = up
                             pingMs = ping
                             val safe = (up * 0.65).coerceAtMost(8.0)
+                            val h264Lines = deviceReport.dropWhile { !it.startsWith("H.264:") }.drop(1).takeWhile { !it.startsWith("H.265:") }
+                            val supports480 = h264Lines.any { it.contains("480p30=yes") }
+                            val supports720 = h264Lines.any { it.contains("720p30=yes") }
+                            val supports1080 = h264Lines.any { it.contains("1080p30=yes") }
+                            val supports72060 = h264Lines.any { it.contains("720p60=yes") }
                             val rec = when {
-                                safe >= 4.5 -> Triple("1080p", "30", (safe * 1000).toInt().coerceIn(3000, 6000).toString())
-                                safe >= 2.0 -> Triple("720p", "30", (safe * 1000).toInt().coerceIn(1500, 3000).toString())
-                                safe >= 1.0 -> Triple("480p", "30", (safe * 1000).toInt().coerceIn(800, 1500).toString())
+                                safe >= 4.5 && supports1080 -> Triple("1080p", "30", (safe * 1000).toInt().coerceIn(3000, 6000).toString())
+                                safe >= 2.0 && supports720 -> Triple("720p", "30", (safe * 1000).toInt().coerceIn(1500, 3000).toString())
+                                supports480 -> Triple("480p", "30", (safe * 1000).toInt().coerceIn(700, 1500).toString())
+                                supports720 -> Triple("720p", "30", (safe * 1000).toInt().coerceIn(1000, 2000).toString())
                                 else -> Triple("480p", "24", "700")
                             }
+                            val fpsNote = if (supports72060) " Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil." else ""
                             onRecommendation(rec.first, rec.second, rec.third)
-                            result = "Tes selesai. Rekomendasi memakai 65% upload terukur sebagai cadangan; pilihan akhir tetap dibatasi encoder HP."
+                            result = "Tes selesai. Rekomendasi dibatasi kemampuan H.264 yang terdeteksi dan memakai 65% upload sebagai cadangan.$fpsNote"
                         } else {
                             result = "Tes jaringan gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
                         }
