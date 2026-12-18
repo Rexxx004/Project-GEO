@@ -14,6 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 import io.socket.client.IO
 import io.socket.client.Socket
 import org.json.JSONObject
+import org.json.JSONArray
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -158,6 +159,27 @@ class FloatingMonitorService : Service() {
             }
         })
         windowManager.addView(b, bp)
+    }
+
+    private fun formatLiveEvent(eventData: JSONObject): String {
+        val type = eventData.optString("type", "event")
+        val name = eventData.optString("nickname", eventData.optString("username", "Penonton"))
+        val detail = when (type) {
+            "comment" -> eventData.optString("text", "")
+            "gift" -> "mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1) +
+                if (eventData.optInt("diamondCount", 0) > 0) " • " + eventData.optInt("diamondCount") + " diamond" else ""
+            "gift_combo" -> "combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
+            "follow" -> "mulai mengikuti"
+            "share" -> "membagikan LIVE"
+            "join" -> "bergabung"
+            "like" -> "memberi like"
+            "question" -> "bertanya: " + eventData.optString("text", "")
+            "subscribe" -> "berlangganan"
+            "emote" -> "mengirim emote"
+            "social" -> eventData.optString("text", "aktivitas sosial")
+            else -> eventData.optString("text", type)
+        }
+        return "$name: $detail"
     }
 
     private fun loadAvatarIntoBubble(target: ImageView, url: String) {
@@ -408,31 +430,30 @@ class FloatingMonitorService : Service() {
                         refreshPanel()
                     }
                 }
+                on("live_history") { args ->
+                    val history = args.firstOrNull() as? JSONArray ?: return@on
+                    mainHandler.post {
+                        eventHistory.clear()
+                        for (index in (history.length() - 1 downTo 0)) {
+                            val item = history.optJSONObject(index) ?: continue
+                            if (item.optString("type") == "viewer") continue
+                            eventHistory.addLast(formatLiveEvent(item))
+                        }
+                        while (eventHistory.size > 20) eventHistory.removeFirst()
+                        latestEvent = eventHistory.lastOrNull() ?: "Belum ada event LIVE."
+                        refreshPanel()
+                    }
+                }
                 on("live_event") { args ->
                     val eventData = args.firstOrNull() as? JSONObject ?: return@on
                     val type = eventData.optString("type", "event")
-                    val name = eventData.optString("nickname", eventData.optString("username", "Penonton"))
-                    val detail = when (type) {
-                        "comment" -> eventData.optString("text", "")
-                        "gift" -> "mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1) + if (eventData.optInt("diamondCount", 0) > 0) " • " + eventData.optInt("diamondCount") + " diamond" else ""
-                        "gift_combo" -> "combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
-                        "follow" -> "mulai mengikuti"
-                        "share" -> "membagikan LIVE"
-                        "join" -> "bergabung"
-                        "like" -> "memberi like"
-                        "question" -> "bertanya: " + eventData.optString("text", "")
-                        "subscribe" -> "berlangganan"
-                        "emote" -> "mengirim emote"
-                        "social" -> eventData.optString("text", "aktivitas sosial")
-                        else -> eventData.optString("text", type)
-                    }
                     mainHandler.post {
                         if (type == "viewer") {
                             if (!eventData.isNull("viewerCount")) viewerCount = eventData.optInt("viewerCount", viewerCount)
                             refreshPanel()
                             return@post
                         }
-                        latestEvent = name + ": " + detail
+                        latestEvent = formatLiveEvent(eventData)
                         eventHistory.addLast(latestEvent)
                         while (eventHistory.size > 20) eventHistory.removeFirst()
                         showEventPopup(latestEvent)
