@@ -613,8 +613,10 @@ private fun GeoApp(
             .putBoolean("microphone_granted", grants[android.Manifest.permission.RECORD_AUDIO] == true)
             .putBoolean("notifications_granted", Build.VERSION.SDK_INT < 33 || grants["android.permission.POST_NOTIFICATIONS"] == true)
             .apply()
+        permissionRefreshKey++
     }
-    val overlaySettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    var permissionRefreshKey by remember { mutableIntStateOf(0) }
+    val overlaySettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefreshKey++ }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
     var resolutionDialog by remember { mutableStateOf(false) }
@@ -641,13 +643,15 @@ private fun GeoApp(
     var bitrate by remember { mutableStateOf(setupPrefs.getString("output_bitrate", "4500") ?: "4500") }
     var codec by remember { mutableStateOf(setupPrefs.getString("output_codec", "H.264") ?: "H.264") }
     var encoder by remember { mutableStateOf(setupPrefs.getString("output_encoder", "Auto") ?: "Auto") }
-    LaunchedEffect(outputResolution, fps, bitrate, codec, encoder) {
+    var qualityMode by remember { mutableStateOf(setupPrefs.getString("quality_mode", "Automatic") ?: "Automatic") }
+    LaunchedEffect(outputResolution, fps, bitrate, codec, encoder, qualityMode) {
         setupPrefs.edit()
             .putString("output_resolution", outputResolution)
             .putString("output_fps", fps)
             .putString("output_bitrate", bitrate)
             .putString("output_codec", codec)
             .putString("output_encoder", encoder)
+            .putString("quality_mode", qualityMode)
             .apply()
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -782,11 +786,6 @@ private fun GeoApp(
         }
     }
     var audioMixerExpanded by remember { mutableStateOf(false) }
-    var micFiltersExpanded by remember { mutableStateOf(false) }
-    var noiseReductionMode by remember { mutableStateOf("Medium") }
-    var noiseGateMode by remember { mutableStateOf("Off") }
-    var compressorMode by remember { mutableStateOf("Off") }
-    var micAmplifierMode by remember { mutableStateOf("Off") }
     val songQueue = remember { mutableStateListOf<SongRequest>() }
     var songNowPlaying by remember { mutableStateOf<SongRequest?>(null) }
     var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
@@ -1333,13 +1332,14 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         AppPermissionSettingsCard(
                             language = selectedLanguage,
+                            refreshKey = permissionRefreshKey,
                             onRequestRuntimePermissions = {
                                 val required = buildList {
                                     add(android.Manifest.permission.CAMERA)
                                     add(android.Manifest.permission.RECORD_AUDIO)
                                     if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
                                 }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
-                                if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray())
+                                if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray()) else permissionRefreshKey++
                             },
                             onOpenOverlaySettings = {
                                 val intent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
@@ -1386,10 +1386,25 @@ private fun GeoApp(
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 DeviceRuntimePanel()
+                                Text("Mode kualitas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Mode ini langsung mengubah resolusi, FPS, dan bitrate output. Automatic memakai rekomendasi tes jaringan jika tersedia; jika belum, memakai profil konservatif 720p30.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    listOf("Automatic", "Light", "Heavy").forEach { mode ->
+                                        FilterChip(selected = qualityMode == mode, onClick = {
+                                            qualityMode = mode
+                                            when (mode) {
+                                                "Automatic" -> { outputResolution = if (hasNetworkRecommendation) recommendedResolution else "720p"; fps = if (hasNetworkRecommendation) recommendedFps else "30"; bitrate = if (hasNetworkRecommendation) recommendedBitrate else "2500" }
+                                                "Light" -> { outputResolution = "480p"; fps = "30"; bitrate = "1200" }
+                                                "Heavy" -> { outputResolution = "1080p"; fps = "30"; bitrate = "4500" }
+                                            }
+                                        }, label = { Text(mode) })
+                                    }
+                                }
+                                Divider(color = Color(0xFF30394A))
                                 Text("Resolusi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Menentukan detail gambar dan beban pemrosesan. Resolusi lebih tinggi memakai lebih banyak sumber daya dan bitrate.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("480p", "720p", "1080p").forEach { option ->
-                                    FilterChip(outputResolution == option, { outputResolution = option }, label = { Text(option) })
+                                    FilterChip(outputResolution == option, { outputResolution = option; qualityMode = "Custom" }, label = { Text(option) })
                                 } }
                                 Text(when (outputResolution) {
                                     "480p" -> "480p • Paling ringan; cocok untuk perangkat terbatas atau jaringan kurang stabil."
@@ -1400,12 +1415,12 @@ private fun GeoApp(
                                 Text("Frame rate (FPS)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Jumlah frame per detik. FPS tinggi membuat gerakan lebih halus, tetapi encoder bekerja lebih berat.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("30", "60").forEach { option ->
-                                    FilterChip(fps == option, { fps = option }, label = { Text("$option FPS") })
+                                    FilterChip(fps == option, { fps = option; qualityMode = "Custom" }, label = { Text("$option FPS") })
                                 } }
                                 Text(if (fps == "30") "30 FPS • Pilihan aman untuk mayoritas live dan lebih hemat sumber daya." else "60 FPS • Gerakan lebih halus untuk game cepat, tetapi beban pemrosesan dan bitrate meningkat.", color = Muted, fontSize = 10.sp)
                                 Text("Bitrate (kbps)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Data video per detik. Terlalu rendah membuat gambar pecah; terlalu tinggi bisa membebani upload dan menyebabkan buffering.", color = Muted, fontSize = 10.sp)
-                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Contoh awal: 2500–4500 kbps untuk 720p30. Sesuaikan dengan upload stabil dan batas platform.") })
+                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5); qualityMode = "Custom" }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Contoh awal: 2500–4500 kbps untuk 720p30. Sesuaikan dengan upload stabil dan batas platform.") })
                                 Divider(color = Color(0xFF30394A))
                                 Text("Codec", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("H.264", "H.265").forEach { option -> FilterChip(codec == option, { codec = option }, label = { Text(option) }) } }
@@ -1488,39 +1503,10 @@ private fun GeoApp(
                                         micVolume = level
                                         applyMixerLevel("microphone", level)
                                     })
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Microphone filters", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                        TextButton(onClick = { micFiltersExpanded = !micFiltersExpanded }) {
-                                            Text(if (micFiltersExpanded) "Tutup" else "Atur")
-                                            Icon(if (micFiltersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
-                                        }
-                                    }
-                                    if (micFiltersExpanded) {
-                                        @Composable
-                                        fun filterMode(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
-                                            var expanded by remember(label) { mutableStateOf(false) }
-                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                                Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                                Box {
-                                                    OutlinedButton(onClick = { expanded = true }) {
-                                                        Text(value, fontSize = 11.sp)
-                                                        Icon(Icons.Default.ArrowDropDown, null)
-                                                    }
-                                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                        options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        filterMode("Noise Reduction", noiseReductionMode, listOf("Automatic", "Low", "Medium", "High", "Off")) { noiseReductionMode = it }
-                                        Divider(color = Color(0xFF30394A))
-                                        filterMode("Noise Gate", noiseGateMode, listOf("Automatic", "Low", "Medium", "High", "Off")) { noiseGateMode = it }
-                                        Divider(color = Color(0xFF30394A))
-                                        filterMode("Compressor", compressorMode, listOf("Light", "Medium", "Strong", "Off")) { compressorMode = it }
-                                        Divider(color = Color(0xFF30394A))
-                                        filterMode("Microphone Amplifier", micAmplifierMode, listOf("Off", "Low", "Medium", "High")) { micAmplifierMode = it }
-                                        Text("Pilihan filter tersimpan sebagai pengaturan UI. DSP audio nyata belum aktif.", color = Muted, fontSize = 10.sp)
-                                    }
+                                    Text(
+                                        "Pemrosesan mikrofon: echo cancellation dan noise suppression bawaan Android/encoder diaktifkan saat menyiapkan audio. Noise gate, compressor, dan amplifier khusus belum didukung engine, jadi tidak ditampilkan sebagai kontrol palsu.",
+                                        color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp)
+                                    )
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                                     mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it; mixerDragging = true }, { mixerDragging = false; applyMixerLevel("game", it) }, {
                                         val nextMuted = !gameMuted
@@ -2566,8 +2552,9 @@ private fun GeozenSplashScreen() {
 }
 
 @Composable
-private fun AppPermissionSettingsCard(language: String, onRequestRuntimePermissions: () -> Unit, onOpenOverlaySettings: () -> Unit) {
+private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onRequestRuntimePermissions: () -> Unit, onOpenOverlaySettings: () -> Unit) {
     val context = LocalContext.current
+    @Suppress("UNUSED_VARIABLE") val permissionRefresh = refreshKey
     val isEnglish = language == "en"
     val cameraGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
