@@ -1028,7 +1028,7 @@ private fun GeoApp(
                 }
             }
         }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).then(if (tab == "Editor" && immersiveEditor) Modifier else Modifier.padding(horizontal = 15.dp, vertical = 10.dp))) {
+            Column(Modifier.fillMaxSize().padding(pad).then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
                 if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("GEOZEN STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
@@ -1809,7 +1809,7 @@ private fun SongRequestScreen(
     onPickLocal: () -> Unit, onRunCommand: () -> Unit
 ) {
     var roleMenu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
         Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text("Command penonton dan antrean lagu.", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
