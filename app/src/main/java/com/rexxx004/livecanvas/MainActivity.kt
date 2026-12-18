@@ -1282,7 +1282,12 @@ private fun GeoApp(
                                         }
                                     }
                                 }
-                                command == LiveChatCommand.Skip -> if (privileged) playNextSong() else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
+                                command == LiveChatCommand.Skip -> if (privileged) {
+                                    if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                                        songCommandResult = "Perintah next dikirim ke antrean LIVE."
+                                    } else playNextSong()
+                                } else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
                                 command == LiveChatCommand.Pause -> if (privileged && songPlayer != null) {
                                     runCatching { songPlayer?.pause() }
                                     songPlaying = false
@@ -1296,8 +1301,15 @@ private fun GeoApp(
                                 command == LiveChatCommand.ShowQueue -> songCommandResult = "Antrean: ${songQueue.size} lagu."
                                 command == LiveChatCommand.NowPlaying -> songCommandResult = songNowPlaying?.let { "Sedang dipilih: ${it.title} — ${it.artist}" } ?: "Belum ada lagu aktif."
                                 command == LiveChatCommand.ClearQueue -> if (privileged) {
-                                    songQueue.clear()
-                                    songCommandResult = "Antrean request dikosongkan."
+                                    if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_CLEAR))
+                                        songCommandResult = "Perintah kosongkan antrean dikirim ke LIVE."
+                                    } else {
+                                        songQueue.clear()
+                                        stopSongPlayer()
+                                        songNowPlaying = null
+                                        songCommandResult = "Antrean lokal dikosongkan."
+                                    }
                                 } else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
                                 command == LiveChatCommand.Help -> songCommandResult = "!play Judul Lagu • !req Judul Lagu • !skip • !pause • !resume • !queue • !np • !clear"
                             }
