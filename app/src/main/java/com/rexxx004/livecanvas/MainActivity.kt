@@ -827,6 +827,44 @@ private fun GeoApp(
         songNowPlaying = previous
         startSongPlayback(previous)
     }
+    LaunchedEffect(Unit) {
+        val commandPrefs = context.getSharedPreferences("geozen_song_commands", android.content.Context.MODE_PRIVATE)
+        var lastCommandAt = commandPrefs.getLong("issued_at", 0L)
+        while (true) {
+            val issuedAt = commandPrefs.getLong("issued_at", 0L)
+            if (issuedAt > lastCommandAt) {
+                lastCommandAt = issuedAt
+                when (commandPrefs.getString("action", "")) {
+                    "skip" -> {
+                        playNextSong()
+                        songCommandResult = "Command LIVE: lanjut ke lagu berikutnya."
+                    }
+                    "clear" -> {
+                        songQueue.clear()
+                        stopSongPlayer()
+                        songNowPlaying = null
+                        songCommandResult = "Command LIVE: antrean lokal dikosongkan."
+                    }
+                    "pause" -> {
+                        runCatching { songPlayer?.pause() }
+                        songPlaying = false
+                        songCommandResult = "Command LIVE: pemutaran dijeda."
+                    }
+                    "resume" -> {
+                        runCatching { songPlayer?.start() }
+                        songPlaying = songPlayer != null
+                        songCommandResult = if (songPlaying) "Command LIVE: pemutaran dilanjutkan." else "Tidak ada audio lokal untuk dilanjutkan."
+                    }
+                    "volume" -> {
+                        val level = commandPrefs.getFloat("value", 0.45f).coerceIn(0f, 1f)
+                        applyMusicVolume(level)
+                        songCommandResult = "Command LIVE: volume musik " + (level * 100f).toInt() + "%."
+                    }
+                }
+            }
+            delay(250)
+        }
+    }
     val localAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
