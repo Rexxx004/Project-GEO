@@ -121,6 +121,7 @@ private var Bg by mutableStateOf(Color(0xFF0B0F16))
 private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private var Muted by mutableStateOf(Color(0xFF929DB0))
+private var UiText by mutableStateOf(Color.White)
 private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
 
 private class Layer(val id: Int, val type: String) {
@@ -612,6 +613,7 @@ private fun GeoApp(
         Bg = if (darkThemeEnabled) Color(0xFF0B0F16) else Color(0xFFF4F6FA)
         Panel = if (darkThemeEnabled) Color(0xFF171E2A) else Color(0xFFFFFFFF)
         Muted = if (darkThemeEnabled) Color(0xFF929DB0) else Color(0xFF586477)
+        UiText = if (darkThemeEnabled) Color.White else Color(0xFF18202C)
     }
     var accentColorName by remember { mutableStateOf(setupPrefs.getString("accent_color", "Amber") ?: "Amber") }
     LaunchedEffect(accentColorName) {
@@ -1715,7 +1717,7 @@ private fun AppUpdateCard() {
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("VERSI & PEMBARUAN", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = UiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text(status, color = Muted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { checkUpdate() }, enabled = !checking, modifier = Modifier.weight(1f)) {
@@ -1843,7 +1845,7 @@ private fun MonitorSettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = UiText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text(description, color = Muted, fontSize = 9.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
