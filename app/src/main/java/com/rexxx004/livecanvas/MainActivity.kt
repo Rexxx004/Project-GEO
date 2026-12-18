@@ -2141,7 +2141,7 @@ private fun SongRequestScreen(
                 }
                 Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..20f, steps = 18)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cooldown per viewer", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text("Cooldown per viewer (lokal)", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
                     Text("$cooldown detik", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, steps = 23)
@@ -2152,6 +2152,7 @@ private fun SongRequestScreen(
                     }
                     Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates)
                 }
+                Text("Batas antrean, cooldown, dan duplikat disimpan di perangkat untuk simulasi. Backend LIVE saat ini memakai batas server sendiri dan belum menerima pengaturan ini dari aplikasi.", color = Muted, fontSize = 9.sp)
             }
         }
 
