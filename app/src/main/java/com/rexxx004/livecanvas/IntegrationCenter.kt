@@ -274,6 +274,7 @@ private fun CustomWebhookManager() {
 @Composable
 fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String, String, String) -> Unit) {
     var running by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf("idle") }
     var result by remember { mutableStateOf<String?>(null) }
     var uploadMbps by remember { mutableStateOf<Double?>(null) }
     var downloadMbps by remember { mutableStateOf<Double?>(null) }
@@ -293,83 +294,124 @@ fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String
     }
     val scope = rememberCoroutineScope()
     Surface(color = IPanel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text("Network Test", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Urutan otomatis: pemeriksaan encoder perangkat, lalu throughput internet dan sinyal Wi-Fi. Ping berupa latensi HTTP perkiraan; jitter dan packet loss belum diukur.", color = IMuted, fontSize = 10.sp)
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("TES PERFORMA & KOMPATIBILITAS", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Satu proses berurutan: cek encoder dan resolusi yang didukung HP, lalu ukur upload/download dan latensi jaringan. Pengukuran ini bukan uji panas atau jaminan FPS saat LIVE.", color = IMuted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Upload", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
                 Metric("Download", downloadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
-                Metric("Ping", pingMs?.let { "$it ms" } ?: "—", Modifier.weight(1f))
+                Metric("Ping HTTP", pingMs?.let { "$it ms" } ?: "—", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Wi-Fi RSSI", wifiRssi?.let { "$it dBm" } ?: "—", Modifier.weight(1f))
-                Metric("Wi-Fi link", wifiLinkSpeed?.let { "$it Mbps" } ?: "—", Modifier.weight(1f))
+                Metric("Link Wi-Fi", wifiLinkSpeed?.let { "$it Mbps" } ?: "—", Modifier.weight(1f))
             }
             if (deviceReport.isNotEmpty()) {
-                Text("HASIL DEVICE TEST", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                deviceReport.forEach { Text(it, color = IMuted, fontSize = 10.sp) }
+                Text("KOMPATIBILITAS PERANGKAT", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                deviceReport.forEach { Text(it, color = IMuted, fontSize = 9.sp) }
             }
-            Button(onClick = {
-                deviceReport = onDeviceTest()
-                running = true
-                result = "Sedang menguji jaringan..."
-                scope.launch {
-                    val test = withContext(Dispatchers.IO) {
-                        runCatching {
-                            var pingTotal = 0L
-                            repeat(4) {
-                                val start = System.nanoTime()
-                                val c = URL("https://speed.cloudflare.com/__down?bytes=0").openConnection() as HttpURLConnection
-                                c.connectTimeout = 8000; c.readTimeout = 8000
-                                c.inputStream.use { it.readBytes() }
-                                c.disconnect()
-                                pingTotal += (System.nanoTime() - start) / 1_000_000
+            if (running) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(
+                    when (stage) {
+                        "device" -> "Tahap 1/2 • Memeriksa encoder, codec, dan ukuran video…"
+                        "network" -> "Tahap 2/2 • Pemeriksaan perangkat selesai. Menguji upload dan jaringan…"
+                        else -> "Menyiapkan tes…"
+                    },
+                    color = IAccent, fontSize = 10.sp
+                )
+            }
+            Button(
+                onClick = {
+                    running = true
+                    stage = "device"
+                    result = null
+                    uploadMbps = null
+                    downloadMbps = null
+                    pingMs = null
+                    scope.launch {
+                        deviceReport = withContext(Dispatchers.Default) { onDeviceTest() }
+                        stage = "network"
+                        result = "Kompatibilitas selesai. Melanjutkan tes upload dan download…"
+                        val test = withContext(Dispatchers.IO) {
+                            runCatching {
+                                var pingTotal = 0L
+                                repeat(4) {
+                                    val start = System.nanoTime()
+                                    val c = URL("https://speed.cloudflare.com/__down?bytes=0").openConnection() as HttpURLConnection
+                                    c.connectTimeout = 8000
+                                    c.readTimeout = 8000
+                                    c.inputStream.use { it.readBytes() }
+                                    c.disconnect()
+                                    pingTotal += (System.nanoTime() - start) / 1_000_000
+                                }
+                                val downBytes = 4_000_000
+                                val downStart = System.nanoTime()
+                                val down = URL("https://speed.cloudflare.com/__down?bytes=$downBytes").openConnection() as HttpURLConnection
+                                down.connectTimeout = 10000
+                                down.readTimeout = 20000
+                                val downloaded = down.inputStream.use { input ->
+                                    val buffer = ByteArray(32 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                    }
+                                    total
+                                }
+                                down.disconnect()
+                                val downSeconds = ((System.nanoTime() - downStart).coerceAtLeast(1)) / 1_000_000_000.0
+                                val payload = ByteArray(1_000_000)
+                                val upStart = System.nanoTime()
+                                val up = URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection
+                                up.requestMethod = "POST"
+                                up.doOutput = true
+                                up.connectTimeout = 10000
+                                up.readTimeout = 15000
+                                up.setRequestProperty("Content-Type", "application/octet-stream")
+                                up.setFixedLengthStreamingMode(payload.size)
+                                up.outputStream.use { it.write(payload) }
+                                val code = up.responseCode
+                                runCatching { up.inputStream?.close() }
+                                up.disconnect()
+                                if (code !in 200..299) error("Upload test HTTP $code")
+                                val upSeconds = ((System.nanoTime() - upStart).coerceAtLeast(1)) / 1_000_000_000.0
+                                Triple(downloaded * 8.0 / downSeconds / 1_000_000.0, payload.size * 8.0 / upSeconds / 1_000_000.0, pingTotal / 4)
                             }
-                            val downBytes = 4_000_000
-                            val downStart = System.nanoTime()
-                            val down = URL("https://speed.cloudflare.com/__down?bytes=$downBytes").openConnection() as HttpURLConnection
-                            down.connectTimeout = 10000; down.readTimeout = 15000
-                            val downloaded = down.inputStream.use { input -> val buffer = ByteArray(8192); var total = 0L; while (true) { val n = input.read(buffer); if (n < 0) break; total += n }; total }
-                            down.disconnect()
-                            val downSeconds = ((System.nanoTime() - downStart).coerceAtLeast(1)) / 1_000_000_000.0
-                            val payload = ByteArray(1_000_000)
-                            val upStart = System.nanoTime()
-                            val up = URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection
-                            up.requestMethod = "POST"; up.doOutput = true; up.connectTimeout = 10000; up.readTimeout = 15000
-                            up.setRequestProperty("Content-Type", "application/octet-stream")
-                            up.setFixedLengthStreamingMode(payload.size)
-                            up.outputStream.use { it.write(payload) }
-                            val code = up.responseCode
-                            up.inputStream?.close(); up.disconnect()
-                            if (code !in 200..299) error("Upload test HTTP $code")
-                            val upSeconds = ((System.nanoTime() - upStart).coerceAtLeast(1)) / 1_000_000_000.0
-                            Triple(downloaded * 8.0 / downSeconds / 1_000_000.0, payload.size * 8.0 / upSeconds / 1_000_000.0, pingTotal / 4)
                         }
+                        if (test.isSuccess) {
+                            val (down, up, ping) = test.getOrThrow()
+                            downloadMbps = down
+                            uploadMbps = up
+                            pingMs = ping
+                            val safe = (up * 0.65).coerceAtMost(8.0)
+                            val rec = when {
+                                safe >= 4.5 -> Triple("1080p", "30", (safe * 1000).toInt().coerceIn(3000, 6000).toString())
+                                safe >= 2.0 -> Triple("720p", "30", (safe * 1000).toInt().coerceIn(1500, 3000).toString())
+                                safe >= 1.0 -> Triple("480p", "30", (safe * 1000).toInt().coerceIn(800, 1500).toString())
+                                else -> Triple("480p", "24", "700")
+                            }
+                            onRecommendation(rec.first, rec.second, rec.third)
+                            result = "Tes selesai. Rekomendasi memakai 65% upload terukur sebagai cadangan; pilihan akhir tetap dibatasi encoder HP."
+                        } else {
+                            result = "Tes jaringan gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
+                        }
+                        stage = "done"
+                        running = false
                     }
-                    if (test.isSuccess) {
-                        val (down, up, ping) = test.getOrThrow()
-                        downloadMbps = down; uploadMbps = up; pingMs = ping
-                        val safe = (up * 0.65).coerceAtMost(8.0)
-                        val rec = when {
-                            safe >= 4.5 -> Triple("1080p", "30", (safe * 1000).toInt().coerceIn(3000, 6000).toString())
-                            safe >= 2.0 -> Triple("720p", "30", (safe * 1000).toInt().coerceIn(1500, 3000).toString())
-                            safe >= 1.0 -> Triple("480p", "30", (safe * 1000).toInt().coerceIn(800, 1500).toString())
-                            else -> Triple("480p", "24", "700")
-                        }
-                        onRecommendation(rec.first, rec.second, rec.third)
-                        result = "Tes selesai. Rekomendasi memakai 65% dari upload terukur sebagai cadangan."
-                    } else result = "Tes gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
-                    running = false
-                }
-            }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Testing device → Wi-Fi..." else "Mulai Tes Device + Wi-Fi")
+                },
+                enabled = !running,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Speed, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (running) "Sedang menguji…" else "Test Performa")
             }
             result?.let { Text(it, color = IMuted, fontSize = 10.sp) }
         }
     }
 }
-
 @Composable
 private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier) {
