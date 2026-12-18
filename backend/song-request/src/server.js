@@ -41,7 +41,26 @@ function requireHost(req, res, next) {
 }
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: allowedOrigins.length ? allowedOrigins : false, methods: ["GET", "POST"] } });
-io.use((socket, next) => safeEqual(socket.handshake.auth?.token || "", HOST_TOKEN) ? next() : next(new Error("unauthorized")));
+io.use(async (socket, next) => {
+  const token = String(socket.handshake.auth?.token || "");
+  if (safeEqual(token, HOST_TOKEN)) return next();
+  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\\/+$/, "");
+  if (!oauthBase || token.length < 32 || token.length > 256) return next(new Error("unauthorized"));
+  try {
+    const response = await fetch(oauthBase + "/v1/tiktok/session", {
+      method: "GET",
+      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return next(new Error("unauthorized"));
+    const session = await response.json();
+    if (session?.connected !== true || !session?.profile?.openId) return next(new Error("unauthorized"));
+    socket.data.geozenSession = { openId: String(session.profile.openId), displayName: String(session.profile.displayName || "") };
+    return next();
+  } catch {
+    return next(new Error("session_validation_unavailable"));
+  }
+});
 
 let queue = [];
 let current = null;
