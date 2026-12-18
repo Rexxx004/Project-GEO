@@ -40,6 +40,18 @@ class LiveBroadcastService : Service(), ConnectChecker {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
+            val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
+            val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 2f)
+            val key = when (target) { "microphone" -> KEY_MIC_VOLUME; "game" -> KEY_GAME_VOLUME; else -> null }
+            if (key != null) {
+                prefs.edit().putFloat(key, level).apply()
+                (stream?.audioSource as? MixAudioSource)?.let { source ->
+                    if (target == "microphone") source.microphoneVolume = level else source.internalVolume = level
+                }
+            }
+            return START_STICKY
+        }
 
         createNotificationChannel()
         val notification = buildNotification()
@@ -116,7 +128,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                candidate.changeAudioSource(MixAudioSource(activeProjection))
+                val mixSource = MixAudioSource(activeProjection)
+            mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 2f)
+            mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 2f)
+            candidate.changeAudioSource(mixSource)
             }
             stream = candidate
             setStatus("connecting", "Menghubungkan ke server siaran…")
@@ -231,6 +246,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MESSAGE = "broadcast_message"
         const val KEY_BITRATE = "broadcast_bitrate"
         const val KEY_STARTED_AT = "broadcast_started_at"
+        const val KEY_MIC_VOLUME = "broadcast_mic_volume"
+        const val KEY_GAME_VOLUME = "broadcast_game_volume"
+        const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
+        const val EXTRA_AUDIO_TARGET = "audio_target"
+        const val EXTRA_AUDIO_LEVEL = "audio_level"
         const val NOTIFICATION_ID = 4202
         private const val CHANNEL_ID = "geozen_broadcast"
         private const val DEFAULT_WIDTH = 720
