@@ -311,7 +311,7 @@ class FloatingMonitorService : Service() {
         bitrateLabel = TextView(this)
         updatePanelMetrics()
         // Keep the visible metric tiles in sync with the service callbacks.
-        statsLabel?.tag = viewerTile
+        statsLabel?.tag = arrayOf(viewerTile, likeTile)
         durationLabel?.tag = durationTile
         bitrateLabel?.tag = bitrateTile
 
@@ -500,8 +500,9 @@ class FloatingMonitorService : Service() {
         statusLabel?.setTextColor(if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY)
         messageLabel?.text = message
         statsLabel?.text = "Penonton (snapshot): $viewerCount  •  Likes: $likeTotal"
-        updateTile(statsLabel?.tag as? LinearLayout, viewerCount.toString())
-        val likesTile = statsLabel?.tag as? LinearLayout
+        val statTiles = statsLabel?.tag as? Array<*>
+        updateTile(statTiles?.getOrNull(0) as? LinearLayout, viewerCount.toString())
+        updateTile(statTiles?.getOrNull(1) as? LinearLayout, compactNumber(likeTotal))
         val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
         val elapsedSeconds = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
         val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds % 3600) / 60, elapsedSeconds % 60)
@@ -511,7 +512,6 @@ class FloatingMonitorService : Service() {
         val bitrateText = if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "—"
         bitrateLabel?.text = "Bitrate: $bitrateText"
         updateTile(bitrateLabel?.tag as? LinearLayout, bitrateText)
-        updateTile(likesTile?.tag as? LinearLayout, compactNumber(likeTotal))
     }
 
     private fun readSessionToken(): String? {
