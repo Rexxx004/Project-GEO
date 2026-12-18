@@ -61,6 +61,7 @@ class FloatingMonitorService : Service() {
     private var panelAttached = false
     private var activeSubpage: String? = null
     private var socket: Socket? = null
+    private var pendingHostSkip = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestEvent = "Belum ada event LIVE."
     private var viewerCount = 0
@@ -99,6 +100,14 @@ class FloatingMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_HOST_SKIP) {
+            if (socket?.connected() == true) socket?.emit("host_skip")
+            else {
+                pendingHostSkip = true
+                connectEventRelay()
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_HIDE) {
             removeViews()
             stopForeground(true)
@@ -1029,6 +1038,10 @@ class FloatingMonitorService : Service() {
                         latestEvent = "Terhubung ke relay LIVE."
                         relayLabel?.text = "Relay: terhubung"
                         relayLabel?.setTextColor(Color.rgb(100, 220, 150))
+                        if (pendingHostSkip) {
+                            pendingHostSkip = false
+                            socket?.emit("host_skip")
+                        }
                         refreshPanel()
                     }
                 }
@@ -1283,6 +1296,7 @@ class FloatingMonitorService : Service() {
 
     companion object {
         const val ACTION_HIDE = "com.geozen.live.action.HIDE_MONITOR"
+        const val ACTION_HOST_SKIP = "com.geozen.live.action.HOST_SKIP"
         const val ACTION_SHOW = "com.geozen.live.action.SHOW_MONITOR"
         private const val CHANNEL_ID = "geozen_floating_monitor"
         private const val NOTIFICATION_ID = 4203
