@@ -1579,7 +1579,7 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Text("Mic, audio game, dan musik menggunakan rentang 0–100%. Volume musik mengatur player GEOZEN yang sama dan audio playback diizinkan untuk ditangkap oleh mixer LIVE Android.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
+                        Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
                         SupportDeveloperSection()
                         Spacer(Modifier.height(12.dp))
