@@ -27,6 +27,7 @@ import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import androidx.activity.ComponentActivity
@@ -113,7 +114,45 @@ private fun scanDeviceCapabilities(): List<String> {
     inspect(MediaFormat.MIMETYPE_VIDEO_HEVC, "H.265")
     val aac = codecs.any { info -> info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_AUDIO_AAC, true) } }
     lines += "AAC audio encoder: ${if (aac) "tersedia" else "tidak ditemukan"}"
-    lines += "Catatan: hasil ini memeriksa dukungan codec, bukan uji performa atau suhu saat LIVE."
+
+    val h264Candidates = codecs.filter { info ->
+        info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) }
+    }.sortedBy { info ->
+        if (info.name.startsWith("OMX.google.", true) || info.name.startsWith("c2.android.", true)) 1 else 0
+    }
+    val smokeResult = h264Candidates.firstNotNullOfOrNull { info ->
+        val caps = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities }.getOrNull()
+            ?: return@firstNotNullOfOrNull null
+        val dimensions = listOf(720 to 1280, 1280 to 720).firstOrNull { (width, height) ->
+            runCatching { caps.areSizeAndRateSupported(width, height, 30.0) }.getOrDefault(false) &&
+                caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        } ?: return@firstNotNullOfOrNull null
+        val result = runCatching {
+            val codec = MediaCodec.createByCodecName(info.name)
+            var inputSurface: android.view.Surface? = null
+            var started = false
+            try {
+                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, dimensions.first, dimensions.second).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                }
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                inputSurface = codec.createInputSurface()
+                codec.start()
+                started = true
+                "berhasil • ${dimensions.first}×${dimensions.second} @30 FPS • ${info.name}"
+            } finally {
+                if (started) runCatching { codec.stop() }
+                runCatching { inputSurface?.release() }
+                runCatching { codec.release() }
+            }
+        }.getOrElse { "gagal • ${info.name}: ${it.message ?: "konfigurasi ditolak"}" }
+        return@firstNotNullOfOrNull result
+    }
+    lines += "Uji encoder H.264 configure/start: ${smokeResult ?: "tidak ada encoder surface 720p30 yang cocok"}"
+    lines += "Catatan: uji encoder ini hanya smoke test konfigurasi/start tanpa frame nyata; bukan benchmark FPS, panas, atau kestabilan LIVE jangka panjang."
     return lines
 }
 
