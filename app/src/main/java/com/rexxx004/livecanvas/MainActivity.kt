@@ -1330,6 +1330,25 @@ private fun GeoApp(
                             Text(if (selectedLanguage == "en") "Settings & Performance" else "Pengaturan & Performa", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "App language" else "Bahasa aplikasi", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Choose the language used by the app. Your choice is saved on this device." else "Pilih bahasa yang digunakan aplikasi. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = selectedLanguage == "id", onClick = {
+                                        selectedLanguage = "id"
+                                        setupPrefs.edit().putString("language", "id").apply()
+                                        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("id"))
+                                    }, label = { Text("Bahasa Indonesia") })
+                                    FilterChip(selected = selectedLanguage == "en", onClick = {
+                                        selectedLanguage = "en"
+                                        setupPrefs.edit().putString("language", "en").apply()
+                                        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
+                                    }, label = { Text("English") })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         AppPermissionSettingsCard(
                             language = selectedLanguage,
                             refreshKey = permissionRefreshKey,
@@ -1531,6 +1550,8 @@ private fun GeoApp(
                         Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
                         SupportDeveloperSection()
+                        Spacer(Modifier.height(12.dp))
+                        AppUpdateCard()
                     }
                 }
             }
@@ -1553,6 +1574,92 @@ private fun GeoApp(
     }
     if (showLogoutConfirm) AlertDialog(onDismissRequest = { showLogoutConfirm = false }, title = { Text("Logout TikTok?") }, text = { Text("Sesi akun GEOZEN akan diputus dari perangkat dan backend.") }, confirmButton = { TextButton(onClick = { onTikTokLogout(); showLogoutConfirm = false }) { Text("Logout") } }, dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("Batal") } }, containerColor = Panel)
 }
+}
+
+
+@Composable
+private fun AppUpdateCard() {
+    val context = LocalContext.current
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Belum diperiksa.") }
+    var latestVersion by remember { mutableStateOf<String?>(null) }
+    var releaseUrl by remember { mutableStateOf<String?>(null) }
+    var apkUrl by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun checkUpdate() {
+        if (checking) return
+        checking = true
+        status = "Memeriksa rilis GEOZEN di GitHub…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("https://api.github.com/repos/Rexxx004/Project-GEO/releases/latest").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "GEOZEN-Android")
+                    }
+                    val code = connection.responseCode
+                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    if (code == 404) return@runCatching null
+                    if (code !in 200..299) error("GitHub HTTP $code")
+                    val json = JSONObject(body)
+                    val assets = json.optJSONArray("assets")
+                    var download: String? = null
+                    if (assets != null) for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        if (asset.optString("name").endsWith(".apk", true)) {
+                            download = asset.optString("browser_download_url").takeIf { it.startsWith("https://") }
+                            break
+                        }
+                    }
+                    Triple(json.optString("tag_name"), json.optString("html_url"), download)
+                }
+            }
+            checking = false
+            if (result.isSuccess) {
+                val release = result.getOrNull()
+                if (release == null) {
+                    latestVersion = null
+                    releaseUrl = null
+                    apkUrl = null
+                    status = "Belum ada rilis publik GEOZEN. Versi ini: " + BuildConfig.VERSION_NAME
+                } else {
+                    latestVersion = release.first
+                    releaseUrl = release.second.takeIf { it.startsWith("https://") }
+                    apkUrl = release.third
+                    status = if (release.first.trimStart('v') == BuildConfig.VERSION_NAME) "Aplikasi sudah memakai versi rilis terbaru." else "Rilis tersedia: " + release.first
+                }
+            } else {
+                status = "Pemeriksaan gagal: " + (result.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
+            }
+        }
+    }
+    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("VERSI & PEMBARUAN", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(status, color = Muted, fontSize = 10.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { checkUpdate() }, enabled = !checking, modifier = Modifier.weight(1f)) {
+                    Text(if (checking) "Memeriksa…" else "Periksa update")
+                }
+                if (apkUrl != null) {
+                    Button(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) }
+                            .onFailure { Toast.makeText(context, "Tidak bisa membuka unduhan APK.", Toast.LENGTH_SHORT).show() }
+                    }, modifier = Modifier.weight(1f)) { Text("Unduh APK") }
+                } else if (releaseUrl != null) {
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl))) }
+                    }, modifier = Modifier.weight(1f)) { Text("Lihat rilis") }
+                }
+            }
+            Text("Pembaruan hanya ditawarkan jika ada rilis GitHub resmi. GEOZEN tidak memasang APK secara otomatis.", color = Muted, fontSize = 9.sp)
+        }
+    }
 }
 
 @Composable
