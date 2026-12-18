@@ -24,6 +24,7 @@ import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -218,9 +219,9 @@ class FloatingMonitorService : Service() {
                     setStroke(dp(1), Color.rgb(190, 150, 65))
                 }
                 elevation = dp(12).toFloat()
-                addView(content, ScrollView.LayoutParams(
-                    ScrollView.LayoutParams.MATCH_PARENT,
-                    ScrollView.LayoutParams.WRAP_CONTENT
+                addView(content, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
             }
             panel = scroll
@@ -569,7 +570,6 @@ class FloatingMonitorService : Service() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    override fun onDestroy() { removeViews(); super.onDestroy() }
 
     companion object {
         const val ACTION_HIDE = "com.geozen.live.action.HIDE_MONITOR"
