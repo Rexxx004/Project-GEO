@@ -179,6 +179,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 throw IllegalStateException("Encoder audio/video gagal disiapkan")
             }
 
+            // Keep the candidate reachable by stopBroadcast before configuring optional sources.
+            stream = candidate
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
 
             // Composite the selected preset as a separate GL view layer over screen capture.
@@ -197,7 +199,6 @@ class LiveBroadcastService : Service(), ConnectChecker {
             mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
             candidate.changeAudioSource(mixSource)
             }
-            stream = candidate
             setStatus("connecting", "Menghubungkan ke server siaran…")
             candidate.startStream(endpoint)
             START_STICKY
