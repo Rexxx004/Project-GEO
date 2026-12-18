@@ -728,6 +728,7 @@ private fun GeoApp(
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
+    var mixerDragging by remember { mutableStateOf(false) }
     fun applyMixerLevel(target: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
         val key = if (target == "microphone") LiveBroadcastService.KEY_MIC_VOLUME else LiveBroadcastService.KEY_GAME_VOLUME
