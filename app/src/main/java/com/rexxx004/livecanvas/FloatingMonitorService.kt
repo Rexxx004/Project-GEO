@@ -61,6 +61,7 @@ class FloatingMonitorService : Service() {
     private var bitrateLabel: TextView? = null
     private var relayLabel: TextView? = null
     private var listenerLabel: TextView? = null
+    private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
     private val refreshTask = object : Runnable {
         override fun run() {
@@ -231,8 +232,12 @@ class FloatingMonitorService : Service() {
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
         label("GEOZEN  •  LIVE MONITOR", 13f, Color.rgb(226, 190, 111), true)
-        relayLabel = label("Relay: memeriksa koneksi…", 10f, Color.LTGRAY)
-        listenerLabel = label("TikTok listener: menunggu status backend", 10f, Color.LTGRAY)
+        relayLabel = label(
+            if (socket?.connected() == true) "Relay: terhubung" else "Relay: menghubungkan…",
+            10f,
+            if (socket?.connected() == true) Color.rgb(100, 220, 150) else Color.LTGRAY
+        )
+        listenerLabel = label("TikTok listener: $backendListenerState", 10f, Color.LTGRAY)
         statusLabel = label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
         messageLabel = label(message, 10f, Color.LTGRAY)
         statsLabel = label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
@@ -436,6 +441,7 @@ class FloatingMonitorService : Service() {
                         if (!stats.isNull("likeTotal")) likeTotal = stats.optLong("likeTotal", likeTotal)
                         val listenerState = stats.optString("listener", "")
                         if (listenerState.isNotBlank()) {
+                            backendListenerState = listenerState
                             listenerLabel?.text = "TikTok listener: $listenerState"
                             listenerLabel?.setTextColor(
                                 if (listenerState == "connected") Color.rgb(100, 220, 150)
