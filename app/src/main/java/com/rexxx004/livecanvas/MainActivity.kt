@@ -107,7 +107,7 @@ private fun scanDeviceCapabilities(): List<String> {
         }
         lines += "$label: tersedia"
         lines += "  Hardware/vendor encoder: ${if (hardware.isNotEmpty()) "ada" else "tidak terdeteksi"}"
-        lines += sizes.take(3).map { "  $it" }
+        lines += sizes.take(6).map { "  $it" }
     }
     inspect(MediaFormat.MIMETYPE_VIDEO_AVC, "H.264")
     inspect(MediaFormat.MIMETYPE_VIDEO_HEVC, "H.265")
