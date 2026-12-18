@@ -427,6 +427,11 @@ class FloatingMonitorService : Service() {
                         else -> eventData.optString("text", type)
                     }
                     mainHandler.post {
+                        if (type == "viewer") {
+                            if (!eventData.isNull("viewerCount")) viewerCount = eventData.optInt("viewerCount", viewerCount)
+                            refreshPanel()
+                            return@post
+                        }
                         latestEvent = name + ": " + detail
                         eventHistory.addLast(latestEvent)
                         while (eventHistory.size > 20) eventHistory.removeFirst()
