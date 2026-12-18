@@ -31,8 +31,8 @@ internal class OverlayCanvasRenderer(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableListOf<WebView>()
-    private val liveAlertViews = mutableListOf<TextView>()
-    private val musicViews = mutableListOf<TextView>()
+    private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
+    private val musicViews = mutableListOf<Pair<TextView, JSONObject>>()
     private val livePrefs = context.getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE)
     private val queuePrefs = context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
 
@@ -129,11 +129,13 @@ internal class OverlayCanvasRenderer(
                     applyLayerBackground(layer, this)
                 }
             }
-            "LIVE Alert" -> styledText(layer, "LIVE ALERT • Menunggu event", marquee = false).also {
-                if (it is TextView) liveAlertViews.add(it)
+            "LIVE Alert" -> styledText(layer, "", marquee = false).also {
+                it.visibility = View.GONE
+                liveAlertViews.add(it to JSONObject(layer.toString()))
             }
-            "Music Widget" -> styledText(layer, "♫ GEOZEN • Menunggu lagu", marquee = false).also {
-                if (it is TextView) musicViews.add(it)
+            "Music Widget" -> styledText(layer, "", marquee = false).also {
+                it.visibility = View.GONE
+                musicViews.add(it to JSONObject(layer.toString()))
             }
             "Camera" -> placeholder("CAMERA SOURCE")
             "Background" -> View(context).apply {
@@ -214,16 +216,65 @@ internal class OverlayCanvasRenderer(
 
     private fun updateDynamicContent() {
         val latestEvent = livePrefs.getString("latest_event", "").orEmpty()
-        if (latestEvent.isNotBlank()) liveAlertViews.forEach { it.text = latestEvent }
-
-        val snapshot = runCatching {
-            JSONObject(queuePrefs.getString("snapshot", "{}") ?: "{}")
-        }.getOrDefault(JSONObject())
+        val eventType = livePrefs.getString("latest_event_type", "").orEmpty()
+        val eventAt = livePrefs.getLong("updated_at", 0L)
+        val age = (System.currentTimeMillis() - eventAt).coerceAtLeast(0L)
+        liveAlertViews.forEach { (view, layer) ->
+            val enabled = when (eventType) {
+                "gift" -> layer.optBoolean("eventGift", true)
+                "gift_combo" -> layer.optBoolean("eventGiftCombo", false) || layer.optBoolean("eventGift", true)
+                "follow" -> layer.optBoolean("eventFollow", true)
+                "like" -> layer.optBoolean("eventLike", false)
+                "share" -> layer.optBoolean("eventShare", false)
+                "comment" -> layer.optBoolean("eventComment", false)
+                "join" -> layer.optBoolean("eventJoin", false)
+                "subscribe" -> layer.optBoolean("eventSubscribe", false)
+                "question" -> layer.optBoolean("eventQuestion", false)
+                "emote" -> layer.optBoolean("eventEmote", false)
+                "goal" -> layer.optBoolean("eventGoal", false)
+                "battle" -> layer.optBoolean("eventBattle", false)
+                "fan_club" -> layer.optBoolean("eventFanClub", false)
+                else -> false
+            }
+            val duration = (layer.optDouble("durationSeconds", 5.0) * 1000.0).toLong().coerceAtLeast(1000L)
+            val show = latestEvent.isNotBlank() && eventAt > 0L && age <= duration && enabled
+            view.text = if (show) latestEvent else ""
+            view.visibility = if (show) View.VISIBLE else View.GONE
+        }
+        val snapshot = runCatching { JSONObject(queuePrefs.getString("snapshot", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val current = snapshot.optJSONObject("current")
         val title = current?.optString("title", "").orEmpty()
         val artist = current?.optString("artist", "").orEmpty()
-        val nowPlaying = if (title.isBlank()) "♫ GEOZEN • Menunggu lagu" else "♫ $title • $artist"
-        musicViews.forEach { it.text = nowPlaying }
+        val requester = current?.optString("requester", "").orEmpty()
+        val queue = snapshot.optJSONArray("queue") ?: JSONArray()
+        musicViews.forEach { (view, layer) ->
+            val show = title.isNotBlank()
+            view.visibility = if (show) View.VISIBLE else View.GONE
+            if (show) {
+                val style = layer.optString("musicStyle", "Spotify")
+                val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
+                val lines = mutableListOf<String>()
+                if (layer.optBoolean("musicShowTitle", true)) lines.add(title)
+                if (layer.optBoolean("musicShowArtist", true) && artist.isNotBlank()) lines.add(artist)
+                if (layer.optBoolean("musicShowRequester", true) && requester.isNotBlank()) lines.add("Requested by " + requester)
+                val count = layer.optInt("musicQueueCount", 3).coerceIn(0, 10)
+                for (index in 0 until minOf(count, queue.length())) {
+                    val item = queue.optJSONObject(index) ?: continue
+                    lines.add((index + 1).toString() + ". " + item.optString("title", "Unknown track"))
+                }
+                view.text = if (style == "Ticker") lines.joinToString("   •   ") else "♫  " + lines.joinToString("\n")
+                view.textSize = if (style == "Compact") 11f else 14f
+                view.setTextColor(Color.WHITE)
+                view.setPadding(dp(8), dp(5), dp(8), dp(5))
+                view.background = when (style) {
+                    "Minimal", "Ticker", "Cover Only" -> null
+                    "Glass" -> GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.argb(145, 18, 24, 34)) }
+                    "Neon" -> GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.argb(220, 10, 14, 24)); setStroke(dp(1), accent) }
+                    else -> GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.argb(235, 18, 23, 31)) }
+                }
+                if (style == "Cover Only") view.text = "♫"
+            }
+        }
     }
 
     internal fun release() {
