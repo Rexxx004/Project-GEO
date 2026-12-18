@@ -864,6 +864,28 @@ private fun GeoApp(
         }
     }
     LaunchedEffect(Unit) {
+        val playbackPrefs = context.getSharedPreferences("geozen_music_playback", android.content.Context.MODE_PRIVATE)
+        while (true) {
+            val player = songPlayer
+            val track = songNowPlaying
+            if (player != null && track != null) {
+                val positionMs = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
+                val durationMs = runCatching { player.duration.toLong() }.getOrDefault(0L)
+                playbackPrefs.edit()
+                    .putString("title", track.title)
+                    .putString("artist", track.artist)
+                    .putString("requester", track.requester)
+                    .putLong("position_ms", positionMs)
+                    .putLong("duration_ms", durationMs)
+                    .putBoolean("playing", songPlaying)
+                    .apply()
+            } else {
+                playbackPrefs.edit().clear().apply()
+            }
+            delay(500)
+        }
+    }
+    LaunchedEffect(Unit) {
         val remoteQueuePrefs = context.getSharedPreferences("geozen_remote_queue", android.content.Context.MODE_PRIVATE)
         var lastSnapshotAt = remoteQueuePrefs.getLong("updated_at", 0L)
         while (true) {
