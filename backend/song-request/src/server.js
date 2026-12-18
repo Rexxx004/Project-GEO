@@ -120,6 +120,8 @@ function dispatchWebhooks(event) {
 const CLOUDFLARE_RELAY_URL = String(process.env.GEOZEN_CLOUDFLARE_RELAY_URL || "").replace(/\/+$/, "");
 const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
 const TIKTOK_OPEN_ID = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+function emitRelayEvent(event, data) { io.emit(event, data); void publishCloudflareRelay(event, data); }
+
 async function publishCloudflareRelay(event, data) {
   if (!CLOUDFLARE_RELAY_URL || CLOUDFLARE_RELAY_SECRET.length < 32 || !TIKTOK_OPEN_ID) return;
   try { await fetch(CLOUDFLARE_RELAY_URL + "/v1/internal/live/event", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + CLOUDFLARE_RELAY_SECRET }, body: JSON.stringify({ openId: TIKTOK_OPEN_ID, event, data }), signal: AbortSignal.timeout(5000) }); }
@@ -245,22 +247,22 @@ async function startTikTokListener() {
 
     if (["play", "req", "request", "lagu", "song", "sr"].includes(action)) {
       if (!argument) {
-        io.emit("song_request_rejected", { requester, query: "", reason: "Tulis judul lagu setelah command." });
+        emitRelayEvent("song_request_rejected", { requester, query: "", reason: "Tulis judul lagu setelah command." });
         return;
       }
       const query = argument.slice(0, MAX_QUERY_LENGTH);
       try {
         const results = await searchTrack(query, requester);
         if (!results.length) {
-          io.emit("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." });
+          emitRelayEvent("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." });
           return;
         }
         const result = addTrack(results[0]);
-        if (!result.ok) io.emit("song_request_rejected", { requester, query, reason: result.reason });
-        else io.emit("song_request_accepted", { requester, track: results[0] });
+        if (!result.ok) emitRelayEvent("song_request_rejected", { requester, query, reason: result.reason });
+        else emitRelayEvent("song_request_accepted", { requester, track: results[0] });
       } catch (error) {
         lastError = error.message || "search_failed";
-        io.emit("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
+        emitRelayEvent("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
       }
       return;
     }
@@ -280,33 +282,33 @@ async function startTikTokListener() {
     }
 
     if (!privileged) {
-      io.emit("song_request_rejected", { requester, query: message, reason: "Command kontrol hanya untuk host atau moderator yang terdaftar." });
+      emitRelayEvent("song_request_rejected", { requester, query: message, reason: "Command kontrol hanya untuk host atau moderator yang terdaftar." });
       return;
     }
     if (["skip", "next"].includes(action)) {
       current = queue.shift() || null;
       broadcast();
-      io.emit("song_control", { action: "skip", requester, state: snapshot() });
+      emitRelayEvent("song_control", { action: "skip", requester, state: snapshot() });
       return;
     }
     if (action === "clear") {
       current = null;
       queue = [];
       broadcast();
-      io.emit("song_control", { action: "clear", requester, state: snapshot() });
+      emitRelayEvent("song_control", { action: "clear", requester, state: snapshot() });
       return;
     }
     if (action === "pause" || action === "resume") {
-      io.emit("song_control", { action, requester });
+      emitRelayEvent("song_control", { action, requester });
       return;
     }
     if (["vol", "volume"].includes(action)) {
       const percent = Number(argument);
       if (!argument || !Number.isInteger(percent) || percent < 0 || percent > 100) {
-        io.emit("song_request_rejected", { requester, query: message, reason: "Gunakan !vol 0 sampai 100." });
+        emitRelayEvent("song_request_rejected", { requester, query: message, reason: "Gunakan !vol 0 sampai 100." });
         return;
       }
-      io.emit("song_control", { action: "volume", value: percent / 100, percent, requester });
+      emitRelayEvent("song_control", { action: "volume", value: percent / 100, percent, requester });
     }
   });
   listener.on(WebcastEvent.GIFT, data => {
