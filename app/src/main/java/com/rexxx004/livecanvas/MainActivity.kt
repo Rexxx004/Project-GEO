@@ -739,6 +739,15 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
         )
     }
+    LaunchedEffect(Unit) {
+        while (true) {
+            micVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)
+            gameVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)
+            micMuted = micVolume <= 0f
+            gameMuted = gameVolume <= 0f
+            delay(500)
+        }
+    }
     var audioMixerExpanded by remember { mutableStateOf(false) }
     var micFiltersExpanded by remember { mutableStateOf(false) }
     var noiseReductionMode by remember { mutableStateOf("Medium") }
