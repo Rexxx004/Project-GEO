@@ -40,7 +40,7 @@ import kotlin.math.abs
  */
 class FloatingMonitorService : Service() {
     private lateinit var windowManager: WindowManager
-    private var bubble: TextView? = null
+    private var bubble: View? = null
     private var panel: LinearLayout? = null
     private var eventPopup: TextView? = null
     private var popupDismissTask: Runnable? = null
@@ -108,6 +108,7 @@ class FloatingMonitorService : Service() {
                 setStroke(dp(2), Color.WHITE)
             }
             clipToOutline = true
+            setImageResource(com.geozen.live.R.mipmap.ic_launcher)
             elevation = dp(8).toFloat()
         }
         val avatarUrl = getSharedPreferences("geozen_tiktok_auth", Context.MODE_PRIVATE)
@@ -334,12 +335,14 @@ class FloatingMonitorService : Service() {
         val token = readSessionToken()
         if (token.isNullOrBlank()) {
             latestEvent = "Hubungkan akun TikTok untuk autentikasi monitor."
+            relayLabel?.text = "Relay: akun TikTok belum terhubung"
             return
         }
         val integrations = getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE)
         val endpoint = integrations.getString("live_backend_url", "")?.trim()?.trimEnd('/')
         if (endpoint.isNullOrBlank() || !endpoint.startsWith("https://")) {
             latestEvent = "Atur HTTPS backend LIVE di Integrasi."
+            relayLabel?.text = "Relay: URL backend belum diatur"
             return
         }
         runCatching {
@@ -367,15 +370,14 @@ class FloatingMonitorService : Service() {
                         refreshPanel()
                     }
                 }
-                on(Socket.EVENT_RECONNECT_ATTEMPT) {
-                    mainHandler.post {
-                        relayLabel?.text = "Relay: menyambungkan ulang…"
-                        relayLabel?.setTextColor(Color.rgb(240, 170, 90))
-                    }
-                }
                 on(Socket.EVENT_CONNECT_ERROR) { args ->
                     val reason = args.firstOrNull()?.toString() ?: "koneksi ditolak"
-                    mainHandler.post { latestEvent = "Relay: " + reason; refreshPanel() }
+                    mainHandler.post {
+                        latestEvent = "Relay: " + reason
+                        relayLabel?.text = "Relay: gagal tersambung • retry otomatis"
+                        relayLabel?.setTextColor(Color.rgb(240, 170, 90))
+                        refreshPanel()
+                    }
                 }
                 on("live_event") { args ->
                     val eventData = args.firstOrNull() as? JSONObject ?: return@on
