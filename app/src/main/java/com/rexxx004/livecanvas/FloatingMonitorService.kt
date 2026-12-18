@@ -49,10 +49,15 @@ class FloatingMonitorService : Service() {
     private var latestEvent = "Belum ada event LIVE."
     private var viewerCount = 0
     private var likeTotal = 0L
+    private var statusLabel: TextView? = null
+    private var messageLabel: TextView? = null
+    private var statsLabel: TextView? = null
+    private var durationLabel: TextView? = null
+    private var bitrateLabel: TextView? = null
     private val eventHistory = ArrayDeque<String>()
     private val refreshTask = object : Runnable {
         override fun run() {
-            if (expanded) refreshPanel()
+            if (expanded) updatePanelMetrics()
             mainHandler.postDelayed(this, 1200)
         }
     }
@@ -170,25 +175,24 @@ class FloatingMonitorService : Service() {
     private fun refreshPanel() {
         val p = panel ?: return
         p.removeAllViews()
-        fun label(value: String, size: Float = 12f, color: Int = Color.WHITE, bold: Boolean = false) {
-            p.addView(TextView(this).apply {
+        fun label(value: String, size: Float = 12f, color: Int = Color.WHITE, bold: Boolean = false): TextView {
+            val view = TextView(this).apply {
                 text = value; textSize = size; setTextColor(color)
                 if (bold) typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, dp(3), 0, dp(3))
-            })
+            }
+            p.addView(view)
+            return view
         }
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
         label("GEOZEN  •  LIVE MONITOR", 13f, Color.rgb(226, 190, 111), true)
-        label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
-        label(message, 10f, Color.LTGRAY)
-        label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
-        val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
-        val elapsedSeconds = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
-        val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds % 3600) / 60, elapsedSeconds % 60)
-        val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
-        label("Durasi LIVE: $duration", 10f, Color.LTGRAY)
-        label("Bitrate: " + if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia", 10f, Color.LTGRAY)
+        statusLabel = label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
+        messageLabel = label(message, 10f, Color.LTGRAY)
+        statsLabel = label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
+        durationLabel = label("Durasi LIVE: 00:00:00", 10f, Color.LTGRAY)
+        bitrateLabel = label("Bitrate: Belum tersedia", 10f, Color.LTGRAY)
+        updatePanelMetrics()
         label("EVENT TERBARU", 10f, Color.rgb(226, 190, 111), true)
         if (eventHistory.isEmpty()) label("Belum ada event masuk.", 9f, Color.LTGRAY)
         eventHistory.toList().asReversed().take(5).forEach { label("• $it", 9f, Color.LTGRAY) }
@@ -204,6 +208,22 @@ class FloatingMonitorService : Service() {
             setOnClickListener { removeViews(); stopSelf() }
         })
         p.addView(row)
+    }
+
+
+    private fun updatePanelMetrics() {
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
+        statusLabel?.text = "Status: $status"
+        statusLabel?.setTextColor(if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY)
+        messageLabel?.text = message
+        statsLabel?.text = "Penonton: $viewerCount  •  Likes: $likeTotal"
+        val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
+        val elapsedSeconds = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
+        val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds % 3600) / 60, elapsedSeconds % 60)
+        durationLabel?.text = "Durasi LIVE: $duration"
+        val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
+        bitrateLabel?.text = "Bitrate: " + if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia"
     }
 
     private fun readSessionToken(): String? {
