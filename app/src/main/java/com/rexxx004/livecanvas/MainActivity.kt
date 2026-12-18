@@ -25,7 +25,9 @@ import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
-import android.media.MediaPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import android.os.Build
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -860,7 +862,7 @@ private fun GeoApp(
     var liveDescription by remember { mutableStateOf(setupPrefs.getString("live_description", "") ?: "") }
     var liveGame by remember { mutableStateOf(setupPrefs.getString("live_game", "") ?: "") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
-    var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var songPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     fun stopSongPlayer() {
         songPlayer?.let { player ->
             GeozenMusicAudio.detach(player)
@@ -873,19 +875,60 @@ private fun GeoApp(
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
-        val player = MediaPlayer()
+        val player = ExoPlayer.Builder(context).build()
         songPlayer = player
         try {
-            GeozenMusicAudio.configureCapture(player)
+            player.setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                false
+            )
             GeozenMusicAudio.attach(context, player)
-            if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
-            else player.setDataSource(track.sourceUri)
-            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Sedang memutar: " + track.title } }
-            player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); if (track.trackId.isNotBlank()) { stopSongPlayer(); songCommandResult = "Lagu selesai. Meminta relay melanjutkan antrean…"; context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) } else { songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Antrean kosong." } } } }
-            player.setOnErrorListener { _, what, extra -> if (songPlayer === player) { val remoteTrack = track.trackId.isNotBlank(); stopSongPlayer(); songCommandResult = if (remoteTrack) "Stream gagal diputar; mencoba lagu berikutnya…" else "Gagal memutar file audio (kode $what/$extra)."; if (remoteTrack) context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) }; true }
-            player.prepareAsync()
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (songPlayer !== player) return
+                    when (playbackState) {
+                        Player.STATE_READY -> {
+                            if (player.playWhenReady) {
+                                songPlaying = true
+                                songCommandResult = "Sedang memutar: " + track.title
+                            }
+                        }
+                        Player.STATE_ENDED -> {
+                            songHistory.add(track)
+                            if (track.trackId.isNotBlank()) {
+                                stopSongPlayer()
+                                songCommandResult = "Lagu selesai. Meminta relay melanjutkan antrean…"
+                                context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                            } else {
+                                songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null
+                                songNowPlaying?.let { startSongPlayback(it) } ?: run {
+                                    stopSongPlayer()
+                                    songCommandResult = "Antrean kosong."
+                                }
+                            }
+                        }
+                    }
+                }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    if (songPlayer !== player) return
+                    val remoteTrack = track.trackId.isNotBlank()
+                    stopSongPlayer()
+                    songCommandResult = if (remoteTrack) "Stream gagal diputar; mencoba lagu berikutnya…" else "Gagal memutar audio: " + (error.message ?: "error")
+                    if (remoteTrack) context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                }
+            })
+            val source = if (track.sourceUri.startsWith("local:")) track.sourceUri.removePrefix("local:") else track.sourceUri
+            player.setMediaItem(MediaItem.fromUri(Uri.parse(source)))
+            player.prepare()
+            player.playWhenReady = true
             songCommandResult = "Menyiapkan preview audio…"
-        } catch (e: Exception) { stopSongPlayer(); songCommandResult = "Tidak bisa memutar preview: " + (e.message ?: "error") }
+        } catch (e: Exception) {
+            stopSongPlayer()
+            songCommandResult = "Tidak bisa memutar preview: " + (e.message ?: "error")
+        }
     }
     fun playNextSong() {
         val next = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null
