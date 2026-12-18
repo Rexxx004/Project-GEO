@@ -69,6 +69,7 @@ class FloatingMonitorService : Service() {
     @Volatile private var relayConnected = false
     private var relayReconnectTask: Runnable? = null
     private var pendingHostSkip = false
+    private var pendingHostClear = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestEvent = "Belum ada event LIVE."
     private var viewerCount = 0
@@ -114,6 +115,14 @@ class FloatingMonitorService : Service() {
             if (relayConnected) sendRelayCommand("host_skip")
             else {
                 pendingHostSkip = true
+                connectEventRelay()
+            }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_HOST_CLEAR) {
+            if (relayConnected) sendRelayCommand("host_clear")
+            else {
+                pendingHostClear = true
                 connectEventRelay()
             }
             return START_NOT_STICKY
@@ -1106,6 +1115,10 @@ class FloatingMonitorService : Service() {
                         pendingHostSkip = false
                         sendRelayCommand("host_skip")
                     }
+                    if (pendingHostClear) {
+                        pendingHostClear = false
+                        sendRelayCommand("host_clear")
+                    }
                     refreshPanel()
                 }
             }
@@ -1156,6 +1169,7 @@ class FloatingMonitorService : Service() {
         val sent = relaySocket?.send(packet.toString()) == true
         if (!sent) {
             if (event == "host_skip") pendingHostSkip = true
+            if (event == "host_clear") pendingHostClear = true
             connectEventRelay()
         }
     }
@@ -1398,6 +1412,7 @@ class FloatingMonitorService : Service() {
     companion object {
         const val ACTION_HIDE = "com.geozen.live.action.HIDE_MONITOR"
         const val ACTION_HOST_SKIP = "com.geozen.live.action.HOST_SKIP"
+        const val ACTION_HOST_CLEAR = "com.geozen.live.action.HOST_CLEAR"
         const val ACTION_SHOW = "com.geozen.live.action.SHOW_MONITOR"
         private const val CHANNEL_ID = "geozen_floating_monitor"
         private const val NOTIFICATION_ID = 4203
