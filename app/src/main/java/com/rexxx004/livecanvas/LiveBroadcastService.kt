@@ -16,6 +16,7 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRender
 import com.pedro.library.generic.GenericStream
 
 import android.media.AudioAttributes
@@ -80,6 +81,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
+    private var overlayCanvas: OverlayCanvasRenderer? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -178,6 +180,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             }
 
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
+
+            // Composite the selected preset as a separate GL view layer over screen capture.
+            val outputCanvas = OverlayCanvasRenderer(applicationContext, videoWidth, videoHeight)
+            val canvasFilter = ViewSurfaceFilterRender().apply {
+                setScale(1f, 1f)
+                setPosition(0f, 0f)
+                setView(outputCanvas)
+            }
+            candidate.getGlInterface().addFilter(canvasFilter)
+            overlayCanvas = outputCanvas
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(activeProjection)
             mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
@@ -200,6 +213,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         runCatching { stream?.stopStream() }
         runCatching { stream?.release() }
         stream = null
+        runCatching { overlayCanvas?.release() }
+        overlayCanvas = null
         prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { projection?.stop() }
         projection = null
