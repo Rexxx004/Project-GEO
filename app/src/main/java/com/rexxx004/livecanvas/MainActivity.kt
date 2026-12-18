@@ -1101,7 +1101,7 @@ private fun GeoApp(
                                     when (type) {
                                         "Screen Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
                                         "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
-                                        "Music Widget" -> { layer.x = .04f; layer.y = .82f; layer.width = .68f; layer.height = .12f }
+                                        "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
                                         "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
                                         else -> { layer.x = .06f; layer.y = .12f; layer.width = .55f; layer.height = .1f }
                                     }
@@ -1117,6 +1117,10 @@ private fun GeoApp(
                                 it.detail = source.substringAfter("|", "")
                                 if (type == "Screen Capture") {
                                     it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
+                                } else if (type == "Music Widget") {
+                                    it.x = .04f; it.y = .78f; it.width = .82f; it.height = .18f
+                                } else if (type == "LIVE Alert") {
+                                    it.x = .04f; it.y = .12f; it.width = .62f; it.height = .16f
                                 }
                                 selected = it.id
                             })
@@ -1769,7 +1773,7 @@ private fun Editor(
                                 .then(if (isBackground) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
                                     .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
-                                .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), layerShape))
+                                .then(if (!isBackground && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
                                 .then(if (layer.type == "Image / Logo" && layer.borderWidth > 0f) Modifier.border(
                                     layer.borderWidth.coerceIn(0f, 12f).dp,
                                     runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
@@ -2020,10 +2024,10 @@ private fun Editor(
                                             EventSetting("Tampilkan judul", item.musicShowTitle, "Judul lagu yang sedang diputar.") { item.musicShowTitle = it }
                                             EventSetting("Tampilkan artis", item.musicShowArtist, "Nama artis lagu.") { item.musicShowArtist = it }
                                             EventSetting("Tampilkan peminta", item.musicShowRequester, "Nama viewer yang meminta lagu jika tersedia.") { item.musicShowRequester = it }
-                                            ChoiceSetting("Desain player", item.musicStyle, listOf("Spotify", "Minimal", "Neon", "Compact"), "Pilih gaya tampilan pemutar musik.") { item.musicStyle = it }
+                                            ChoiceSetting("Desain player", item.musicStyle, listOf("Spotify", "Minimal", "Neon", "Compact", "Glass", "Ticker", "Cover Only", "Vinyl", "Waveform"), "Pilih gaya tampilan pemutar musik.") { item.musicStyle = it }
                                             ColorPaletteSetting("Warna aksen player", item.musicAccentColor) { item.musicAccentColor = it }
                                             EventSetting("Tampilkan progres", item.musicShowProgress, "Bar progres visual; posisi aktual memerlukan data pemutar.") { item.musicShowProgress = it }
-                                            SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 1f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Jumlah lagu berikutnya yang ditampilkan.")
+                                            SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 0f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean.")
                                             Text("Informasi lagu diambil dari tab Songs. Tampilan preview editor belum terhubung ke pemutar LIVE.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
