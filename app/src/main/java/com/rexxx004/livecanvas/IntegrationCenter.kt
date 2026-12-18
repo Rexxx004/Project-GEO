@@ -281,8 +281,6 @@ fun NetworkSpeedTest(
     var stage by remember { mutableStateOf("idle") }
     var result by remember { mutableStateOf<String?>(null) }
     var uploadMbps by remember { mutableStateOf<Double?>(null) }
-    var downloadMbps by remember { mutableStateOf<Double?>(null) }
-    var pingMs by remember { mutableStateOf<Long?>(null) }
     var deviceReport by remember { mutableStateOf<List<String>>(emptyList()) }
     var wifiRssi by remember { mutableStateOf<Int?>(null) }
     var wifiLinkSpeed by remember { mutableStateOf<Int?>(null) }
@@ -302,9 +300,7 @@ fun NetworkSpeedTest(
             Text("TES PERFORMA & KOMPATIBILITAS", color = Color.White, fontWeight = FontWeight.SemiBold)
             Text("Satu proses berurutan: cek encoder dan resolusi yang didukung HP, lalu ukur upload/download dan latensi jaringan. Pengukuran ini bukan uji panas atau jaminan FPS saat LIVE.", color = IMuted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Metric("Upload", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
-                Metric("Download", downloadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
-                Metric("Ping HTTP", pingMs?.let { "$it ms" } ?: "—", Modifier.weight(1f))
+                Metric("Upload internet", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Wi-Fi RSSI", wifiRssi?.let { "$it dBm" } ?: "—", Modifier.weight(1f))
@@ -331,8 +327,6 @@ fun NetworkSpeedTest(
                     stage = "device"
                     result = null
                     uploadMbps = null
-                    downloadMbps = null
-                    pingMs = null
                     scope.launch {
                         val scan = withContext(Dispatchers.Default) { runCatching { onDeviceTest() } }
                         if (scan.isFailure) {
@@ -347,40 +341,13 @@ fun NetworkSpeedTest(
                         result = "Kompatibilitas selesai. Melanjutkan tes upload dan download…"
                         val test = withContext(Dispatchers.IO) {
                             runCatching {
-                                var pingTotal = 0L
-                                repeat(4) {
-                                    val start = System.nanoTime()
-                                    val c = URL("https://speed.cloudflare.com/__down?bytes=0").openConnection() as HttpURLConnection
-                                    c.connectTimeout = 8000
-                                    c.readTimeout = 8000
-                                    c.inputStream.use { it.readBytes() }
-                                    c.disconnect()
-                                    pingTotal += (System.nanoTime() - start) / 1_000_000
-                                }
-                                val downBytes = 4_000_000
-                                val downStart = System.nanoTime()
-                                val down = URL("https://speed.cloudflare.com/__down?bytes=$downBytes").openConnection() as HttpURLConnection
-                                down.connectTimeout = 10000
-                                down.readTimeout = 20000
-                                val downloaded = down.inputStream.use { input ->
-                                    val buffer = ByteArray(32 * 1024)
-                                    var total = 0L
-                                    while (true) {
-                                        val count = input.read(buffer)
-                                        if (count < 0) break
-                                        total += count
-                                    }
-                                    total
-                                }
-                                down.disconnect()
-                                val downSeconds = ((System.nanoTime() - downStart).coerceAtLeast(1)) / 1_000_000_000.0
-                                val payload = ByteArray(1_000_000)
+                                val payload = ByteArray(2_000_000)
                                 val upStart = System.nanoTime()
                                 val up = URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection
                                 up.requestMethod = "POST"
                                 up.doOutput = true
                                 up.connectTimeout = 10000
-                                up.readTimeout = 15000
+                                up.readTimeout = 20000
                                 up.setRequestProperty("Content-Type", "application/octet-stream")
                                 up.setFixedLengthStreamingMode(payload.size)
                                 up.outputStream.use { it.write(payload) }
@@ -389,14 +356,12 @@ fun NetworkSpeedTest(
                                 up.disconnect()
                                 if (code !in 200..299) error("Upload test HTTP $code")
                                 val upSeconds = ((System.nanoTime() - upStart).coerceAtLeast(1)) / 1_000_000_000.0
-                                Triple(downloaded * 8.0 / downSeconds / 1_000_000.0, payload.size * 8.0 / upSeconds / 1_000_000.0, pingTotal / 4)
+                                payload.size * 8.0 / upSeconds / 1_000_000.0
                             }
                         }
                         if (test.isSuccess) {
-                            val (down, up, ping) = test.getOrThrow()
-                            downloadMbps = down
+                            val up = test.getOrThrow()
                             uploadMbps = up
-                            pingMs = ping
                             val safe = (up * 0.65).coerceAtMost(8.0)
                             val h264Lines = deviceReport.dropWhile { !it.startsWith("H.264:") }.drop(1).takeWhile { !it.startsWith("H.265:") }
                             val supports480 = h264Lines.any { it.contains("480p30=yes") }
@@ -412,7 +377,7 @@ fun NetworkSpeedTest(
                             }
                             val fpsNote = if (supports72060) " Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil." else ""
                             onRecommendation(rec.first, rec.second, rec.third)
-                            result = "Tes selesai. Rekomendasi dibatasi kemampuan H.264 yang terdeteksi dan memakai 65% upload sebagai cadangan.$fpsNote"
+                            result = "Tes upload selesai. Rekomendasi dibatasi kemampuan H.264 yang terdeteksi dan memakai 65% upload sebagai cadangan.$fpsNote"
                         } else {
                             result = "Tes jaringan gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
                         }
