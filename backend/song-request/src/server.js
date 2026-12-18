@@ -184,6 +184,8 @@ app.delete("/api/queue", requireHost, (_req, res) => { queue = []; broadcast(); 
 
 io.on("connection", socket => {
   socket.emit("queue_update", snapshot());
+  socket.emit("live_history", liveEvents.slice(0, 20));
+  socket.emit("live_stats", { viewerCount, likeTotal, listener: listenerState });
   socket.on("host_skip", () => { current = queue.shift() || null; broadcast(); });
   socket.on("host_delete", id => { queue = queue.filter(item => item.id !== String(id)); broadcast(); });
   socket.on("host_clear", () => { queue = []; broadcast(); });
