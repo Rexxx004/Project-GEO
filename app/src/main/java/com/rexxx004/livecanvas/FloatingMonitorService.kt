@@ -89,7 +89,8 @@ class FloatingMonitorService : Service() {
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
     private val bubbleIdleTask = Runnable {
-        bubble?.animate()?.alpha(0.38f)?.setDuration(650)?.start()
+        val idleAlpha = uiPrefs.getFloat("bubble_idle_alpha", .38f).coerceIn(.15f, 1f)
+        bubble?.animate()?.alpha(idleAlpha)?.setDuration(650)?.start()
     }
     private val refreshTask = object : Runnable {
         override fun run() {
@@ -98,6 +99,7 @@ class FloatingMonitorService : Service() {
         }
     }
     private val prefs by lazy { getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE) }
+    private val uiPrefs by lazy { getSharedPreferences("geozen_monitor_ui", Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -159,7 +161,8 @@ class FloatingMonitorService : Service() {
         val avatarUrl = getSharedPreferences("geozen_tiktok_auth", Context.MODE_PRIVATE)
             .getString("profile_avatar_url", "").orEmpty()
         loadAvatarIntoBubble(b, avatarUrl)
-        val bp = params(dp(54), dp(54))
+        val bubbleSize = uiPrefs.getInt("bubble_size_dp", 54).coerceIn(42, 82)
+        val bp = params(dp(bubbleSize), dp(bubbleSize))
         bubble = b
         bubbleParams = bp
         b.setOnTouchListener(object : View.OnTouchListener {
@@ -292,9 +295,10 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 background = GradientDrawable().apply {
-                    setColor(Color.rgb(20, 24, 33))
+                    val alpha = (255 * uiPrefs.getFloat("master_opacity", 1f).coerceIn(.55f, 1f)).toInt()
+                    setColor(Color.argb(alpha, 20, 24, 33))
                     cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), Color.rgb(190, 150, 65))
+                    setStroke(dp(1), Color.argb((alpha * .9f).toInt(), 190, 150, 65))
                 }
                 elevation = dp(12).toFloat()
             }
@@ -302,8 +306,10 @@ class FloatingMonitorService : Service() {
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
-            val fixedWidth = minOf(dp(420), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
-            val fixedHeight = minOf(dp(460), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
+            val requestedWidth = uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)
+            val requestedHeight = uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)
+            val fixedWidth = minOf(dp(requestedWidth), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
+            val fixedHeight = minOf(dp(requestedHeight), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
                 x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
                     (screenWidth - fixedWidth).coerceAtLeast(0)
@@ -413,7 +419,7 @@ class FloatingMonitorService : Service() {
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = rounded(Color.rgb(31, 37, 49), 10)
         }
-        val visibleEvents = eventHistory.toList().asReversed().take(18)
+        val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 18).coerceIn(5, 25))
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
                 text = "Menunggu komentar dan aktivitas LIVE…"
@@ -428,7 +434,7 @@ class FloatingMonitorService : Service() {
                 }
                 val item = TextView(this).apply {
                     text = event
-                    textSize = 10f
+                    textSize = uiPrefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)
                     setTextColor(if (index == 0) Color.WHITE else muted)
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -540,6 +546,8 @@ class FloatingMonitorService : Service() {
                             val maxHeight = (resources.displayMetrics.heightPixels - lp.y - dp(8)).coerceAtLeast(dp(260))
                             lp.width = (startWidth + (event.rawX - downX).toInt()).coerceIn(dp(280), maxWidth)
                             lp.height = (startHeight + (event.rawY - downY).toInt()).coerceIn(dp(260), maxHeight)
+                            uiPrefs.edit().putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt())
+                                .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt()).apply()
                             panel?.let { view -> runCatching { windowManager.updateViewLayout(view, lp) } }
                             return true
                         }
@@ -1224,31 +1232,39 @@ class FloatingMonitorService : Service() {
      * is collapsed. This is intentionally independent from the broadcast state.
      */
     private fun showEventPopup(message: String) {
+        if (!uiPrefs.getBoolean("popup_enabled", true)) return
         val text = message.take(180)
+        val popupOpacity = uiPrefs.getFloat("popup_opacity", 1f).coerceIn(.35f, 1f)
+        val popupBgAlpha = (255 * uiPrefs.getFloat("popup_background_alpha", .94f).coerceIn(.35f, 1f)).toInt()
+        val popupWidth = uiPrefs.getInt("popup_width_dp", 230).coerceIn(160, 340)
+        val popupTextSize = uiPrefs.getFloat("popup_text_sp", 11f).coerceIn(9f, 18f)
         val current = eventPopup
         if (current == null) {
             val view = TextView(this).apply {
                 this.text = text
-                textSize = 11f
+                textSize = popupTextSize
                 setTextColor(Color.WHITE)
                 setPadding(dp(14), dp(11), dp(14), dp(11))
                 maxLines = 3
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(43, 50, 66), Color.rgb(20, 25, 36))
+                    intArrayOf(
+                        Color.argb(popupBgAlpha, 43, 50, 66),
+                        Color.argb(popupBgAlpha, 20, 25, 36)
+                    )
                 ).apply {
                     cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), Color.rgb(226, 190, 111))
+                    setStroke(dp(1), Color.argb(popupBgAlpha, 226, 190, 111))
                 }
                 elevation = dp(14).toFloat()
                 alpha = 0f
                 translationX = dp(16).toFloat()
             }
             val anchor = bubbleParams
-            val popupParams = params(dp(230), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            val popupParams = params(dp(popupWidth), WindowManager.LayoutParams.WRAP_CONTENT).apply {
                 x = ((anchor?.x ?: dp(18)) + dp(60)).coerceAtMost(
-                    (resources.displayMetrics.widthPixels - dp(240)).coerceAtLeast(0)
+                    (resources.displayMetrics.widthPixels - dp(popupWidth + 10)).coerceAtLeast(0)
                 )
                 y = (anchor?.y ?: dp(260)) + dp(4)
             }
@@ -1265,7 +1281,7 @@ class FloatingMonitorService : Service() {
             current.animate().scaleX(1.025f).scaleY(1.025f).setDuration(80)
                 .withEndAction { current.animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
         }
-        eventPopup?.animate()?.alpha(1f)?.translationX(0f)?.setDuration(220)
+        eventPopup?.animate()?.alpha(uiPrefs.getFloat("popup_opacity", 1f).coerceIn(.35f, 1f))?.translationX(0f)?.setDuration(220)
             ?.setInterpolator(android.view.animation.DecelerateInterpolator())?.start()
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = Runnable {
@@ -1275,7 +1291,7 @@ class FloatingMonitorService : Service() {
             }
             eventPopup = null
             popupDismissTask = null
-        }.also { mainHandler.postDelayed(it, 3500) }
+        }.also { mainHandler.postDelayed(it, uiPrefs.getInt("popup_duration_sec", 4).coerceIn(1, 12) * 1000L) }
     }
 
     private fun removeViews() {
