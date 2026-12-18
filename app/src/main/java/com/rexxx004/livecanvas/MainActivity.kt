@@ -1752,8 +1752,13 @@ private fun Editor(
     } else {
         Box(Modifier.fillMaxSize().background(Color(0xFF070A10))) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val ch = maxHeight
-                val cw = maxWidth
+                val availableHeight = maxHeight
+                val availableWidth = maxWidth
+                val outputRatio = width.toFloat() / height.toFloat().coerceAtLeast(1f)
+                val canvasWidth = if (availableWidth.value / availableHeight.value.coerceAtLeast(1f) > outputRatio) availableHeight * outputRatio else availableWidth
+                val canvasHeight = canvasWidth / outputRatio
+                val ch = canvasHeight
+                val cw = canvasWidth
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
