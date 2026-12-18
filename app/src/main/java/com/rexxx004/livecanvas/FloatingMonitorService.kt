@@ -11,8 +11,12 @@ import android.util.Base64
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
-import io.socket.client.IO
-import io.socket.client.Socket
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import android.content.Context
@@ -60,7 +64,10 @@ class FloatingMonitorService : Service() {
     private var bubbleAttached = false
     private var panelAttached = false
     private var activeSubpage: String? = null
-    private var socket: Socket? = null
+    private var relaySocket: WebSocket? = null
+    private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
+    @Volatile private var relayConnected = false
+    private var relayReconnectTask: Runnable? = null
     private var pendingHostSkip = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestEvent = "Belum ada event LIVE."
@@ -101,7 +108,7 @@ class FloatingMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_HOST_SKIP) {
-            if (socket?.connected() == true) socket?.emit("host_skip")
+            if (relayConnected) sendRelayCommand("host_skip")
             else {
                 pendingHostSkip = true
                 connectEventRelay()
@@ -377,7 +384,7 @@ class FloatingMonitorService : Service() {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         brand.addView(TextView(this).apply {
-            text = if (isLive) "● LIVE  ·  RELAY " + if (socket?.connected() == true) "CONNECTED" else "RECONNECTING" else "● STANDBY"
+            text = if (isLive) "● LIVE  ·  RELAY " + if (relayConnected) "CONNECTED" else "RECONNECTING" else "● STANDBY"
             textSize = 8f; setTextColor(if (isLive) Color.rgb(104, 224, 153) else muted)
             letterSpacing = 0.08f
         })
@@ -1007,182 +1014,188 @@ class FloatingMonitorService : Service() {
     }
 
     private fun connectEventRelay() {
-        socket?.let { existing ->
-            if (!existing.connected()) existing.connect()
-            return
-        }
+        if (relaySocket != null) return
         val token = readSessionToken()
         if (token.isNullOrBlank()) {
             latestEvent = "Hubungkan akun TikTok untuk autentikasi monitor."
             relayLabel?.text = "Relay: akun TikTok belum terhubung"
             return
         }
-        val endpoint = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
-        if (endpoint.isBlank() || !endpoint.startsWith("https://")) {
-            latestEvent = "Konfigurasi server relay GEOZEN tidak valid."
+        val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://")) {
+            latestEvent = "Konfigurasi server Cloudflare tidak valid."
             relayLabel?.text = "Relay: konfigurasi server tidak valid"
             return
         }
-        runCatching {
-            val options = IO.Options.builder()
-                .setAuth(mapOf("token" to token))
-                .setReconnection(true)
-                .setReconnectionAttempts(Int.MAX_VALUE)
-                .setReconnectionDelay(1000)
-                .setTimeout(10000)
-                .build()
-            socket = IO.socket(endpoint, options).apply {
-                on(Socket.EVENT_CONNECT) {
-                    mainHandler.post {
-                        latestEvent = "Terhubung ke relay LIVE."
-                        relayLabel?.text = "Relay: terhubung"
-                        relayLabel?.setTextColor(Color.rgb(100, 220, 150))
-                        if (pendingHostSkip) {
-                            pendingHostSkip = false
-                            socket?.emit("host_skip")
-                        }
-                        refreshPanel()
+        val wsUrl = base.replaceFirst("https://", "wss://") + "/v1/live/ws"
+        val request = Request.Builder().url(wsUrl).header("Authorization", "Bearer $token").build()
+        relaySocket = relayClient.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                relayConnected = true
+                mainHandler.post {
+                    latestEvent = "Terhubung ke Cloudflare LIVE relay."
+                    relayLabel?.text = "Relay Cloudflare: terhubung"
+                    relayLabel?.setTextColor(Color.rgb(100, 220, 150))
+                    if (pendingHostSkip) {
+                        pendingHostSkip = false
+                        sendRelayCommand("host_skip")
                     }
+                    refreshPanel()
                 }
-                on(Socket.EVENT_DISCONNECT) { args ->
-                    mainHandler.post {
-                        relayLabel?.text = "Relay: terputus • mencoba sambung ulang"
-                        relayLabel?.setTextColor(Color.rgb(240, 170, 90))
-                        latestEvent = "Koneksi relay terputus."
-                        refreshPanel()
-                    }
-                }
-                on(Socket.EVENT_CONNECT_ERROR) { args ->
-                    val reason = args.firstOrNull()?.toString() ?: "koneksi ditolak"
-                    mainHandler.post {
-                        latestEvent = "Relay: " + reason
-                        relayLabel?.text = "Relay: gagal tersambung • retry otomatis"
-                        relayLabel?.setTextColor(Color.rgb(240, 170, 90))
-                        refreshPanel()
-                    }
-                }
-                on("live_history") { args ->
-                    val history = args.firstOrNull() as? JSONArray ?: return@on
-                    mainHandler.post {
-                        eventHistory.clear()
-                        recentJoiners.clear()
-                        topLikers.clear()
-                        for (index in 0 until history.length()) {
-                            val item = history.optJSONObject(index) ?: continue
-                            if (item.optString("type") == "viewer") continue
-                            if (item.optString("type") == "join") {
-                                val joined = item.optString("nickname", item.optString("username", "Penonton"))
-                                if (joined.isNotBlank() && joined != "unknown") recentJoiners.addLast(joined)
-                            }
-                            if (item.optString("type") == "like") {
-                                val user = item.optString("nickname", item.optString("username", "Penonton"))
-                                val count = item.optLong("likeCount", 0L)
-                                if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
-                            }
-                            eventHistory.addLast(formatLiveEvent(item))
-                        }
-                        while (eventHistory.size > 20) eventHistory.removeFirst()
-                        latestEvent = eventHistory.lastOrNull() ?: "Belum ada event LIVE."
-                        refreshPanel()
-                    }
-                }
-                on("queue_update") { args ->
-                    val snapshot = args.firstOrNull() as? JSONObject ?: return@on
-                    mainHandler.post {
-                        getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE).edit()
-                            .putString("snapshot", snapshot.toString())
-                            .putLong("updated_at", System.currentTimeMillis())
-                            .apply()
-                        latestEvent = "Antrean LIVE diperbarui."
-                        refreshPanel()
-                    }
-                }
-                on("song_request_accepted") { args ->
-                    val accepted = args.firstOrNull() as? JSONObject ?: return@on
-                    val track = accepted.optJSONObject("track")
-                    val title = track?.optString("title", "Lagu") ?: "Lagu"
-                    val requester = accepted.optString("requester", "viewer")
-                    mainHandler.post {
-                        latestEvent = "Request diterima: $title • $requester"
-                        refreshPanel()
-                    }
-                }
-                on("song_control") { args ->
-                    val control = args.firstOrNull() as? JSONObject ?: return@on
-                    val action = control.optString("action", "")
-                    val value = control.optDouble("value", -1.0).toFloat()
-                    mainHandler.post {
-                        val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
-                        commandPrefs.edit()
-                            .putString("action", action)
-                            .putFloat("value", value)
-                            .putLong("issued_at", System.currentTimeMillis())
-                            .apply()
-                        latestEvent = "Song command dari LIVE: $action"
-                        refreshPanel()
-                    }
-                }
-                on("live_event") { args ->
-                    val eventData = args.firstOrNull() as? JSONObject ?: return@on
-                    val type = eventData.optString("type", "event")
-                    mainHandler.post {
-                        if (type == "viewer") {
-                            if (!eventData.isNull("viewerCount")) viewerCount = eventData.optInt("viewerCount", viewerCount)
-                            refreshPanel()
-                            return@post
-                        }
-                        if (type == "join") {
-                            val joined = eventData.optString("nickname", eventData.optString("username", "Penonton"))
-                            if (joined.isNotBlank() && joined != "unknown") {
-                                recentJoiners.addLast(joined)
-                                while (recentJoiners.size > 30) recentJoiners.removeFirst()
-                            }
-                        }
-                        if (type == "like") {
-                            val user = eventData.optString("nickname", eventData.optString("username", "Penonton"))
-                            val count = eventData.optLong("likeCount", 0L)
-                            if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
-                        }
-                        latestEvent = formatLiveEvent(eventData)
-                        eventHistory.addLast(latestEvent)
-                        while (eventHistory.size > 20) eventHistory.removeFirst()
-                        showEventPopup(latestEvent)
-                        refreshPanel()
-                    }
-                }
-                on("live_stats") { args ->
-                    val stats = args.firstOrNull() as? JSONObject ?: return@on
-                    mainHandler.post {
-                        if (!stats.isNull("viewerCount")) viewerCount = stats.optInt("viewerCount", viewerCount)
-                        if (!stats.isNull("likeTotal")) likeTotal = stats.optLong("likeTotal", likeTotal)
-                        val leaders = stats.optJSONArray("topLikers")
-                        if (leaders != null) {
-                            topLikers.clear()
-                            for (i in 0 until leaders.length()) {
-                                val leader = leaders.optJSONObject(i) ?: continue
-                                val name = leader.optString("nickname", leader.optString("username", "Penonton"))
-                                val count = leader.optLong("likes", 0L)
-                                if (name.isNotBlank() && count > 0L) topLikers[name] = count
-                            }
-                        }
-                        val listenerState = stats.optString("listener", "")
-                        if (listenerState.isNotBlank()) {
-                            backendListenerState = listenerState
-                            listenerLabel?.text = "TikTok listener: $listenerState"
-                            listenerLabel?.setTextColor(
-                                if (listenerState == "connected") Color.rgb(100, 220, 150)
-                                else if (listenerState == "error" || listenerState == "disabled") Color.rgb(240, 170, 90)
-                                else Color.LTGRAY
-                            )
-                        }
-                        refreshPanel()
-                    }
-                }
-                connect()
             }
-        }.onFailure { error -> latestEvent = "Relay gagal: " + (error.message ?: "error") }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val packet = runCatching { JSONObject(text) }.getOrNull() ?: return
+                mainHandler.post { handleRelayPacket(packet) }
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                onMessage(webSocket, bytes.utf8())
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, reason)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                relayConnected = false
+                relaySocket = null
+                scheduleRelayReconnect("Koneksi Cloudflare terputus.")
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                relayConnected = false
+                relaySocket = null
+                val detail = response?.code?.let { "HTTP $it" } ?: (t.message ?: "koneksi gagal")
+                scheduleRelayReconnect("Relay Cloudflare: $detail")
+            }
+        })
     }
 
+    private fun scheduleRelayReconnect(message: String) {
+        mainHandler.post {
+            latestEvent = message
+            relayLabel?.text = "Relay: mencoba sambung ulang"
+            relayLabel?.setTextColor(Color.rgb(240, 170, 90))
+            refreshPanel()
+            relayReconnectTask?.let(mainHandler::removeCallbacks)
+            relayReconnectTask = Runnable { connectEventRelay() }.also {
+                mainHandler.postDelayed(it, 3000)
+            }
+        }
+    }
+
+    private fun sendRelayCommand(event: String, data: JSONObject = JSONObject()) {
+        val packet = JSONObject().put("event", event).put("data", data)
+        val sent = relaySocket?.send(packet.toString()) == true
+        if (!sent) {
+            if (event == "host_skip") pendingHostSkip = true
+            connectEventRelay()
+        }
+    }
+
+    private fun handleRelayPacket(packet: JSONObject) {
+        val event = packet.optString("event")
+        val data = packet.optJSONObject("data") ?: JSONObject()
+        when (event) {
+            "queue_update" -> {
+                getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE).edit()
+                    .putString("snapshot", data.toString())
+                    .putLong("updated_at", System.currentTimeMillis()).apply()
+                latestEvent = "Antrean LIVE diperbarui."
+                refreshPanel()
+            }
+            "live_history" -> {
+                val history = packet.optJSONArray("data") ?: return
+                eventHistory.clear(); recentJoiners.clear(); topLikers.clear()
+                for (index in 0 until history.length()) {
+                    val item = history.optJSONObject(index) ?: continue
+                    if (item.optString("type") == "viewer") continue
+                    if (item.optString("type") == "join") {
+                        val joined = item.optString("nickname", item.optString("username", "Penonton"))
+                        if (joined.isNotBlank() && joined != "unknown") recentJoiners.addLast(joined)
+                    }
+                    if (item.optString("type") == "like") {
+                        val user = item.optString("nickname", item.optString("username", "Penonton"))
+                        val count = item.optLong("likeCount", 0L)
+                        if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
+                    }
+                    eventHistory.addLast(formatLiveEvent(item))
+                }
+                while (eventHistory.size > 20) eventHistory.removeFirst()
+                latestEvent = eventHistory.lastOrNull() ?: "Belum ada event LIVE."
+                refreshPanel()
+            }
+            "song_request_accepted" -> {
+                val track = data.optJSONObject("track")
+                latestEvent = "Request diterima: ${track?.optString("title", "Lagu") ?: "Lagu"} • ${data.optString("requester", "viewer")}"
+                refreshPanel()
+            }
+            "song_control" -> {
+                val action = data.optString("action", "")
+                val value = data.optDouble("value", -1.0).toFloat()
+                getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE).edit()
+                    .putString("action", action).putFloat("value", value)
+                    .putLong("issued_at", System.currentTimeMillis()).apply()
+                latestEvent = "Song command dari LIVE: $action"
+                refreshPanel()
+            }
+            "live_event" -> {
+                val type = data.optString("type", "event")
+                if (type == "viewer") {
+                    if (!data.isNull("viewerCount")) viewerCount = data.optInt("viewerCount", viewerCount)
+                    refreshPanel()
+                    return
+                }
+                if (type == "join") {
+                    val joined = data.optString("nickname", data.optString("username", "Penonton"))
+                    if (joined.isNotBlank() && joined != "unknown") {
+                        recentJoiners.addLast(joined)
+                        while (recentJoiners.size > 30) recentJoiners.removeFirst()
+                    }
+                }
+                if (type == "like") {
+                    val user = data.optString("nickname", data.optString("username", "Penonton"))
+                    val count = data.optLong("likeCount", 0L)
+                    if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
+                }
+                latestEvent = formatLiveEvent(data)
+                eventHistory.addLast(latestEvent)
+                while (eventHistory.size > 20) eventHistory.removeFirst()
+                showEventPopup(latestEvent)
+                refreshPanel()
+            }
+            "live_stats" -> {
+                if (!data.isNull("viewerCount")) viewerCount = data.optInt("viewerCount", viewerCount)
+                if (!data.isNull("likeTotal")) likeTotal = data.optLong("likeTotal", likeTotal)
+                val leaders = data.optJSONArray("topLikers")
+                if (leaders != null) {
+                    topLikers.clear()
+                    for (i in 0 until leaders.length()) {
+                        val leader = leaders.optJSONObject(i) ?: continue
+                        val name = leader.optString("nickname", leader.optString("username", "Penonton"))
+                        val count = leader.optLong("likes", 0L)
+                        if (name.isNotBlank() && count > 0L) topLikers[name] = count
+                    }
+                }
+                val listenerState = data.optString("listener", "")
+                if (listenerState.isNotBlank()) {
+                    backendListenerState = listenerState
+                    listenerLabel?.text = "TikTok listener: $listenerState"
+                    listenerLabel?.setTextColor(
+                        if (listenerState == "connected") Color.rgb(100, 220, 150)
+                        else if (listenerState == "error" || listenerState == "disabled") Color.rgb(240, 170, 90)
+                        else Color.LTGRAY
+                    )
+                }
+                refreshPanel()
+            }
+            "relay_error" -> {
+                latestEvent = "Relay menolak perintah: " + data.optString("error", "unknown")
+                refreshPanel()
+            }
+        }
+    }
 
     /**
      * Shows a short event toast beside the bubble even while the monitor panel
@@ -1246,9 +1259,11 @@ class FloatingMonitorService : Service() {
     private fun removeViews() {
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.removeCallbacks(bubbleIdleTask)
-        socket?.disconnect()
-        socket?.off()
-        socket = null
+        relayReconnectTask?.let(mainHandler::removeCallbacks)
+        relayReconnectTask = null
+        relayConnected = false
+        relaySocket?.close(1000, "Monitor ditutup")
+        relaySocket = null
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = null
         monitorRefreshTask?.let(mainHandler::removeCallbacks)
