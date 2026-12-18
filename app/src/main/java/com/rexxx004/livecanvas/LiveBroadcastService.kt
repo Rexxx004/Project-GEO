@@ -134,6 +134,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         runCatching { stream?.stopStream() }
         runCatching { stream?.release() }
         stream = null
+        prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { projection?.stop() }
         projection = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -182,6 +183,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onConnectionSuccess() {
+        prefs.edit().putLong(KEY_STARTED_AT, System.currentTimeMillis()).apply()
         setStatus("live", "Koneksi output siaran berhasil.")
     }
 
@@ -228,6 +230,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_STATUS = "broadcast_status"
         const val KEY_MESSAGE = "broadcast_message"
         const val KEY_BITRATE = "broadcast_bitrate"
+        const val KEY_STARTED_AT = "broadcast_started_at"
         const val NOTIFICATION_ID = 4202
         private const val CHANNEL_ID = "geozen_broadcast"
         private const val DEFAULT_WIDTH = 720
