@@ -28,15 +28,23 @@ import java.net.URL
 import java.net.URI
 import org.json.JSONObject
 
-private val IPanel = Color(0xFF171E2A)
+private var IPanel by mutableStateOf(Color(0xFF171E2A))
 private val IAccent = Color(0xFFE0B15A)
-private val IMuted = Color(0xFF929DB0)
+private var IMuted by mutableStateOf(Color(0xFF929DB0))
+private var IText by mutableStateOf(Color.White)
+private var IBorder by mutableStateOf(Color(0xFF30394A))
 
 private data class HookConfig(val id: Int, val name: String, val endpoint: String, val key: String)
 
 @Composable
-fun IntegrationCenter(language: String = "id") {
+fun IntegrationCenter(language: String = "id", darkTheme: Boolean = true) {
     val en = language == "en"
+    SideEffect {
+        IPanel = if (darkTheme) Color(0xFF171E2A) else Color(0xFFFFFFFF)
+        IMuted = if (darkTheme) Color(0xFF929DB0) else Color(0xFF586477)
+        IText = if (darkTheme) Color.White else Color(0xFF18202C)
+        IBorder = if (darkTheme) Color(0xFF30394A) else Color(0xFFD8DEE8)
+    }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
@@ -54,7 +62,7 @@ fun IntegrationCenter(language: String = "id") {
 private fun ProviderAvailabilityCard(name: String, english: Boolean) {
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(name, color = IText, fontWeight = FontWeight.SemiBold)
             Text(if (english) "Not connected in this build" else "Belum terhubung pada build ini", color = Color(0xFFFFC16B), fontSize = 10.sp)
             Text(
                 if (english) "A verified incoming-event adapter is not implemented yet. No API key or webhook URL entered here would make this provider work, so GEOZEN does not show inactive setup controls."
@@ -80,7 +88,7 @@ private fun LiveEventBackendSettings(english: Boolean) {
                     "Lu tidak perlu memasukkan URL relay atau token server di sini. GEOZEN membentuk endpoint WebSocket dari URL backend OAuth yang sudah dikonfigurasi dan memakai token sesi aplikasi untuk autentikasi. Koneksi relay dibuka oleh layanan Floating Monitor saat layanan itu dijalankan.",
                 color = IMuted, fontSize = 11.sp
             )
-            Divider(color = Color(0xFF30394A))
+            Divider(color = IBorder)
             Text(if (english) "EVENT SOURCE REQUIREMENT" else "SYARAT SUMBER EVENT", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text(
                 if (english)
@@ -114,21 +122,21 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(name, color = IText, fontWeight = FontWeight.SemiBold)
                     Text(subtitle, color = IMuted, fontSize = 10.sp)
                     Text(status, color = Color(0xFFFFC16B), fontSize = 10.sp)
                 }
                 IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
             }
             if (expanded) {
-                Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
+                Divider(color = IBorder, modifier = Modifier.padding(vertical = 8.dp))
                 // Donation providers use their full event feed; do not expose redundant event-category checkboxes.
                 if (!credentialFields) events.forEach { event ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = event in selectedEvents, onCheckedChange = { checked ->
                             selectedEvents = if (checked) selectedEvents + event else selectedEvents - event
                         })
-                        Text(event, color = Color.White, fontSize = 11.sp)
+                        Text(event, color = IText, fontSize = 11.sp)
                     }
                 }
                 if (credentialFields) {
@@ -244,7 +252,7 @@ private fun CustomWebhookManager() {
             Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(hook.name.ifBlank { "Webhook tanpa nama" }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(hook.name.ifBlank { "Webhook tanpa nama" }, color = IText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
                         IconButton(onClick = { hooks = hooks.filterNot { it.id == hook.id }; statuses = statuses - hook.id }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF8585)) }
                     }
@@ -308,7 +316,7 @@ fun NetworkSpeedTest(
     val scope = rememberCoroutineScope()
     Surface(color = IPanel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("TES PERFORMA & KOMPATIBILITAS", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("TES PERFORMA & KOMPATIBILITAS", color = IText, fontWeight = FontWeight.SemiBold)
             Text("Satu proses berurutan: cek encoder dan resolusi yang didukung HP, lalu ukur kecepatan upload internet saja. Pengukuran ini bukan uji panas atau jaminan FPS saat LIVE.", color = IMuted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric("Upload internet", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
