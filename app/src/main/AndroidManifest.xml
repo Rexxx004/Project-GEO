@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application
         android:localeConfig="@xml/locales_config"
         android:allowBackup="true"
@@ -23,7 +24,12 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
         <service
             android:name=".FloatingMonitorService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent floating LIVE event monitor and overlay controls." />
+        </service>
         <service
             android:name=".LiveBroadcastService"
             android:exported="false"
