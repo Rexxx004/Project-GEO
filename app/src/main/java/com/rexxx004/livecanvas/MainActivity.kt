@@ -1398,8 +1398,10 @@ private fun GeoApp(
                                     "Hardware" -> "Hardware • Memakai encoder khusus perangkat; biasanya lebih hemat CPU, jika tersedia dan kompatibel."
                                     else -> "Software • Encoding lewat CPU; lebih fleksibel tetapi berpotensi sangat berat dan panas pada HP."
                                 }, color = Muted, fontSize = 10.sp)
-                                val hasHardware = deviceReport.any { it.contains("Hardware/vendor encoder: ada") }
-                                val has1080p = deviceReport.any { it.contains("1080p30=yes") }
+                                val selectedCodecLines = deviceReport.dropWhile { !it.startsWith("$codec:") }.drop(1)
+                                    .takeWhile { !it.startsWith("AAC audio encoder:") }
+                                val hasHardware = selectedCodecLines.any { it.contains("Hardware/vendor encoder: ada") }
+                                val has1080p = selectedCodecLines.any { it.contains("1080p30=yes") }
                                 val hasHevc = deviceReport.any { it.startsWith("H.265: tersedia") }
                                 val bitrateValue = bitrate.toIntOrNull() ?: 0
                                 val warnings = buildList {
