@@ -86,8 +86,10 @@ deployment. No new secret or new D1 database is required.
 while this endpoint is a native WebSocket relay. The Node.js listener now has
 an optional authenticated event-ingestion bridge into this Worker, but it is
 not active until its environment values and the Worker secret are configured.
-The Android transport adapter is still pending, so do not change the Android
-relay URL or remove the existing Socket.IO service yet. TikTok Login Kit basic
+The Android floating monitor now has a native authenticated WebSocket transport
+that connects to `GEOZEN_OAUTH_BASE_URL` at `/v1/live/ws`. The legacy Render
+relay URL is no longer used by this monitor. Keep the existing Node.js listener
+running until its authenticated Cloudflare bridge is configured and verified. TikTok Login Kit basic
 profile access alone does not grant TikTok LIVE event access.
 
 ### Optional Node.js listener bridge
@@ -102,7 +104,9 @@ the Node service environment:
 
 Set the same secret in Cloudflare with `npx wrangler secret put RELAY_INGEST_SECRET`.
 The Node listener sends authenticated POST requests to `/v1/internal/live/event`.
-This is a one-way event/queue bridge: it does not migrate TikTok's upstream
-listener into Workers, and it does not yet synchronize host control commands
-back into the Node queue. Keep the existing Socket.IO service running until
-native WebSocket support and bidirectional queue control are tested.
+This bridge forwards event history, live stats, queue snapshots, song request
+notifications, and song control notifications. It does not migrate TikTok's
+upstream listener into Workers. Host queue controls currently update the
+Cloudflare room; the Node listener's in-memory queue is not yet guaranteed to
+stay in sync after host controls from the Android monitor. Keep the Node listener
+available until queue control synchronization is completed and tested.
