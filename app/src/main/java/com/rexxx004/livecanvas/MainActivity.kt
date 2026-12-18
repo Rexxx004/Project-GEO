@@ -1238,7 +1238,7 @@ private fun GeoApp(
                             }
                         }
                     )
-                    "Stream" -> IntegrationCenter(language = selectedLanguage)
+                    "Stream" -> IntegrationCenter(language = selectedLanguage, darkTheme = darkThemeEnabled)
                     "Account Management" -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
