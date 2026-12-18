@@ -72,6 +72,11 @@ class FloatingMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onDestroy() {
+        removeViews()
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_HIDE) {
             removeViews()
@@ -347,7 +352,10 @@ class FloatingMonitorService : Service() {
     }
 
     private fun connectEventRelay() {
-        if (socket?.connected() == true) return
+        socket?.let { existing ->
+            if (!existing.connected()) existing.connect()
+            return
+        }
         val token = readSessionToken()
         if (token.isNullOrBlank()) {
             latestEvent = "Hubungkan akun TikTok untuk autentikasi monitor."
