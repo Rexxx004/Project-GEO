@@ -296,7 +296,22 @@ export default {
         return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "geozen-oauth", configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB) });
+    if (url.pathname === "/v1/live/ws") {
+      if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return json({ error: "websocket_upgrade_required" }, 426);
+      }
+      if (!env.LIVE_ROOMS || !env.DB || !env.TOKEN_ENCRYPTION_KEY) return json({ error: "live_relay_not_configured" }, 503);
+      let session;
+      try { session = await requireSession(request, env); } catch { session = null; }
+      if (!session?.tokens?.open_id) return json({ error: "session_invalid" }, 401);
+      const id = env.LIVE_ROOMS.idFromName(String(session.tokens.open_id));
+      return env.LIVE_ROOMS.get(id).fetch(request);
+    }
+    if (request.method === "GET" && url.pathname === "/health") return json({
+      ok: true, service: "geozen-cloudflare",
+      oauthConfigured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB),
+      liveRelayConfigured: Boolean(env.LIVE_ROOMS)
+    });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
       try {
         if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !env.TIKTOK_REDIRECT_URI || !env.TOKEN_ENCRYPTION_KEY || !env.DB) return json({ error: "server_not_configured" }, 503);
@@ -356,3 +371,113 @@ export default {
     return json({ error: "not_found" }, 404);
   }
 };
+
+
+/**
+ * One Durable Object per connected TikTok account. WebSocket clients for the
+ * same account share an isolated room; no account can address another room.
+ * This is the Cloudflare relay foundation. TikTok event ingestion is a
+ * separate upstream integration and is not fabricated by this class.
+ */
+export class GeozenLiveRoom {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.sessions = new Set();
+  }
+
+  async fetch(request) {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("WebSocket upgrade required", { status: 426 });
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.state.acceptWebSocket(server);
+    const snapshot = await this.state.storage.get("snapshot") || {
+      current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] },
+      listener: { state: "not_connected", username: null, error: null }
+    };
+    server.send(JSON.stringify({ event: "queue_update", data: snapshot }));
+    server.send(JSON.stringify({ event: "live_history", data: snapshot.events.slice(0, 20) }));
+    server.send(JSON.stringify({ event: "live_stats", data: snapshot.stats }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket, message) {
+    if (typeof message !== "string" || message.length > 32768) {
+      socket.close(1009, "Message too large");
+      return;
+    }
+    let packet;
+    try { packet = JSON.parse(message); } catch {
+      socket.send(JSON.stringify({ event: "relay_error", data: { error: "invalid_json" } }));
+      return;
+    }
+    const event = String(packet.event || "");
+    const data = packet.data ?? {};
+    const allowed = new Set([
+      "host_skip", "host_clear", "host_delete", "queue_update",
+      "live_event", "live_stats", "song_request_accepted",
+      "song_request_rejected", "song_control"
+    ]);
+    if (!allowed.has(event)) {
+      socket.send(JSON.stringify({ event: "relay_error", data: { error: "event_not_allowed" } }));
+      return;
+    }
+    const snapshot = await this.state.storage.get("snapshot") || {
+      current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] },
+      listener: { state: "not_connected", username: null, error: null }
+    };
+    if (event === "host_skip") {
+      snapshot.current = snapshot.queue.shift() || null;
+      await this.state.storage.put("snapshot", snapshot);
+      this.broadcast({ event: "queue_update", data: snapshot });
+      return;
+    }
+    if (event === "host_clear") {
+      snapshot.current = null;
+      snapshot.queue = [];
+      await this.state.storage.put("snapshot", snapshot);
+      this.broadcast({ event: "queue_update", data: snapshot });
+      return;
+    }
+    if (event === "host_delete") {
+      snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
+      await this.state.storage.put("snapshot", snapshot);
+      this.broadcast({ event: "queue_update", data: snapshot });
+      return;
+    }
+    if (event === "queue_update") {
+      if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return;
+      snapshot.current = data.current ?? null;
+      snapshot.queue = data.queue.slice(0, 20);
+      await this.state.storage.put("snapshot", snapshot);
+      this.broadcast({ event, data: snapshot });
+      return;
+    }
+    if (event === "live_event") {
+      snapshot.events.unshift(data);
+      snapshot.events = snapshot.events.slice(0, 100);
+      await this.state.storage.put("snapshot", snapshot);
+      this.broadcast({ event, data });
+      this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) });
+      return;
+    }
+    if (event === "live_stats") {
+      snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
+      await this.state.storage.put("snapshot", snapshot);
+    }
+    this.broadcast({ event, data });
+  }
+
+  webSocketClose(socket) { try { socket.close(); } catch {} }
+  webSocketError(socket) { try { socket.close(1011, "WebSocket error"); } catch {} }
+
+  broadcast(packet) {
+    const encoded = JSON.stringify(packet);
+    for (const socket of this.state.getWebSockets()) {
+      try { socket.send(encoded); } catch { try { socket.close(1011, "Relay send failed"); } catch {} }
+    }
+  }
+}
