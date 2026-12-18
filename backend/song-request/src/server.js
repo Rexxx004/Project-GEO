@@ -3,7 +3,6 @@ import express from "express";
 import http from "node:http";
 import { Server } from "socket.io";
 import { TikTokLiveConnection, WebcastEvent } from "tiktok-live-connector";
-import ytSearch from "yt-search";
 import crypto from "node:crypto";
 
 const PORT = Number(process.env.PORT || 8787);
@@ -145,12 +144,16 @@ function snapshot() {
   return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
 }
 function broadcast() { io.emit("queue_update", snapshot()); }
-function normalizeTrack(video, requester, query) {
+function normalizeTrack(track, requester, query) {
+  const trackId = String(track.id || "");
   return {
-    id: crypto.randomUUID(), title: video.title || query,
-    artist: video.author?.name || "YouTube", requester: requester || "GEOZEN",
-    source: "youtube", videoId: video.videoId, url: video.url,
-    thumbnail: video.thumbnail || video.image || null, durationSeconds: Number(video.seconds || 0)
+    id: crypto.randomUUID(), trackId, title: track.title || query,
+    artist: track.user?.name || track.artist_name || "Audius artist",
+    requester: requester || "GEOZEN", source: "audius",
+    url: track.permalink || (trackId ? `https://audius.co/track/${trackId}` : ""),
+    streamUrl: trackId ? `https://api.audius.co/v1/tracks/${encodeURIComponent(trackId)}/stream` : "",
+    thumbnail: track.artwork?.["480x480"] || track.artwork?.["150x150"] || null,
+    durationSeconds: Number(track.duration || 0)
   };
 }
 function addTrack(track) {
@@ -163,10 +166,20 @@ function addTrack(track) {
 async function searchTrack(query, requester) {
   const clean = String(query || "").trim().slice(0, MAX_QUERY_LENGTH);
   if (!clean) throw new Error("Judul lagu belum diisi.");
-  const result = await ytSearch(clean);
-  return (result.videos || [])
-    .filter(video => video.videoId && Number(video.seconds || 0) > 0 && Number(video.seconds || 0) <= MAX_TRACK_SECONDS)
-    .slice(0, 8).map(video => normalizeTrack(video, requester, clean));
+  const endpoint = new URL("https://api.audius.co/v1/tracks/search");
+  endpoint.searchParams.set("query", clean);
+  endpoint.searchParams.set("limit", "8");
+  endpoint.searchParams.set("sort_method", "relevant");
+  const headers = { accept: "application/json" };
+  if (process.env.AUDIOUS_API_KEY) headers["x-api-key"] = process.env.AUDIOUS_API_KEY;
+  const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error(`Audius search failed (${response.status}).`);
+  const result = await response.json();
+  return (Array.isArray(result.data) ? result.data : [])
+    .filter(track => track.id && track.is_streamable !== false &&
+      Number(track.duration || 0) > 0 && Number(track.duration || 0) <= MAX_TRACK_SECONDS)
+    .map(track => normalizeTrack(track, requester, clean))
+    .filter(track => track.streamUrl);
 }
 
 app.get("/health", (_req, res) => res.json({ ok: true, listener: listenerState, usernameConfigured: Boolean(TIKTOK_USERNAME), queueSize: queue.length, hasCurrent: Boolean(current), lastError: lastError || null }));
