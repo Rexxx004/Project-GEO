@@ -1023,6 +1023,21 @@ class FloatingMonitorService : Service() {
                         refreshPanel()
                     }
                 }
+                on("song_control") { args ->
+                    val control = args.firstOrNull() as? JSONObject ?: return@on
+                    val action = control.optString("action", "")
+                    val value = control.optDouble("value", -1.0).toFloat()
+                    mainHandler.post {
+                        val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
+                        commandPrefs.edit()
+                            .putString("action", action)
+                            .putFloat("value", value)
+                            .putLong("issued_at", System.currentTimeMillis())
+                            .apply()
+                        latestEvent = "Song command dari LIVE: $action"
+                        refreshPanel()
+                    }
+                }
                 on("live_event") { args ->
                     val eventData = args.firstOrNull() as? JSONObject ?: return@on
                     val type = eventData.optString("type", "event")
