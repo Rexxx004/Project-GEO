@@ -190,8 +190,9 @@ class FloatingMonitorService : Service() {
                         } else {
                             val screenWidth = resources.displayMetrics.widthPixels
                             val screenHeight = resources.displayMetrics.heightPixels
-                            bp.x = if (bp.x + dp(27) < screenWidth / 2) dp(8) else (screenWidth - dp(62)).coerceAtLeast(0)
-                            bp.y = bp.y.coerceIn(dp(8), (screenHeight - dp(62)).coerceAtLeast(dp(8)))
+                            val currentBubbleSize = bp.width
+                            bp.x = if (bp.x + currentBubbleSize / 2 < screenWidth / 2) dp(8) else (screenWidth - currentBubbleSize - dp(8)).coerceAtLeast(0)
+                            bp.y = bp.y.coerceIn(dp(8), (screenHeight - currentBubbleSize - dp(8)).coerceAtLeast(dp(8)))
                             runCatching { windowManager.updateViewLayout(b, bp) }
                         }
                         scheduleBubbleDim()
@@ -1192,7 +1193,7 @@ class FloatingMonitorService : Service() {
                     .apply()
                 eventHistory.addLast(latestEvent)
                 while (eventHistory.size > 20) eventHistory.removeFirst()
-                showEventPopup(latestEvent)
+                showEventPopup(latestEvent, type)
                 refreshPanel()
             }
             "live_stats" -> {
@@ -1231,8 +1232,15 @@ class FloatingMonitorService : Service() {
      * Shows a short event toast beside the bubble even while the monitor panel
      * is collapsed. This is intentionally independent from the broadcast state.
      */
-    private fun showEventPopup(message: String) {
+    private fun showEventPopup(message: String, eventType: String) {
         if (!uiPrefs.getBoolean("popup_enabled", true)) return
+        val categoryEnabled = when (eventType.lowercase()) {
+            "comment" -> uiPrefs.getBoolean("popup_comment_enabled", true)
+            "gift", "gift_combo" -> uiPrefs.getBoolean("popup_gift_enabled", true)
+            "follow" -> uiPrefs.getBoolean("popup_follow_enabled", true)
+            else -> true
+        }
+        if (!categoryEnabled) return
         val text = message.take(180)
         val popupOpacity = uiPrefs.getFloat("popup_opacity", 1f).coerceIn(.35f, 1f)
         val popupBgAlpha = (255 * uiPrefs.getFloat("popup_background_alpha", .94f).coerceIn(.35f, 1f)).toInt()
