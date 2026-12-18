@@ -368,6 +368,7 @@ fun NetworkSpeedTest(
                             val supports720 = h264Lines.any { it.contains("720p30=yes") }
                             val supports1080 = h264Lines.any { it.contains("1080p30=yes") }
                             val supports72060 = h264Lines.any { it.contains("720p60=yes") }
+                            val hasH264 = deviceReport.any { it.startsWith("H.264: tersedia") }
                             val rec = when {
                                 safe >= 4.5 && supports1080 -> Triple("1080p", "30", (safe * 1000).toInt().coerceIn(3000, 6000).toString())
                                 safe >= 2.0 && supports720 -> Triple("720p", "30", (safe * 1000).toInt().coerceIn(1500, 3000).toString())
@@ -376,10 +377,11 @@ fun NetworkSpeedTest(
                                 else -> Triple("480p", "24", "700")
                             }
                             val fpsNote = if (supports72060) " Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil." else ""
+                            val codecNote = if (hasH264) "" else " Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan."
                             onRecommendation(rec.first, rec.second, rec.third)
-                            result = "Tes upload selesai. Rekomendasi dibatasi kemampuan H.264 yang terdeteksi dan memakai 65% upload sebagai cadangan.$fpsNote"
+                            result = "Tes upload selesai. Rekomendasi dibatasi kemampuan H.264 yang terdeteksi dan memakai 65% upload sebagai cadangan.$fpsNote$codecNote"
                         } else {
-                            result = "Tes jaringan gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
+                            result = "Tes upload gagal: " + (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
                         }
                         stage = "done"
                         running = false
