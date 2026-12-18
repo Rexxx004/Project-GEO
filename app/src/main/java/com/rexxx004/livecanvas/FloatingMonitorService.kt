@@ -33,6 +33,8 @@ class FloatingMonitorService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: TextView? = null
     private var panel: LinearLayout? = null
+    private var eventPopup: TextView? = null
+    private var popupDismissTask: Runnable? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var expanded = false
@@ -238,6 +240,7 @@ class FloatingMonitorService : Service() {
                     }
                     mainHandler.post {
                         latestEvent = name + ": " + detail
+                        showEventPopup(latestEvent)
                         refreshPanel()
                     }
                 }
@@ -254,11 +257,58 @@ class FloatingMonitorService : Service() {
         }.onFailure { error -> latestEvent = "Relay gagal: " + (error.message ?: "error") }
     }
 
+
+    /**
+     * Shows a short event toast beside the bubble even while the monitor panel
+     * is collapsed. This is intentionally independent from the broadcast state.
+     */
+    private fun showEventPopup(message: String) {
+        val text = message.take(180)
+        val current = eventPopup
+        if (current == null) {
+            val view = TextView(this).apply {
+                this.text = text
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                maxLines = 3
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(24, 29, 39))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), Color.rgb(190, 150, 65))
+                }
+                elevation = dp(10).toFloat()
+            }
+            val anchor = bubbleParams
+            val popupParams = params(dp(230), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                x = ((anchor?.x ?: dp(18)) + dp(60)).coerceAtMost(
+                    (resources.displayMetrics.widthPixels - dp(240)).coerceAtLeast(0)
+                )
+                y = (anchor?.y ?: dp(260)) + dp(4)
+            }
+            eventPopup = view
+            runCatching { windowManager.addView(view, popupParams) }
+                .onFailure { eventPopup = null }
+        } else {
+            current.text = text
+        }
+        popupDismissTask?.let(mainHandler::removeCallbacks)
+        popupDismissTask = Runnable {
+            eventPopup?.let { view -> runCatching { windowManager.removeView(view) } }
+            eventPopup = null
+            popupDismissTask = null
+        }.also { mainHandler.postDelayed(it, 3500) }
+    }
+
     private fun removeViews() {
         mainHandler.removeCallbacks(refreshTask)
         socket?.disconnect()
         socket?.off()
         socket = null
+        popupDismissTask?.let(mainHandler::removeCallbacks)
+        popupDismissTask = null
+        eventPopup?.let { runCatching { windowManager.removeView(it) } }
+        eventPopup = null
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
         panel = null; bubble = null; expanded = false
