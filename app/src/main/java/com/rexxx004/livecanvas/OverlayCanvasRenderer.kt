@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,7 +34,8 @@ internal class OverlayCanvasRenderer(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableListOf<WebView>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
-    private val musicViews = mutableListOf<Pair<TextView, JSONObject>>()
+    private data class MusicBinding(val root: LinearLayout, val cover: TextView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
+    private val musicViews = mutableListOf<MusicBinding>()
     private val livePrefs = context.getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE)
     private val queuePrefs = context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
 
@@ -133,10 +136,7 @@ internal class OverlayCanvasRenderer(
                 it.visibility = View.GONE
                 liveAlertViews.add(it to JSONObject(layer.toString()))
             }
-            "Music Widget" -> styledText(layer, "", marquee = false).also {
-                it.visibility = View.GONE
-                musicViews.add(it to JSONObject(layer.toString()))
-            }
+            "Music Widget" -> createMusicWidget(layer)
             "Camera" -> placeholder("CAMERA SOURCE")
             "Background" -> View(context).apply {
                 background = layerBackground(layer)
@@ -214,6 +214,55 @@ internal class OverlayCanvasRenderer(
         }
     }
 
+    private fun createMusicWidget(layer: JSONObject): View {
+        val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
+        val style = layer.optString("musicStyle", "Spotify")
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            if (style !in listOf("Minimal", "Ticker", "Cover Only")) {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(13).toFloat()
+                    setColor(if (style == "Glass") Color.argb(150, 18, 24, 34) else Color.argb(235, 18, 23, 31))
+                    if (style == "Neon") setStroke(dp(1), accent)
+                }
+            }
+        }
+        val cover = TextView(context).apply {
+            text = if (style == "Vinyl") "◉" else if (style == "Waveform") "▥" else "♫"
+            gravity = Gravity.CENTER
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
+        }
+        root.addView(cover, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(9) })
+        val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        fun textLine(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
+            textSize = size
+            setTextColor(color)
+            maxLines = 1
+            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        val title = textLine(13f, Color.WHITE, true)
+        val artist = textLine(10f, Color.argb(190, 255, 255, 255))
+        val requester = textLine(9f, accent)
+        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(65, 255, 255, 255))
+            visibility = View.GONE
+        }
+        val queue = textLine(9f, Color.argb(180, 255, 255, 255))
+        body.addView(title)
+        body.addView(artist)
+        body.addView(requester)
+        body.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(4) })
+        body.addView(queue)
+        root.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        musicViews.add(MusicBinding(root, cover, title, artist, requester, queue, progress, JSONObject(layer.toString())))
+        return root
+    }
+
     private fun updateDynamicContent() {
         val latestEvent = livePrefs.getString("latest_event", "").orEmpty()
         val eventType = livePrefs.getString("latest_event_type", "").orEmpty()
@@ -243,36 +292,43 @@ internal class OverlayCanvasRenderer(
         }
         val snapshot = runCatching { JSONObject(queuePrefs.getString("snapshot", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val current = snapshot.optJSONObject("current")
-        val title = current?.optString("title", "").orEmpty()
-        val artist = current?.optString("artist", "").orEmpty()
-        val requester = current?.optString("requester", "").orEmpty()
-        val queue = snapshot.optJSONArray("queue") ?: JSONArray()
-        musicViews.forEach { (view, layer) ->
-            val show = title.isNotBlank()
-            view.visibility = if (show) View.VISIBLE else View.GONE
-            if (show) {
-                val style = layer.optString("musicStyle", "Spotify")
-                val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
-                val lines = mutableListOf<String>()
-                if (layer.optBoolean("musicShowTitle", true)) lines.add(title)
-                if (layer.optBoolean("musicShowArtist", true) && artist.isNotBlank()) lines.add(artist)
-                if (layer.optBoolean("musicShowRequester", true) && requester.isNotBlank()) lines.add("Requested by " + requester)
-                val count = layer.optInt("musicQueueCount", 3).coerceIn(0, 10)
-                for (index in 0 until minOf(count, queue.length())) {
-                    val item = queue.optJSONObject(index) ?: continue
-                    lines.add((index + 1).toString() + ". " + item.optString("title", "Unknown track"))
-                }
-                view.text = if (style == "Ticker") lines.joinToString("   •   ") else "♫  " + lines.joinToString("\n")
-                view.textSize = if (style == "Compact") 11f else 14f
-                view.setTextColor(Color.WHITE)
-                view.setPadding(dp(8), dp(5), dp(8), dp(5))
-                view.background = when (style) {
-                    "Minimal", "Ticker", "Cover Only" -> null
-                    "Glass" -> GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.argb(145, 18, 24, 34)) }
-                    "Neon" -> GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.argb(220, 10, 14, 24)); setStroke(dp(1), accent) }
-                    else -> GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.argb(235, 18, 23, 31)) }
-                }
-                if (style == "Cover Only") view.text = "♫"
+        val titleText = current?.optString("title", "").orEmpty()
+        val artistText = current?.optString("artist", "").orEmpty()
+        val requesterText = current?.optString("requester", "").orEmpty()
+        val upcoming = snapshot.optJSONArray("queue") ?: JSONArray()
+        musicViews.forEach { binding ->
+            val layer = binding.layer
+            val hasTrack = titleText.isNotBlank()
+            binding.root.visibility = if (hasTrack) View.VISIBLE else View.GONE
+            if (!hasTrack) return@forEach
+            val style = layer.optString("musicStyle", "Spotify")
+            val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
+            binding.cover.visibility = if (layer.optBoolean("musicShowCover", true)) View.VISIBLE else View.GONE
+            binding.cover.text = if (style == "Vinyl") "◉" else if (style == "Waveform") "▥" else "♫"
+            binding.cover.background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
+            binding.title.text = titleText
+            binding.title.visibility = if (layer.optBoolean("musicShowTitle", true)) View.VISIBLE else View.GONE
+            binding.artist.text = artistText
+            binding.artist.visibility = if (layer.optBoolean("musicShowArtist", true)) View.VISIBLE else View.GONE
+            binding.requester.text = "Requested by " + requesterText
+            binding.requester.visibility = if (layer.optBoolean("musicShowRequester", true) && requesterText.isNotBlank()) View.VISIBLE else View.GONE
+            val durationMs = current?.optLong("durationMs", 0L) ?: 0L
+            val positionMs = current?.optLong("positionMs", 0L) ?: 0L
+            val progressVisible = layer.optBoolean("musicShowProgress", false) && durationMs > 0L
+            binding.progress.visibility = if (progressVisible) View.VISIBLE else View.GONE
+            if (progressVisible) binding.progress.progress = ((positionMs.toFloat() / durationMs).coerceIn(0f, 1f) * 1000f).roundToInt()
+            val count = layer.optInt("musicQueueCount", 3).coerceIn(0, 10)
+            val upcomingLines = (0 until minOf(count, upcoming.length())).mapNotNull { index ->
+                upcoming.optJSONObject(index)?.let { (index + 1).toString() + ". " + it.optString("title", "Unknown track") }
+            }
+            binding.queue.text = if (style == "Ticker") upcomingLines.joinToString("   •   ") else upcomingLines.joinToString("\n")
+            binding.queue.visibility = if (upcomingLines.isEmpty()) View.GONE else View.VISIBLE
+            if (style == "Cover Only") {
+                binding.title.visibility = View.GONE
+                binding.artist.visibility = View.GONE
+                binding.requester.visibility = View.GONE
+                binding.progress.visibility = View.GONE
+                binding.queue.visibility = View.GONE
             }
         }
     }
