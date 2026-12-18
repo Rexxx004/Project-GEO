@@ -804,6 +804,8 @@ private fun GeoApp(
     var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
+    var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
+    var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
@@ -1639,10 +1641,16 @@ private fun GeoApp(
                                         micVolume = level
                                         applyMixerLevel("microphone", level)
                                     })
-                                    Text(
-                                        "Pemrosesan mikrofon: echo cancellation dan noise suppression bawaan Android/encoder diaktifkan saat menyiapkan audio. Noise gate, compressor, dan amplifier khusus belum didukung engine, jadi tidak ditampilkan sebagai kontrol palsu.",
-                                        color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp)
-                                    )
+                                    Text("FILTER MIKROFON • DITERAPKAN SAAT SIARAN DIMULAI", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                    EventSetting("Echo cancellation", echoCancellation, "Mengurangi gema/feedback akustik yang tertangkap mikrofon. Perubahan berlaku pada sesi LIVE berikutnya.") {
+                                        echoCancellation = it
+                                        mixerPrefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
+                                    }
+                                    EventSetting("Noise suppression", noiseSuppression, "Mengurangi suara latar melalui pemrosesan audio bawaan Android/encoder. Perubahan berlaku pada sesi LIVE berikutnya.") {
+                                        noiseSuppression = it
+                                        mixerPrefs.edit().putBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, it).apply()
+                                    }
+                                    Text("Noise gate, compressor, dan amplifier dengan parameter manual belum disediakan oleh engine saat ini; kontrol tersebut tidak ditampilkan sebagai fitur aktif.", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 3.dp))
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                                     mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it; mixerDragging = true }, { mixerDragging = false; applyMixerLevel("game", it) }, {
                                         val nextMuted = !gameMuted
