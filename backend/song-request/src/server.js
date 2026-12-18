@@ -218,7 +218,7 @@ app.delete("/api/queue/:id", requireHost, (req, res) => { queue = queue.filter(i
 app.delete("/api/queue", requireHost, (_req, res) => { queue = []; broadcast(); res.json(snapshot()); });
 
 app.post("/internal/relay/command", (req, res) => {
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/, "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/, "");
   const expected = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
   const a = Buffer.from(supplied); const b = Buffer.from(expected);
   if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "unauthorized" });
