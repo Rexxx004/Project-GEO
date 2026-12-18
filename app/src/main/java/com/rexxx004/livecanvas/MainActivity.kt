@@ -1542,6 +1542,90 @@ private fun GeoApp(
 }
 
 @Composable
+private fun FloatingMonitorSettingsCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE) }
+    var bubbleSize by remember { mutableFloatStateOf(prefs.getInt("bubble_size_dp", 54).toFloat()) }
+    var bubbleIdleAlpha by remember { mutableFloatStateOf(prefs.getFloat("bubble_idle_alpha", .38f)) }
+    var popupEnabled by remember { mutableStateOf(prefs.getBoolean("popup_enabled", true)) }
+    var popupDuration by remember { mutableFloatStateOf(prefs.getInt("popup_duration_sec", 4).toFloat()) }
+    var popupWidth by remember { mutableFloatStateOf(prefs.getInt("popup_width_dp", 230).toFloat()) }
+    var popupTextSize by remember { mutableFloatStateOf(prefs.getFloat("popup_text_sp", 11f)) }
+    var popupOpacity by remember { mutableFloatStateOf(prefs.getFloat("popup_opacity", 1f)) }
+    var popupBackground by remember { mutableFloatStateOf(prefs.getFloat("popup_background_alpha", .94f)) }
+    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 420).toFloat()) }
+    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).toFloat()) }
+    var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
+    var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f)) }
+    var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 18).toFloat()) }
+    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("FLOATING MONITOR & LIVE BUBBLE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali.", color = Muted, fontSize = 10.sp)
+            OverlaySettingsGroup("Gelembung LIVE", "Ukuran dan keterlihatan ikon GEOZEN yang mengambang.") {
+                SettingSlider("Ukuran gelembung", bubbleSize, 42f, 82f, {
+                    bubbleSize = it
+                    prefs.edit().putInt("bubble_size_dp", it.toInt()).apply()
+                }, " dp", "Atur besar kecil ikon LIVE.")
+                SettingSlider("Opacity saat diam", bubbleIdleAlpha, .15f, 1f, {
+                    bubbleIdleAlpha = it
+                    prefs.edit().putFloat("bubble_idle_alpha", it).apply()
+                }, "%", "Saat tidak disentuh, gelembung meredup sesuai nilai ini.")
+            }
+            OverlaySettingsGroup("Notifikasi komentar, gift & follow", "Popup singkat yang muncul dekat gelembung saat event diterima.") {
+                EventSetting("Tampilkan popup event", popupEnabled, "Matikan jika tidak ingin notifikasi kecil muncul di layar.") {
+                    popupEnabled = it
+                    prefs.edit().putBoolean("popup_enabled", it).apply()
+                }
+                SettingSlider("Lama tampil", popupDuration, 1f, 12f, {
+                    popupDuration = it
+                    prefs.edit().putInt("popup_duration_sec", it.toInt()).apply()
+                }, " dtk", "Berapa lama popup bertahan sebelum menghilang.", percentageIsFraction = false)
+                SettingSlider("Lebar popup", popupWidth, 160f, 340f, {
+                    popupWidth = it
+                    prefs.edit().putInt("popup_width_dp", it.toInt()).apply()
+                }, " dp", "Lebar lebih besar menampilkan teks event lebih banyak.", percentageIsFraction = false)
+                SettingSlider("Ukuran teks popup", popupTextSize, 9f, 18f, {
+                    popupTextSize = it
+                    prefs.edit().putFloat("popup_text_sp", it).apply()
+                }, " sp", "Besarkan teks agar komentar dan detail gift lebih mudah dibaca.", percentageIsFraction = false)
+                SettingSlider("Kejelasan popup", popupOpacity, .35f, 1f, {
+                    popupOpacity = it
+                    prefs.edit().putFloat("popup_opacity", it).apply()
+                }, "%", "Mengatur transparansi keseluruhan popup.")
+                SettingSlider("Kekuatan latar popup", popupBackground, .35f, 1f, {
+                    popupBackground = it
+                    prefs.edit().putFloat("popup_background_alpha", it).apply()
+                }, "%", "Latar lebih pekat membuat tulisan lebih kontras.")
+            }
+            OverlaySettingsGroup("Panel master LIVE", "Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama.") {
+                SettingSlider("Lebar panel", masterWidth, 280f, 520f, {
+                    masterWidth = it
+                    prefs.edit().putInt("master_width_dp", it.toInt()).apply()
+                }, " dp", "Ukuran awal panel; tetap bisa diubah manual dengan pegangan sudut.", percentageIsFraction = false)
+                SettingSlider("Tinggi panel", masterHeight, 320f, 720f, {
+                    masterHeight = it
+                    prefs.edit().putInt("master_height_dp", it.toInt()).apply()
+                }, " dp", "Ukuran awal panel master.", percentageIsFraction = false)
+                SettingSlider("Opacity panel", masterOpacity, .55f, 1f, {
+                    masterOpacity = it
+                    prefs.edit().putFloat("master_opacity", it).apply()
+                }, "%", "Mengatur kekuatan latar panel.")
+                SettingSlider("Ukuran teks panel", masterTextSize, 9f, 16f, {
+                    masterTextSize = it
+                    prefs.edit().putFloat("master_text_sp", it).apply()
+                }, " sp", "Mengatur ukuran teks komentar dan informasi panel.", percentageIsFraction = false)
+                SettingSlider("Jumlah event terlihat", maxEvents, 5f, 25f, {
+                    maxEvents = it
+                    prefs.edit().putInt("master_max_events", it.toInt()).apply()
+                }, " event", "Jumlah baris aktivitas yang ditampilkan sekaligus.", percentageIsFraction = false)
+            }
+            Text("Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
 private fun SongRequestScreen(
     queue: List<SongRequest>, nowPlaying: SongRequest?,
     commandInput: String, onCommandInput: (String) -> Unit, commandResult: String,
