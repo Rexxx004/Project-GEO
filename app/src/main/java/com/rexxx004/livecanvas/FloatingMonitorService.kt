@@ -417,7 +417,51 @@ class FloatingMonitorService : Service() {
             Toast.makeText(this, "Buka Song Request dari GEOZEN untuk mengelola antrean.", Toast.LENGTH_SHORT).show()
         }, bottomCell())
         bottom.addView(iconControl("▣", "MONITOR", gold) { showMonitorInfo() }, bottomCell())
-        p.addView(bottom, matchWrap())
+        p.addView(bottom, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
+
+        // Bottom-right resize grip: panel dimensions are user-controlled and
+        // are not recalculated when the device orientation changes.
+        val resizeGrip = TextView(this).apply {
+            text = "↘"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(gold)
+            setPadding(dp(12), dp(1), dp(2), 0)
+            isClickable = true
+            setOnTouchListener(object : View.OnTouchListener {
+                var downX = 0f
+                var downY = 0f
+                var startWidth = 0
+                var startHeight = 0
+                override fun onTouch(v: View, event: MotionEvent): Boolean {
+                    val lp = panelParams ?: return false
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = event.rawX
+                            downY = event.rawY
+                            startWidth = lp.width
+                            startHeight = lp.height
+                            return true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val maxWidth = (resources.displayMetrics.widthPixels - lp.x - dp(8)).coerceAtLeast(dp(280))
+                            val maxHeight = (resources.displayMetrics.heightPixels - lp.y - dp(8)).coerceAtLeast(dp(260))
+                            lp.width = (startWidth + (event.rawX - downX).toInt()).coerceIn(dp(280), maxWidth)
+                            lp.height = (startHeight + (event.rawY - downY).toInt()).coerceIn(dp(260), maxHeight)
+                            panel?.let { view -> runCatching { windowManager.updateViewLayout(view, lp) } }
+                            return true
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+                    }
+                    return true
+                }
+            })
+        }
+        p.addView(resizeGrip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(18)
+        ))
     }
 
     private fun bottomCell() = LinearLayout.LayoutParams(
