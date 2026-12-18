@@ -214,10 +214,7 @@ private fun CustomWebhookManager() {
     var nextId by remember { mutableIntStateOf((restoredHooks.maxOfOrNull { it.id } ?: 1) + 1) }
     LaunchedEffect(hooks) {
         val encoded = org.json.JSONArray().apply {
-            if (hooks.isEmpty()) {
-            Text("Belum ada custom webhook. Tekan Tambah untuk membuat endpoint pertama.", color = IMuted, fontSize = 10.sp)
-        }
-        hooks.forEach { hook ->
+            hooks.forEach { hook ->
                 put(org.json.JSONObject().put("id", hook.id).put("name", hook.name).put("endpoint", hook.endpoint).put("key", hook.key))
             }
         }
@@ -229,6 +226,9 @@ private fun CustomWebhookManager() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text("Test POST dikirim langsung dari perangkat untuk memeriksa endpoint. Agar event LIVE asli diteruskan saat server aktif, daftarkan URL dan secret di GEOZEN_WEBHOOKS_JSON pada backend; konfigurasi lokal di sini tidak otomatis mengaktifkan pengiriman produksi.", color = IMuted, fontSize = 10.sp)
+        if (hooks.isEmpty()) {
+            Text("Belum ada custom webhook. Tekan Tambah untuk membuat endpoint pertama.", color = IMuted, fontSize = 10.sp)
+        }
         hooks.forEach { hook ->
             var expanded by remember(hook.id) { mutableStateOf(true) }
             var reveal by remember(hook.id) { mutableStateOf(false) }
