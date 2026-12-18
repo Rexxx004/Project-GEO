@@ -160,8 +160,8 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     }
                 }
                 if (credentialFields) {
-                    OutlinedTextField(endpoint, { endpoint = it; status = "Belum diuji" }, label = { Text(if (english) "Webhook URL (HTTPS)" else "Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(apiKey, { apiKey = it; status = "Belum diuji" }, label = { Text(if (english) "Webhook secret / API token (optional)" else "Webhook secret / API token (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(endpoint, { endpoint = it; status = if (english) "Not tested" else "Belum diuji" }, label = { Text(if (english) "Webhook URL (HTTPS)" else "Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(apiKey, { apiKey = it; status = if (english) "Not tested" else "Belum diuji" }, label = { Text(if (english) "Webhook secret / API token (optional)" else "Webhook secret / API token (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                         visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                     Text(note, color = IMuted, fontSize = 10.sp)
