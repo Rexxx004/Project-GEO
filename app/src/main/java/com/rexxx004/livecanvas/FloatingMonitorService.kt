@@ -1178,6 +1178,8 @@ class FloatingMonitorService : Service() {
                 latestEvent = formatLiveEvent(data)
                 getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE).edit()
                     .putString("latest_event", latestEvent)
+                    .putString("latest_event_type", type)
+                    .putString("latest_event_payload", data.toString())
                     .putLong("updated_at", System.currentTimeMillis())
                     .apply()
                 eventHistory.addLast(latestEvent)
