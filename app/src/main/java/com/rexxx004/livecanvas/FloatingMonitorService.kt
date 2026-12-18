@@ -50,7 +50,7 @@ import kotlin.math.abs
 class FloatingMonitorService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: View? = null
-    private var panel: ScrollView? = null
+    private var panel: View? = null
     private var panelContent: LinearLayout? = null
     private var eventPopup: TextView? = null
     private var popupDismissTask: Runnable? = null
@@ -235,22 +235,14 @@ class FloatingMonitorService : Service() {
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(6), dp(10), dp(6))
-            }
-            val scroll = ScrollView(this).apply {
-                isFillViewport = true
-                clipToPadding = false
                 background = GradientDrawable().apply {
                     setColor(Color.rgb(20, 24, 33))
                     cornerRadius = dp(16).toFloat()
                     setStroke(dp(1), Color.rgb(190, 150, 65))
                 }
                 elevation = dp(12).toFloat()
-                addView(content, ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ))
             }
-            panel = scroll
+            panel = content
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
@@ -270,19 +262,19 @@ class FloatingMonitorService : Service() {
                 softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
             refreshPanel()
-            scroll.setOnTouchListener { _, event ->
+            content.setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_OUTSIDE) {
                     hidePanel()
                     true
                 } else false
             }
-            windowManager.addView(scroll, panelParams)
+            windowManager.addView(content, panelParams)
             expanded = true
-            scroll.alpha = 0f
-            scroll.scaleX = 0.94f
-            scroll.scaleY = 0.94f
-            scroll.translationY = dp(12).toFloat()
-            scroll.animate().alpha(1f).scaleX(1f).scaleY(1f)
+            content.alpha = 0f
+            content.scaleX = 0.94f
+            content.scaleY = 0.94f
+            content.translationY = dp(12).toFloat()
+            content.animate().alpha(1f).scaleX(1f).scaleY(1f)
                 .translationY(0f).setDuration(220)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
@@ -364,7 +356,17 @@ class FloatingMonitorService : Service() {
                 if (index < visibleEvents.lastIndex) addDivider(feed, Color.rgb(57, 64, 78))
             }
         }
-        p.addView(feed, matchWrap())
+        val feedScroll = ScrollView(this).apply {
+            isFillViewport = false
+            clipToPadding = false
+            addView(feed, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        p.addView(feedScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { bottomMargin = dp(5) })
 
         // Composer is editable. Sending is deliberately not faked: the current relay
         // has no authorized TikTok host-chat send endpoint.
