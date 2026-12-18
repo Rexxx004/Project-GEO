@@ -2842,8 +2842,8 @@ private fun GeozenFirstLaunchSetup(
                     color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (isEnglish) "Choose your language, then connect your TikTok account to prepare your LIVE workspace."
-                    else "Pilih bahasa, lalu hubungkan akun TikTok untuk menyiapkan ruang kerja LIVE.",
+                    if (isEnglish) "Choose your language and finish the initial app setup. Account connection and permissions can be managed later."
+                    else "Pilih bahasa dan selesaikan pengaturan awal. Akun dan izin aplikasi bisa diatur nanti.",
                     color = Muted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(18.dp))
@@ -2852,7 +2852,6 @@ private fun GeozenFirstLaunchSetup(
                     FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
                 }
                 Spacer(Modifier.height(18.dp))
-                Spacer(Modifier.height(14.dp))
                 Text(
                     if (isEnglish) "You can connect TikTok and manage app permissions later from Settings."
                     else "Lu bisa menghubungkan TikTok dan mengatur izin aplikasi nanti melalui Pengaturan.",
