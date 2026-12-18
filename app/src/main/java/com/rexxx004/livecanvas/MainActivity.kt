@@ -1048,7 +1048,7 @@ private fun GeoApp(
             Column(Modifier.fillMaxSize().padding(pad).then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
                 if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("GEOZEN STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Text("GEOZEN STUDIO", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 19.sp, fontWeight = FontWeight.Black)
                         Text(if (selectedLanguage == "en") "Mobile live streaming studio" else "Studio siaran langsung seluler", color = Muted, fontSize = 11.sp)
                     }
                     Text("BETA", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -1243,11 +1243,11 @@ private fun GeoApp(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(if (tiktokConnected) "TERHUBUNG" else "BELUM TERHUBUNG", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
                                 if (tiktokConnected) {
                                     OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text("Putuskan akun") }
@@ -1259,7 +1259,7 @@ private fun GeoApp(
                         Text(if (selectedLanguage == "en") "STREAMING METHOD" else "METODE SIARAN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Text(if (selectedLanguage == "en") "Choose output method" else "Pilih metode output", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Choose output method" else "Pilih metode output", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     FilterChip(
                                         selected = streamMode == "TikTok account",
@@ -1342,13 +1342,13 @@ private fun GeoApp(
                     }
                     "Settings" -> Column(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                            Text(if (selectedLanguage == "en") "Settings & Performance" else "Pengaturan & Performa", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(if (selectedLanguage == "en") "Settings & Performance" else "Pengaturan & Performa", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { if (selectedLanguage == "en") "Connected account" else "Akun terhubung" } else if (selectedLanguage == "en") "Not connected" else "Belum terhubung", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { if (selectedLanguage == "en") "Connected account" else "Akun terhubung" } else if (selectedLanguage == "en") "Not connected" else "Belum terhubung", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text(tiktokStatus.ifBlank { if (selectedLanguage == "en") "Profile details are shown only when returned by TikTok authorization." else "Detail profil hanya ditampilkan jika dikembalikan oleh otorisasi TikTok." }, color = Muted, fontSize = 10.sp)
                                 if (!tiktokConnected) OutlinedButton(onClick = onTikTokLogin, modifier = Modifier.fillMaxWidth()) {
                                     Text(if (selectedLanguage == "en") "Connect TikTok" else "Hubungkan TikTok")
@@ -1359,7 +1359,7 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(if (selectedLanguage == "en") "App language" else "Bahasa aplikasi", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "App language" else "Bahasa aplikasi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 Text(if (selectedLanguage == "en") "Choose the language used by the app. Your choice is saved on this device." else "Pilih bahasa yang digunakan aplikasi. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(selected = selectedLanguage == "id", onClick = {
@@ -1378,7 +1378,7 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(if (selectedLanguage == "en") "Accent color" else "Warna aksen", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Accent color" else "Warna aksen", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 Text(if (selectedLanguage == "en") "Changes the highlight color used across GEOZEN. Your choice is saved on this device." else "Mengubah warna sorotan di seluruh GEOZEN. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     listOf("Amber", "Blue", "Violet", "Emerald").forEach { colorName ->
@@ -1397,7 +1397,7 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(if (selectedLanguage == "en") "Appearance" else "Tampilan", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Appearance" else "Tampilan", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 Text(if (selectedLanguage == "en") "Choose dark or light appearance. The setting is saved on this device." else "Pilih tampilan gelap atau terang. Pengaturan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(selected = darkThemeEnabled, onClick = {
@@ -1430,7 +1430,7 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "Default canvas" else "Kanvas default", color = Color.White); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
+                                Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "Default canvas" else "Kanvas default", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C)); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
                                 TextButton(onClick = { resolutionDialog = true }) { Text(if (selectedLanguage == "en") "Change" else "Ubah") }
                             }
                         }
@@ -1450,7 +1450,7 @@ private fun GeoApp(
                             Surface(color = Color(0xFF30291D), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text("REKOMENDASI JARINGAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                    Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                     Text("Rekomendasi menggabungkan hasil kompatibilitas encoder dan cadangan upload speed. Tetap uji LIVE singkat untuk memeriksa suhu dan frame drop.", color = Muted, fontSize = 10.sp)
                                     Button(onClick = {
                                         outputResolution = recommendedResolution
@@ -1467,7 +1467,7 @@ private fun GeoApp(
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 DeviceRuntimePanel()
-                                Text("Orientasi output", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Orientasi output", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Menentukan bentuk video yang dikirim ke encoder. Follow preset mengikuti orientasi preset output yang sedang dipilih.", color = Muted, fontSize = 10.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     listOf("Portrait", "Landscape", "Follow preset").forEach { option ->
@@ -1475,7 +1475,7 @@ private fun GeoApp(
                                     }
                                 }
                                 Divider(color = Color(0xFF30394A))
-                                Text("Mode kualitas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Mode kualitas", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Mode ini langsung mengubah resolusi, FPS, dan bitrate output. Automatic memakai rekomendasi tes jaringan jika tersedia; jika belum, memakai profil konservatif 720p30.", color = Muted, fontSize = 10.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     listOf("Automatic", "Light", "Heavy").forEach { mode ->
@@ -1490,7 +1490,7 @@ private fun GeoApp(
                                     }
                                 }
                                 Divider(color = Color(0xFF30394A))
-                                Text("Resolusi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Resolusi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Menentukan detail gambar dan beban pemrosesan. Resolusi lebih tinggi memakai lebih banyak sumber daya dan bitrate.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("480p", "720p", "1080p").forEach { option ->
                                     FilterChip(outputResolution == option, { outputResolution = option; qualityMode = "Custom" }, label = { Text(option) })
@@ -1501,21 +1501,21 @@ private fun GeoApp(
                                     else -> "1080p • Detail lebih tinggi; beban encoder, panas, baterai, dan kebutuhan upload lebih besar."
                                 }, color = Muted, fontSize = 10.sp)
                                 Divider(color = Color(0xFF30394A))
-                                Text("Frame rate (FPS)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Frame rate (FPS)", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Jumlah frame per detik. FPS tinggi membuat gerakan lebih halus, tetapi encoder bekerja lebih berat.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("30", "60").forEach { option ->
                                     FilterChip(fps == option, { fps = option; qualityMode = "Custom" }, label = { Text("$option FPS") })
                                 } }
                                 Text(if (fps == "30") "30 FPS • Pilihan aman untuk mayoritas live dan lebih hemat sumber daya." else "60 FPS • Gerakan lebih halus untuk game cepat, tetapi beban pemrosesan dan bitrate meningkat.", color = Muted, fontSize = 10.sp)
-                                Text("Bitrate (kbps)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Bitrate (kbps)", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Data video per detik. Terlalu rendah membuat gambar pecah; terlalu tinggi bisa membebani upload dan menyebabkan buffering.", color = Muted, fontSize = 10.sp)
                                 OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5); qualityMode = "Custom" }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Contoh awal: 2500–4500 kbps untuk 720p30. Sesuaikan dengan upload stabil dan batas platform.") })
                                 Divider(color = Color(0xFF30394A))
-                                Text("Codec", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Codec", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("H.264", "H.265").forEach { option -> FilterChip(codec == option, { codec = option }, label = { Text(option) }) } }
                                 Text(if (codec == "H.264") "H.264 • Kompatibilitas luas dan pilihan awal paling aman untuk LIVE." else "H.265/HEVC • Kompresi lebih efisien, tetapi dukungan platform dan perangkat harus dipastikan.", color = Muted, fontSize = 10.sp)
                                 Divider(color = Color(0xFF30394A))
-                                Text("Metode encoder", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Metode encoder", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("Auto", "Hardware", "Software").forEach { option -> FilterChip(encoder == option, { encoder = option }, label = { Text(option) }) } }
                                 Text(when (encoder) {
                                     "Auto" -> "Auto • GEOZEN memilih encoder yang tersedia; pilihan ini paling sesuai untuk penggunaan umum."
@@ -1543,7 +1543,7 @@ private fun GeoApp(
                                     Surface(color = Color(0xFF3A3020), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(10.dp)) {
                                             Text("PERINGATAN SETELAN", color = Color(0xFFFFC16B), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                            warnings.forEach { Text("• $it", color = Color.White, fontSize = 10.sp) }
+                                            warnings.forEach { Text("• $it", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 10.sp) }
                                         }
                                     }
                                 } else {
@@ -1558,7 +1558,7 @@ private fun GeoApp(
                             Column(Modifier.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("Audio Mixer", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Audio Mixer", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                         Text("Microphone, game audio, music", color = Muted, fontSize = 10.sp)
                                     }
                                     TextButton(onClick = { audioMixerExpanded = !audioMixerExpanded }) {
@@ -1572,7 +1572,7 @@ private fun GeoApp(
                                     fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onCommit: (Float) -> Unit, onMute: () -> Unit) {
                                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(label, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                                Text(label, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                                 Text("${(value * 100).toInt()}%", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                 TextButton(onClick = onMute) { Text(if (muted) "UNMUTE" else "MUTE") }
                                             }
@@ -1710,7 +1710,7 @@ private fun AppUpdateCard() {
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("VERSI & PEMBARUAN", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text(status, color = Muted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { checkUpdate() }, enabled = !checking, modifier = Modifier.weight(1f)) {
@@ -1838,7 +1838,7 @@ private fun MonitorSettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text(description, color = Muted, fontSize = 9.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
