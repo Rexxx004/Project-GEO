@@ -41,6 +41,7 @@ function requireHost(req, res, next) {
 }
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: allowedOrigins.length ? allowedOrigins : false, methods: ["GET", "POST"] } });
+// Android clients authenticate with a short-lived GEOZEN OAuth session token.
 io.use(async (socket, next) => {
   const token = String(socket.handshake.auth?.token || "");
   if (safeEqual(token, HOST_TOKEN)) return next();
