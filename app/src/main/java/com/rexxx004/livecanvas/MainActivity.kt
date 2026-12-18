@@ -639,14 +639,16 @@ private fun GeoApp(
     var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
     var revealKey by remember { mutableStateOf(false) }
     var outputResolution by remember { mutableStateOf(setupPrefs.getString("output_resolution", "720p") ?: "720p") }
+    var outputOrientation by remember { mutableStateOf(setupPrefs.getString("output_orientation", "Portrait") ?: "Portrait") }
     var fps by remember { mutableStateOf(setupPrefs.getString("output_fps", "30") ?: "30") }
     var bitrate by remember { mutableStateOf(setupPrefs.getString("output_bitrate", "4500") ?: "4500") }
     var codec by remember { mutableStateOf(setupPrefs.getString("output_codec", "H.264") ?: "H.264") }
     var encoder by remember { mutableStateOf(setupPrefs.getString("output_encoder", "Auto") ?: "Auto") }
     var qualityMode by remember { mutableStateOf(setupPrefs.getString("quality_mode", "Automatic") ?: "Automatic") }
-    LaunchedEffect(outputResolution, fps, bitrate, codec, encoder, qualityMode) {
+    LaunchedEffect(outputResolution, outputOrientation, fps, bitrate, codec, encoder, qualityMode) {
         setupPrefs.edit()
             .putString("output_resolution", outputResolution)
+            .putString("output_orientation", outputOrientation)
             .putString("output_fps", fps)
             .putString("output_bitrate", bitrate)
             .putString("output_codec", codec)
@@ -664,8 +666,18 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(LiveBroadcastService.EXTRA_DATA, result.data)
                 .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
-                .putExtra(LiveBroadcastService.EXTRA_WIDTH, when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 })
-                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 })
+                .putExtra(LiveBroadcastService.EXTRA_WIDTH, run {
+                    val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+                    val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+                    val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+                    if (landscape) longSide else shortSide
+                })
+                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, run {
+                    val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+                    val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+                    val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+                    if (landscape) shortSide else longSide
+                })
                 .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
                 .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
                 .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
@@ -1417,6 +1429,14 @@ private fun GeoApp(
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 DeviceRuntimePanel()
+                                Text("Orientasi output", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Menentukan bentuk video yang dikirim ke encoder. Follow preset mengikuti orientasi preset output yang sedang dipilih.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    listOf("Portrait", "Landscape", "Follow preset").forEach { option ->
+                                        FilterChip(selected = outputOrientation == option, onClick = { outputOrientation = option }, label = { Text(when(option) { "Portrait" -> "Vertikal"; "Landscape" -> "Horizontal"; else -> "Ikuti preset" }) })
+                                    }
+                                }
+                                Divider(color = Color(0xFF30394A))
                                 Text("Mode kualitas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Mode ini langsung mengubah resolusi, FPS, dan bitrate output. Automatic memakai rekomendasi tes jaringan jika tersedia; jika belum, memakai profil konservatif 720p30.", color = Muted, fontSize = 10.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
