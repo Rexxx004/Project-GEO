@@ -703,13 +703,6 @@ private fun GeoApp(
         val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
-    val overlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (android.provider.Settings.canDrawOverlays(context)) {
-            requestScreenCapture()
-        } else {
-            Toast.makeText(context, "Izin tampil di atas aplikasi lain diperlukan untuk bubble LIVE.", Toast.LENGTH_LONG).show()
-        }
-    }
     fun startLiveFlow() {
         if (streamMode != "Custom RTMP (fallback)") {
             Toast.makeText(context, "Login TikTok belum memberikan izin publikasi LIVE. Jalur akun langsung belum tersedia; jangan anggap screen capture sebagai LIVE.", Toast.LENGTH_LONG).show()
