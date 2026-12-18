@@ -10,7 +10,6 @@ database_id = "1031afe9-893f-41e4-8f36-64942f69a720"
 [vars]
 TIKTOK_CLIENT_KEY = ""
 TIKTOK_REDIRECT_URI = ""
-NODE_CONTROL_URL = ""
 ANDROID_PACKAGE_NAME = "com.geozen.live"
 
 [[durable_objects.bindings]]
