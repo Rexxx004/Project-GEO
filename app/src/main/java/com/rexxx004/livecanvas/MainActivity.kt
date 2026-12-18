@@ -741,10 +741,12 @@ private fun GeoApp(
     }
     LaunchedEffect(Unit) {
         while (true) {
-            micVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)
-            gameVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)
-            micMuted = micVolume <= 0f
-            gameMuted = gameVolume <= 0f
+            if (!mixerDragging) {
+                micVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)
+                gameVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)
+                micMuted = micVolume <= 0f
+                gameMuted = gameVolume <= 0f
+            }
             delay(500)
         }
     }
@@ -1324,7 +1326,7 @@ private fun GeoApp(
                                             )
                                         }
                                     }
-                                    mixerChannel("Microphone", micVolume, micMuted, { micVolume = it }, { applyMixerLevel("microphone", it) }, {
+                                    mixerChannel("Microphone", micVolume, micMuted, { micVolume = it; mixerDragging = true }, { mixerDragging = false; applyMixerLevel("microphone", it) }, {
                                         val nextMuted = !micMuted
                                         micMuted = nextMuted
                                         val level = if (nextMuted) 0f else if (micVolume > 0f) micVolume else .8f
@@ -1365,7 +1367,7 @@ private fun GeoApp(
                                         Text("Pilihan filter tersimpan sebagai pengaturan UI. DSP audio nyata belum aktif.", color = Muted, fontSize = 10.sp)
                                     }
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
-                                    mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it }, { applyMixerLevel("game", it) }, {
+                                    mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it; mixerDragging = true }, { mixerDragging = false; applyMixerLevel("game", it) }, {
                                         val nextMuted = !gameMuted
                                         gameMuted = nextMuted
                                         val level = if (nextMuted) 0f else if (gameVolume > 0f) gameVolume else .8f
