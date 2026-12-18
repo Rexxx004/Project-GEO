@@ -1246,7 +1246,23 @@ private fun GeoApp(
                         maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it.coerceIn(1, 20) },
                         cooldown = songCooldown, onCooldown = { songCooldown = it.coerceIn(0, 120) },
                         rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
-                        onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
+                        onPrevious = { playPreviousSong() },
+                        onNext = {
+                            if (songNowPlaying?.trackId?.isNotBlank() == true) {
+                                context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                            } else playNextSong()
+                        },
+                        onClear = {
+                            if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_CLEAR))
+                            } else {
+                                songQueue.clear()
+                                stopSongPlayer()
+                                songNowPlaying = null
+                                songCommandResult = "Antrean lokal dikosongkan."
+                            }
+                        },
+                        searching = songSearchBusy,
                         onPickLocal = { localAudioPicker.launch(arrayOf("audio/*")) },
                         onRunCommand = {
                             val raw = songCommandInput.trim()
@@ -1943,7 +1959,7 @@ private fun SongRequestScreen(
     role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
     enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
     cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
-    onPrevious: () -> Unit, onNext: () -> Unit, searching: Boolean,
+    onPrevious: () -> Unit, onNext: () -> Unit, onClear: () -> Unit, searching: Boolean,
     onPickLocal: () -> Unit, onRunCommand: () -> Unit
 ) {
     var roleMenu by remember { mutableStateOf(false) }
@@ -2065,6 +2081,11 @@ private fun SongRequestScreen(
                     Spacer(Modifier.width(7.dp))
                     Text("ANTREAN BERIKUTNYA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onClear, enabled = queue.isNotEmpty() || nowPlaying != null, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.DeleteSweep, null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Kosongkan", fontSize = 9.sp)
+                    }
                     Surface(color = Accent.copy(alpha = .14f), shape = RoundedCornerShape(20.dp)) {
                         Text("${queue.size}", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                     }
