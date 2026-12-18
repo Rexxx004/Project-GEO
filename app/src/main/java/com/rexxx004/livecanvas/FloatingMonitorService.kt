@@ -225,29 +225,55 @@ class FloatingMonitorService : Service() {
             setTextColor(Color.LTGRAY)
             text = "$title: ${(prefs.getFloat(preferenceKey, 1f) * 100).toInt()}%"
         }
+        var muteButton: TextView? = null
         val slider = SeekBar(this).apply {
             max = 200
             progress = (prefs.getFloat(preferenceKey, 1f) * 100).toInt().coerceIn(0, 200)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) valueLabel.text = "$title: $progress%"
+                    muteButton?.text = if (progress == 0) "NYALAKAN" else "MUTE"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     val level = ((seekBar?.progress ?: 100).coerceIn(0, 200)) / 100f
-                    prefs.edit().putFloat(preferenceKey, level).apply()
-                    startService(
-                        Intent(this@FloatingMonitorService, LiveBroadcastService::class.java)
-                            .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                            .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
-                            .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, level)
-                    )
+                    applyAudioLevel(target, preferenceKey, level)
                 }
             })
         }
-        row.addView(valueLabel)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(valueLabel, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+        val mute = TextView(this).apply {
+            text = if (slider.progress == 0) "NYALAKAN" else "MUTE"
+            textSize = 9f
+            setTextColor(Color.rgb(226, 190, 111))
+            setPadding(dp(6), dp(3), dp(2), dp(3))
+            setOnClickListener {
+                val next = if (slider.progress == 0) 100 else 0
+                slider.progress = next
+                valueLabel.text = "$title: $next%"
+                text = if (next == 0) "NYALAKAN" else "MUTE"
+                applyAudioLevel(target, preferenceKey, next / 100f)
+            }
+        }
+        muteButton = mute
+        header.addView(mute)
+        row.addView(header)
         row.addView(slider)
         parent.addView(row)
+    }
+
+    private fun applyAudioLevel(target: String, preferenceKey: String, level: Float) {
+        prefs.edit().putFloat(preferenceKey, level).apply()
+        startService(
+            Intent(this, LiveBroadcastService::class.java)
+                .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, level)
+        )
     }
 
     private fun updatePanelMetrics() {
