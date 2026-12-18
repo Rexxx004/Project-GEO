@@ -307,7 +307,7 @@ private data class SongRequest(val title: String, val artist: String, val reques
 
 private fun createYouTubeMusicRequest(query: String, requester: String = "viewer"): SongRequest {
     val cleanQuery = query.trim()
-    return SongRequest(cleanQuery, "YouTube Music", requester, "ytmusic:$cleanQuery")
+    return SongRequest(cleanQuery, "Request demo", requester, "")
 }
 
 private const val GEOZEN_QRIS_PAYLOAD = "00020101021126570011ID.DANA.WWW011893600915383718666302098371866630303UMI51440014ID.CO.QRIS.WWW0215ID10253766863880303UMI5204594553033605802ID5911Kuli Teyvat6015Kota Bengkulu S6105385136304ECCF"
@@ -1134,8 +1134,7 @@ private fun GeoApp(
                         role = songRole, onRole = { songRole = it }, playing = songPlaying,
                         onTogglePlaying = {
                             val current = songNowPlaying
-                            if (current?.sourceUri?.startsWith("ytmusic:") == true) startSongPlayback(current)
-                            else songPlayer?.let { player ->
+                            songPlayer?.let { player ->
                                 runCatching { if (player.isPlaying) { player.pause(); songPlaying = false } else { player.start(); songPlaying = true } }
                                     .onFailure { songCommandResult = "Kontrol pemutar gagal: ${it.message ?: "error"}" }
                             } ?: run { songCommandResult = "Belum ada lagu yang bisa diputar." }
@@ -1556,7 +1555,7 @@ private fun SongRequestScreen(
                 OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
                 Text(commandResult, color = Accent, fontSize = 10.sp)
-                Text(if (searching) "Menyiapkan request…" else "Request membuka hasil pencarian YouTube Music. Pemutaran lagu dikendalikan oleh aplikasi YouTube Music.", color = Muted, fontSize = 10.sp)
+                Text(if (searching) "Menyiapkan request…" else "Request LIVE mencari katalog Audius dan diputar oleh player internal GEOZEN. File audio lokal juga bisa diputar.", color = Muted, fontSize = 10.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1565,17 +1564,17 @@ private fun SongRequestScreen(
                 Text("Music player & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
                 Text(when {
-                    nowPlaying?.sourceUri?.startsWith("ytmusic:") == true -> "Dipilih • buka dan putar melalui YouTube Music"
-                    playing -> "File lokal sedang diputar"
-                    else -> "Tidak ada audio lokal yang sedang diputar"
+                    nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> "Streaming dari katalog Audius"
+                    nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> "File audio lokal sedang diputar"
+                    nowPlaying != null -> "Menyiapkan sumber audio…"
+                    else -> "Tidak ada lagu yang sedang diputar"
                 }, color = Muted, fontSize = 10.sp)
                 OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text("Putar file musik lokal • Full track") }
-                Text("YouTube Music dibuka melalui tautan pencarian. GEOZEN tidak mengekstrak audio dari layanan tersebut.", color = Muted, fontSize = 10.sp)
+                Text("Request LIVE menggunakan katalog Audius. Ketersediaan lagu bergantung pada katalog dan izin stream masing-masing track.", color = Muted, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
                     FilledTonalIconButton(onClick = onTogglePlaying) {
-                        if (nowPlaying?.sourceUri?.startsWith("ytmusic:") == true) Icon(Icons.Default.OpenInNew, "Open YouTube Music")
-                        else Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume")
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume")
                     }
                     FilledTonalIconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next") }
                 }
