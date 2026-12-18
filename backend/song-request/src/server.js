@@ -117,6 +117,14 @@ function dispatchWebhooks(event) {
   for (const target of targets) void deliverWebhook(target, event);
 }
 
+const CLOUDFLARE_RELAY_URL = String(process.env.GEOZEN_CLOUDFLARE_RELAY_URL || "").replace(/\/+$/, "");
+const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
+const TIKTOK_OPEN_ID = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+async function publishCloudflareRelay(event, data) {
+  if (!CLOUDFLARE_RELAY_URL || CLOUDFLARE_RELAY_SECRET.length < 32 || !TIKTOK_OPEN_ID) return;
+  try { await fetch(CLOUDFLARE_RELAY_URL + "/v1/internal/live/event", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + CLOUDFLARE_RELAY_SECRET }, body: JSON.stringify({ openId: TIKTOK_OPEN_ID, event, data }), signal: AbortSignal.timeout(5000) }); }
+  catch (error) { process.stderr.write("Cloudflare relay bridge failed: " + (error?.message || "network error") + "\n"); }
+}
 function publishLiveEvent(type, data = {}) {
   const event = { id: crypto.randomUUID(), type, timestamp: Date.now(),
     username: data.username || "unknown", nickname: data.nickname || data.username || "Unknown",
@@ -126,6 +134,7 @@ function publishLiveEvent(type, data = {}) {
   liveEvents.unshift(event);
   if (liveEvents.length > MAX_LIVE_EVENTS) liveEvents.length = MAX_LIVE_EVENTS;
   io.emit("live_event", event);
+  void publishCloudflareRelay("live_event", event);
   dispatchWebhooks(event);
   if (type === "viewer" && event.viewerCount !== null) viewerCount = event.viewerCount;
   if (type === "like") {
@@ -133,7 +142,9 @@ function publishLiveEvent(type, data = {}) {
     const key = String(event.nickname || event.username || "unknown");
     if (key !== "unknown" && event.likeCount > 0) likerTotals.set(key, (likerTotals.get(key) || 0) + event.likeCount);
   }
-  io.emit("live_stats", { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState });
+  const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState };
+  io.emit("live_stats", stats);
+  void publishCloudflareRelay("live_stats", stats);
 }
 
 function eventUser(data) {
@@ -143,7 +154,7 @@ function eventUser(data) {
 function snapshot() {
   return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
 }
-function broadcast() { io.emit("queue_update", snapshot()); }
+function broadcast() { const state = snapshot(); io.emit("queue_update", state); void publishCloudflareRelay("queue_update", state); }
 function normalizeTrack(track, requester, query) {
   const trackId = String(track.id || "");
   return {
