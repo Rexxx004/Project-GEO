@@ -799,7 +799,7 @@ private fun GeoApp(
             else player.setDataSource(track.sourceUri)
             player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Sedang memutar: " + track.title } }
             player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); if (track.trackId.isNotBlank()) { stopSongPlayer(); songCommandResult = "Lagu selesai. Meminta relay melanjutkan antrean…"; context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) } else { songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Antrean kosong." } } } }
-            player.setOnErrorListener { _, _, _ -> if (songPlayer === player) { stopSongPlayer(); songCommandResult = "Gagal memutar preview audio." }; true }
+            player.setOnErrorListener { _, what, extra -> if (songPlayer === player) { val remoteTrack = track.trackId.isNotBlank(); stopSongPlayer(); songCommandResult = if (remoteTrack) "Stream gagal diputar; mencoba lagu berikutnya…" else "Gagal memutar file audio (kode $what/$extra)."; if (remoteTrack) context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) }; true }
             player.prepareAsync()
             songCommandResult = "Menyiapkan preview audio…"
         } catch (e: Exception) { stopSongPlayer(); songCommandResult = "Tidak bisa memutar preview: " + (e.message ?: "error") }
