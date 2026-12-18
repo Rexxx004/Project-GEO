@@ -59,7 +59,7 @@ private fun LiveEventBackendSettings(english: Boolean) {
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(if (english) "GEOZEN LIVE EVENT RELAY" else "RELAY EVENT LIVE GEOZEN", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(if (english) "Public HTTPS address of your deployed GEOZEN Song Request backend. The Android app authenticates with the encrypted TikTok session; never paste the server host token here." else "Alamat HTTPS publik backend GEOZEN Song Request yang sudah aktif. Aplikasi Android memakai sesi TikTok terenkripsi; jangan masukkan token host server di sini.", color = IMuted, fontSize = 10.sp)
+            Text(if (english) "Public HTTPS address of your deployed GEOZEN Song Request backend. Socket.IO uses this endpoint for live comments, gifts, follows, shares and viewer stats. The Android app authenticates with the encrypted TikTok session; never paste the server host token here." else "Alamat HTTPS publik backend GEOZEN Song Request yang sudah aktif. Socket.IO memakai endpoint ini untuk komentar, gift, follow, share, dan statistik penonton secara real-time. Aplikasi Android memakai sesi TikTok terenkripsi; jangan masukkan token host server di sini.", color = IMuted, fontSize = 10.sp)
             OutlinedTextField(
                 value = endpoint,
                 onValueChange = { endpoint = it },
