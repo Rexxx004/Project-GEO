@@ -570,6 +570,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearTikTokSession() {
+        // Stop the authenticated relay before removing the session used by its WebSocket.
+        runCatching {
+            startService(Intent(this, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HIDE))
+        }
         authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").remove("pending_state")
             .remove("profile_display_name").remove("profile_avatar_url").apply()
         tiktokConnectedState.value = false
