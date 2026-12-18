@@ -62,6 +62,8 @@ class FloatingMonitorService : Service() {
     private var latestEvent = "Belum ada event LIVE."
     private var viewerCount = 0
     private var likeTotal = 0L
+    private val topLikers = linkedMapOf<String, Long>()
+    private val recentJoiners = ArrayDeque<String>()
     private var statusLabel: TextView? = null
     private var messageLabel: TextView? = null
     private var statsLabel: TextView? = null
@@ -423,8 +425,8 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        bottom.addView(metricControl("♙", compactNumber(viewerCount.toLong()), "VIEWER", gold), bottomCell())
-        bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKES", Color.rgb(238, 112, 143)), bottomCell())
+        bottom.addView(metricControl("♙", compactNumber(viewerCount.toLong()), "VIEWER", gold) { showViewerDetails() }, bottomCell())
+        bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKES", Color.rgb(238, 112, 143)) { showLikesDetails() }, bottomCell())
         bottom.addView(iconControl("≋", "MIXER", gold) { showAudioMixer() }, bottomCell())
         bottom.addView(iconControl("♫", "QUEUE", gold) {
             Toast.makeText(this, "Buka Song Request dari GEOZEN untuk mengelola antrean.", Toast.LENGTH_SHORT).show()
@@ -481,8 +483,11 @@ class FloatingMonitorService : Service() {
         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
     )
 
-    private fun metricControl(symbol: String, value: String, label: String, color: Int): LinearLayout =
+    private fun metricControl(symbol: String, value: String, label: String, color: Int, action: () -> Unit): LinearLayout =
         LinearLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(2), dp(5), dp(2), dp(5))
@@ -497,6 +502,40 @@ class FloatingMonitorService : Service() {
                 text = label; textSize = 7f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
             })
         }
+
+    private fun showViewerDetails() {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        body.addView(TextView(this).apply { text = "Penonton saat ini"; textSize = 12f; setTextColor(Color.DKGRAY) })
+        body.addView(TextView(this).apply { text = viewerCount.toString(); textSize = 28f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.BLACK) })
+        body.addView(TextView(this).apply {
+            text = "Daftar semua akun yang sedang menonton tidak disediakan oleh relay TikTok yang terhubung. Di bawah ini adalah akun yang baru bergabung, bukan daftar penonton aktif lengkap."
+            textSize = 11f; setTextColor(Color.DKGRAY); setPadding(0, dp(6), 0, dp(10))
+        })
+        body.addView(TextView(this).apply { text = "BARU BERGABUNG"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.DKGRAY) })
+        if (recentJoiners.isEmpty()) body.addView(TextView(this).apply { text = "Belum ada event bergabung yang diterima."; textSize = 11f; setTextColor(Color.GRAY) })
+        else recentJoiners.toList().asReversed().forEachIndexed { index, name ->
+            body.addView(TextView(this).apply { text = "${index + 1}. $name"; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(4), 0, dp(4)) })
+        }
+        android.app.AlertDialog.Builder(this).setTitle("GEOZEN · Viewer").setView(body).setPositiveButton("Tutup", null).create().also { dialog ->
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.show()
+        }
+    }
+
+    private fun showLikesDetails() {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        body.addView(TextView(this).apply { text = "Total likes LIVE"; textSize = 12f; setTextColor(Color.DKGRAY) })
+        body.addView(TextView(this).apply { text = compactNumber(likeTotal); textSize = 28f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.BLACK) })
+        body.addView(TextView(this).apply { text = "TOP LIKERS · sesi relay ini"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.DKGRAY); setPadding(0, dp(8), 0, dp(6)) })
+        if (topLikers.isEmpty()) body.addView(TextView(this).apply { text = "Belum ada data kontribusi like per akun."; textSize = 11f; setTextColor(Color.GRAY) })
+        else topLikers.entries.sortedByDescending { it.value }.take(20).forEachIndexed { index, entry ->
+            body.addView(TextView(this).apply { text = "${index + 1}. ${entry.key}  ·  ${compactNumber(entry.value)} likes"; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(4), 0, dp(4)) })
+        }
+        android.app.AlertDialog.Builder(this).setTitle("GEOZEN · Top Likes").setView(body).setPositiveButton("Tutup", null).create().also { dialog ->
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.show()
+        }
+    }
 
     private fun iconControl(symbol: String, label: String, color: Int, action: () -> Unit): LinearLayout =
         LinearLayout(this).apply {
@@ -771,6 +810,15 @@ class FloatingMonitorService : Service() {
                         for (index in (history.length() - 1 downTo 0)) {
                             val item = history.optJSONObject(index) ?: continue
                             if (item.optString("type") == "viewer") continue
+                            if (item.optString("type") == "join") {
+                                val joined = item.optString("nickname", item.optString("username", "Penonton"))
+                                if (joined.isNotBlank() && joined != "unknown") recentJoiners.addLast(joined)
+                            }
+                            if (item.optString("type") == "like") {
+                                val user = item.optString("nickname", item.optString("username", "Penonton"))
+                                val count = item.optLong("likeCount", 0L)
+                                if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
+                            }
                             eventHistory.addLast(formatLiveEvent(item))
                         }
                         while (eventHistory.size > 20) eventHistory.removeFirst()
@@ -787,6 +835,18 @@ class FloatingMonitorService : Service() {
                             refreshPanel()
                             return@post
                         }
+                        if (type == "join") {
+                            val joined = eventData.optString("nickname", eventData.optString("username", "Penonton"))
+                            if (joined.isNotBlank() && joined != "unknown") {
+                                recentJoiners.addLast(joined)
+                                while (recentJoiners.size > 30) recentJoiners.removeFirst()
+                            }
+                        }
+                        if (type == "like") {
+                            val user = eventData.optString("nickname", eventData.optString("username", "Penonton"))
+                            val count = eventData.optLong("likeCount", 0L)
+                            if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
+                        }
                         latestEvent = formatLiveEvent(eventData)
                         eventHistory.addLast(latestEvent)
                         while (eventHistory.size > 20) eventHistory.removeFirst()
@@ -799,6 +859,16 @@ class FloatingMonitorService : Service() {
                     mainHandler.post {
                         if (!stats.isNull("viewerCount")) viewerCount = stats.optInt("viewerCount", viewerCount)
                         if (!stats.isNull("likeTotal")) likeTotal = stats.optLong("likeTotal", likeTotal)
+                        val leaders = stats.optJSONArray("topLikers")
+                        if (leaders != null) {
+                            topLikers.clear()
+                            for (i in 0 until leaders.length()) {
+                                val leader = leaders.optJSONObject(i) ?: continue
+                                val name = leader.optString("nickname", leader.optString("username", "Penonton"))
+                                val count = leader.optLong("likes", 0L)
+                                if (name.isNotBlank() && count > 0L) topLikers[name] = count
+                            }
+                        }
                         val listenerState = stats.optString("listener", "")
                         if (listenerState.isNotBlank()) {
                             backendListenerState = listenerState
