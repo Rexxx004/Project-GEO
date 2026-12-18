@@ -303,7 +303,7 @@ class FloatingMonitorService : Service() {
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
             val fixedWidth = minOf(dp(420), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
-            val fixedHeight = minOf(dp(390), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
+            val fixedHeight = minOf(dp(460), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
                 x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
                     (screenWidth - fixedWidth).coerceAtLeast(0)
@@ -413,7 +413,7 @@ class FloatingMonitorService : Service() {
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = rounded(Color.rgb(31, 37, 49), 10)
         }
-        val visibleEvents = eventHistory.toList().asReversed().take(12)
+        val visibleEvents = eventHistory.toList().asReversed().take(18)
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
                 text = "Menunggu komentar dan aktivitas LIVE…"
