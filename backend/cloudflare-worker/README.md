@@ -66,3 +66,27 @@ Register that exact HTTPS URI in TikTok Login Kit. Set the same exact string as 
 - Request only `user.info.basic` initially.
 - TikTok's current Android app registration may also request a Play Store listing URL. If GEOZEN is not yet published, check the portal's current testing/review requirements before expecting production approval.
 - The Client Key is a public app identifier and is injected through a GitHub Actions repository variable. The Client Secret remains only in the Cloudflare Worker secret store.
+
+
+## Cloudflare LIVE relay foundation
+
+The Worker also exposes an account-isolated WebSocket relay at
+`/v1/live/ws`. It validates the existing GEOZEN TikTok session, derives the
+room identity from the authenticated TikTok `open_id`, and routes the
+connection to one `GeozenLiveRoom` Durable Object for that account. Queue
+snapshots are stored in Durable Object storage, and live events are broadcast
+only to sockets in the same account room.
+
+The Durable Object binding and first SQLite-class migration are declared in
+`wrangler.toml`. Deploy the Worker from this directory with the existing
+Wrangler workflow; Cloudflare applies the Durable Object class migration on
+deployment. No new secret or new D1 database is required.
+
+**Important compatibility status:** the Android app currently speaks
+Socket.IO, while this endpoint is a native WebSocket relay. The Android
+transport adapter and the upstream TikTok LIVE event listener have not yet
+been migrated. Therefore this endpoint is a backend foundation and is not
+yet the app's active relay. Do not change the Android relay URL to this
+endpoint or remove the existing listener service until those integrations
+are completed and tested. TikTok Login Kit basic profile access alone does
+not grant TikTok LIVE event access.
