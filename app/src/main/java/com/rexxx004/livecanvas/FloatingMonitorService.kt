@@ -402,9 +402,9 @@ class FloatingMonitorService : Service() {
         feedTitle.addView(sectionTitle("LIVE CHAT / ACTIVITY FEED"),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         feedTitle.addView(TextView(this).apply {
-            text = if (socket?.connected() == true) "● LIVE" else "● OFFLINE"
+            text = if (relayConnected) "● LIVE" else "● OFFLINE"
             textSize = 8f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (socket?.connected() == true) Color.rgb(104, 224, 153) else muted)
+            setTextColor(if (relayConnected) Color.rgb(104, 224, 153) else muted)
         })
         p.addView(feedTitle)
         val feed = LinearLayout(this).apply {
@@ -761,9 +761,8 @@ class FloatingMonitorService : Service() {
                 background = rounded(Color.rgb(45, 54, 70), dp(8))
                 setPadding(dp(12), dp(9), dp(12), dp(9))
                 setOnClickListener {
-                    val activeSocket = socket
-                    if (activeSocket?.connected() == true) {
-                        activeSocket.emit(action)
+                    if (relayConnected) {
+                        sendRelayCommand(action)
                         latestEvent = if (action == "host_skip") "Perintah next dikirim ke antrean LIVE." else "Perintah clear dikirim ke antrean LIVE."
                         showQueuePage()
                     } else {
@@ -807,7 +806,7 @@ class FloatingMonitorService : Service() {
                     val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsed / 3600, (elapsed % 3600) / 60, elapsed % 60)
                     val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
                     val bitrateText = if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia"
-                    val relayConnected = socket?.connected() == true
+                    val relayConnected = relayConnected
                     statusView.text = "Status siaran: ${state.uppercase(java.util.Locale.ROOT)} · $message"
                     durationView.text = "Durasi LIVE: $duration"
                     bitrateView.text = "Bitrate encoder: $bitrateText"
