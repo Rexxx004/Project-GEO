@@ -1147,7 +1147,7 @@ private fun GeoApp(
                             } ?: run { songCommandResult = "Belum ada lagu yang bisa diputar." }
                         },
                         enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
-                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it.coerceIn(1, 30) },
+                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it.coerceIn(1, 20) },
                         cooldown = songCooldown, onCooldown = { songCooldown = it.coerceIn(0, 120) },
                         rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
                         onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
@@ -1602,7 +1602,7 @@ private fun SongRequestScreen(
         Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("Request rules", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Maksimal antrean: " + maxQueue, color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..30f, modifier = Modifier.weight(1f)) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Maksimal antrean: " + maxQueue, color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..20f, modifier = Modifier.weight(1f)) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Cooldown: " + cooldown + " detik", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, modifier = Modifier.weight(1f)) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Tolak lagu duplikat", color = Color.White, modifier = Modifier.weight(1f), fontSize = 11.sp); Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates) }
             }
