@@ -486,7 +486,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Tiket login tidak valid. Silakan coba lagi.", Toast.LENGTH_LONG).show()
             return
         }
-        lifecycleScope.launch {
+        musicScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
                     val endpoint = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/oauth/complete"
@@ -563,7 +563,7 @@ class MainActivity : ComponentActivity() {
 
     private fun verifySavedTikTokSession() {
         val token = readEncryptedSessionToken() ?: return
-        lifecycleScope.launch {
+        musicScope.launch {
             try {
                 val profile = withContext(Dispatchers.IO) {
                     val endpoint = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/') + "/v1/tiktok/session"
@@ -594,7 +594,7 @@ class MainActivity : ComponentActivity() {
 
     private fun logoutTikTok() {
         val token = readEncryptedSessionToken()
-        lifecycleScope.launch {
+        musicScope.launch {
             if (!token.isNullOrBlank() && BuildConfig.GEOZEN_OAUTH_BASE_URL.isNotBlank()) {
                 withContext(Dispatchers.IO) {
                     runCatching {
@@ -1330,7 +1330,7 @@ private fun GeoApp(
                                         else -> {
                                             songSearchBusy = true
                                             songCommandResult = "Mencari lagu di katalog Audius…"
-                                            lifecycleScope.launch {
+                                            musicScope.launch {
                                                 try {
                                                     val result = withContext(Dispatchers.IO) {
                                                         val query = URLEncoder.encode(command.query, "UTF-8")
