@@ -50,9 +50,24 @@ fun IntegrationCenter(language: String = "id", darkTheme: Boolean = true) {
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
         LiveEventBackendSettings(en)
         ProviderAvailabilityCard("TikTok LIVE Events", en)
-        ProviderAvailabilityCard("Saweria", en)
-        ProviderAvailabilityCard("Sociabuzz", en)
-        ProviderAvailabilityCard("Tako", en)
+        ProviderIntegrationCard(
+            "Saweria", if (en) "Donation events • webhook endpoint and signing secret" else "Event donasi • URL webhook dan secret penanda tangan",
+            listOf("donation", "goal"),
+            if (en) "Save the destination URL and secret on this device for reference. Production delivery still requires the same target and secret to be registered in GEOZEN_WEBHOOKS_JSON on the Song Request backend." else "URL tujuan dan secret disimpan di perangkat sebagai konfigurasi. Pengiriman produksi tetap memerlukan target dan secret yang sama didaftarkan pada GEOZEN_WEBHOOKS_JSON di backend Song Request.",
+            credentialFields = true, english = en
+        )
+        ProviderIntegrationCard(
+            "Sociabuzz", if (en) "Donation events • webhook endpoint and signing secret" else "Event donasi • URL webhook dan secret penanda tangan",
+            listOf("donation", "goal"),
+            if (en) "Local configuration only. Register the matching URL and secret in GEOZEN_WEBHOOKS_JSON on the backend to receive production events." else "Konfigurasi lokal saja. Daftarkan URL dan secret yang sama di GEOZEN_WEBHOOKS_JSON pada backend agar event produksi diterima.",
+            credentialFields = true, english = en
+        )
+        ProviderIntegrationCard(
+            "Tako", if (en) "Donation events • webhook endpoint and signing secret" else "Event donasi • URL webhook dan secret penanda tangan",
+            listOf("donation", "goal"),
+            if (en) "Local configuration only. Register the matching URL and secret in GEOZEN_WEBHOOKS_JSON on the backend to receive production events." else "Konfigurasi lokal saja. Daftarkan URL dan secret yang sama di GEOZEN_WEBHOOKS_JSON pada backend agar event produksi diterima.",
+            credentialFields = true, english = en
+        )
         CustomWebhookManager()
     }
 }
