@@ -171,7 +171,10 @@ function normalizeTrack(track, requester, query) {
 }
 function addTrack(track) {
   if (queue.length + (current ? 1 : 0) >= MAX_QUEUE) return { ok: false, reason: "Antrean sudah penuh." };
-  if ([current, ...queue].filter(Boolean).some(item => item.videoId === track.videoId)) return { ok: false, reason: "Lagu sudah ada di antrean." };
+  if ([current, ...queue].filter(Boolean).some(item =>
+    (item.trackId && track.trackId && String(item.trackId) === String(track.trackId)) ||
+    (item.id && track.id && String(item.id) === String(track.id))
+  )) return { ok: false, reason: "Lagu sudah ada di antrean." };
   if (!current) current = track; else queue.push(track);
   broadcast();
   return { ok: true, state: snapshot() };
