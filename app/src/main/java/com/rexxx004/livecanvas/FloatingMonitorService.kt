@@ -612,7 +612,7 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showViewerDetails() {
-        openSubpage("viewer", "VIEWER", Color.WHITE.let { _ -> { body: LinearLayout ->
+        openSubpage("viewer", "VIEWER") { body ->
             body.addView(TextView(this).apply {
                 text = "PENONTON SAAT INI"
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188))
@@ -635,7 +635,7 @@ class FloatingMonitorService : Service() {
                     setTextColor(Color.WHITE); setPadding(0, dp(5), 0, dp(5))
                 })
             }
-        } }))
+        }
     }
 
     private fun showLikesDetails() {
