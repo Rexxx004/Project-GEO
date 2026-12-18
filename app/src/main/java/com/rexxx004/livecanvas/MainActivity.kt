@@ -724,10 +724,10 @@ private fun GeoApp(
     val mixerPrefs = remember { context.getSharedPreferences(LiveBroadcastService.PREFS, android.content.Context.MODE_PRIVATE) }
     var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
-    var musicVolume by remember { mutableFloatStateOf(.45f) }
+    var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
-    var musicMuted by remember { mutableStateOf(false) }
+    var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
     fun applyMixerLevel(target: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
         val key = if (target == "microphone") LiveBroadcastService.KEY_MIC_VOLUME else LiveBroadcastService.KEY_GAME_VOLUME
@@ -739,6 +739,12 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
         )
     }
+    fun applyMusicVolume(level: Float) {
+        val safeLevel = level.coerceIn(0f, 1f)
+        musicVolume = safeLevel
+        musicMuted = safeLevel <= 0f
+        GeozenMusicAudio.setLevel(context, safeLevel)
+    }
     LaunchedEffect(Unit) {
         while (true) {
             if (!mixerDragging) {
@@ -746,6 +752,8 @@ private fun GeoApp(
                 gameVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)
                 micMuted = micVolume <= 0f
                 gameMuted = gameVolume <= 0f
+                musicVolume = GeozenMusicAudio.currentLevel(context)
+                musicMuted = musicVolume <= 0f
             }
             delay(500)
         }
@@ -769,7 +777,15 @@ private fun GeoApp(
     var liveGame by remember { mutableStateOf(setupPrefs.getString("live_game", "") ?: "") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
     var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    fun stopSongPlayer() { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null; songPlaying = false }
+    fun stopSongPlayer() {
+        songPlayer?.let { player ->
+            GeozenMusicAudio.detach(player)
+            runCatching { player.stop() }
+            runCatching { player.release() }
+        }
+        songPlayer = null
+        songPlaying = false
+    }
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
@@ -785,6 +801,8 @@ private fun GeoApp(
         val player = MediaPlayer()
         songPlayer = player
         try {
+            GeozenMusicAudio.configureCapture(player)
+            GeozenMusicAudio.attach(context, player)
             if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
             else player.setDataSource(track.sourceUri)
             player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Memutar file lokal penuh: " + track.title } }
@@ -816,7 +834,16 @@ private fun GeoApp(
             if (songNowPlaying == null) playNextSong() else songCommandResult = "File lokal ditambahkan ke antrean."
         }
     }
-    DisposableEffect(Unit) { onDispose { songPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }; songPlayer = null } }
+    DisposableEffect(Unit) {
+        onDispose {
+            songPlayer?.let { player ->
+                GeozenMusicAudio.detach(player)
+                runCatching { player.stop() }
+                runCatching { player.release() }
+            }
+            songPlayer = null
+        }
+    }
     var songRequestsEnabled by remember { mutableStateOf(true) }
     var songMaxQueue by remember { mutableIntStateOf(10) }
     var songCooldown by remember { mutableIntStateOf(30) }
@@ -1374,13 +1401,18 @@ private fun GeoApp(
                                         gameVolume = level
                                         applyMixerLevel("game", level)
                                     })
-                                    Text("Music: kontrol volume belum diaktifkan. Pemutar musik belum masuk ke jalur audio LIVE, jadi slider palsu tidak ditampilkan.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicVolume(it) }, {
+                                        val nextLevel = if (musicMuted) {
+                                            if (musicVolume > 0f) musicVolume else .45f
+                                        } else 0f
+                                        applyMusicVolume(nextLevel)
+                                    })
                                     }
                                 }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Mic dan audio game dikirim ke mixer siaran dengan rentang 0–100%. Kontrol Music belum memengaruhi suara penonton karena pemutar musik bersama belum masuk ke jalur audio siaran.", color = Muted, fontSize = 10.sp)
+                        Text("Mic, audio game, dan musik menggunakan rentang 0–100%. Volume musik mengatur player GEOZEN yang sama dan audio playback diizinkan untuk ditangkap oleh mixer LIVE Android.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
                         Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
