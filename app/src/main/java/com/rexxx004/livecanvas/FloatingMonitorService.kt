@@ -806,17 +806,17 @@ class FloatingMonitorService : Service() {
                     val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsed / 3600, (elapsed % 3600) / 60, elapsed % 60)
                     val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
                     val bitrateText = if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia"
-                    val relayConnected = relayConnected
+                    val relayIsConnected = this@FloatingMonitorService.relayConnected
                     statusView.text = "Status siaran: ${state.uppercase(java.util.Locale.ROOT)} · $message"
                     durationView.text = "Durasi LIVE: $duration"
                     bitrateView.text = "Bitrate encoder: $bitrateText"
-                    relayView.text = "Event relay: ${if (relayConnected) "TERHUBUNG" else "TERPUTUS"}"
+                    relayView.text = "Event relay: ${if (relayIsConnected) "TERHUBUNG" else "TERPUTUS"}"
                     listenerView.text = "TikTok listener: $backendListenerState"
                     viewerView.text = "Penonton (snapshot): $viewerCount"
                     likesView.text = "Total likes: ${compactNumber(likeTotal)}"
                     val warnings = mutableListOf<String>()
                     if (!state.equals("live", true)) warnings.add("Output siaran belum berstatus LIVE.")
-                    if (!relayConnected) warnings.add("Event relay belum tersambung.")
+                    if (!relayIsConnected) warnings.add("Event relay belum tersambung.")
                     if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("TikTok listener berstatus $backendListenerState.")
                     warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\\n• " + warnings.joinToString("\\n• ")
                     eventView.text = "Aktivitas terakhir: $latestEvent"
