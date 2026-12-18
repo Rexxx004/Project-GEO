@@ -1133,8 +1133,6 @@ private fun GeoApp(
                         onGoLive = { startLiveFlow() },
                         onStopLive = { stopLiveFlow() },
                         onOpenEditor = { tab = "Editor" },
-                        onOpenPerformance = { tab = "Settings" },
-                        onOpenIntegrations = { tab = "Stream" },
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, homeTestEvent, presets.toList(), activePresetIndex, outputPresetIndex,
