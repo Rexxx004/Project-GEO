@@ -222,14 +222,20 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     private fun stopBroadcast() {
-        runCatching { stream?.stopStream() }
-        runCatching { stream?.release() }
+        // Detach references before stopping RootEncoder: stopStream() may synchronously
+        // invoke onDisconnect(), and the callback must not recursively stop the same stream.
+        val activeStream = stream
+        val activeCanvas = overlayCanvas
+        val activeProjection = projection
         stream = null
-        runCatching { overlayCanvas?.release() }
         overlayCanvas = null
-        prefs.edit().remove(KEY_STARTED_AT).apply()
-        runCatching { projection?.stop() }
         projection = null
+
+        runCatching { activeStream?.stopStream() }
+        runCatching { activeStream?.release() }
+        runCatching { activeCanvas?.release() }
+        prefs.edit().remove(KEY_STARTED_AT).apply()
+        runCatching { activeProjection?.stop() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -291,7 +297,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onDisconnect() {
-        setStatus("offline", "Koneksi siaran terputus.")
+        stopBroadcast()
+        setStatus("offline", "Koneksi siaran terputus. Sumber dan encoder sudah dilepas; siaran bisa dicoba ulang.")
     }
 
     override fun onAuthError() {
