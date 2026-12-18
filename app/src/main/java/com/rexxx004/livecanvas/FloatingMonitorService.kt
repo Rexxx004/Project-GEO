@@ -688,8 +688,9 @@ class FloatingMonitorService : Service() {
         openSubpage("mixer", "AUDIO MIXER") { body ->
             addAudioControl(body, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
             addAudioControl(body, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            addAudioControl(body, "Musik", "music", LiveBroadcastService.KEY_MUSIC_VOLUME)
             body.addView(TextView(this).apply {
-                text = "Perubahan volume diterapkan ke LiveBroadcastService saat mesin siaran aktif."
+                text = "Semua slider 0–100%. Musik mengatur output player GEOZEN yang sama; Mic dan Game mengatur mixer siaran."
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
             })
         }
@@ -847,15 +848,16 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(2), 0, dp(2))
         }
+        val defaultLevel = if (target == "music") 0.45f else 1f
         val valueLabel = TextView(this).apply {
             textSize = 9f
             setTextColor(Color.LTGRAY)
-            text = "$title: ${(prefs.getFloat(preferenceKey, 1f).coerceIn(0f, 1f) * 100).toInt()}%"
+            text = "$title: ${(prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f) * 100).toInt()}%"
         }
         var muteButton: TextView? = null
         val slider = SeekBar(this).apply {
             max = 100
-            progress = (prefs.getFloat(preferenceKey, 1f).coerceIn(0f, 1f) * 100).toInt().coerceIn(0, 100)
+            progress = (prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f) * 100).toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) valueLabel.text = "$title: $progress%"
@@ -894,12 +896,17 @@ class FloatingMonitorService : Service() {
     }
 
     private fun applyAudioLevel(target: String, preferenceKey: String, level: Float) {
-        prefs.edit().putFloat(preferenceKey, level).apply()
+        val safeLevel = level.coerceIn(0f, 1f)
+        prefs.edit().putFloat(preferenceKey, safeLevel).apply()
+        if (target == "music") {
+            GeozenMusicAudio.setLevel(this, safeLevel)
+            return
+        }
         startService(
             Intent(this, LiveBroadcastService::class.java)
                 .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
                 .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, level)
+                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
         )
     }
 
