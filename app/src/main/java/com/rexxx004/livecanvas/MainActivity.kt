@@ -1947,79 +1947,182 @@ private fun SongRequestScreen(
     onPickLocal: () -> Unit, onRunCommand: () -> Unit
 ) {
     var roleMenu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Command penonton dan antrean lagu.", color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.height(12.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold); Text(if (enabled) "Aktif (demo lokal)" else "Nonaktif", color = Muted, fontSize = 10.sp) }
-                    Switch(checked = enabled, onCheckedChange = onEnabled)
-                }
-                Text("Hak akses command", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                Text("Host dan moderator: full akses. Viewer yang follow: full akses. Viewer belum follow: hanya !play.", color = Muted, fontSize = 10.sp)
-                Box {
-                    OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Simulasi role: " + role, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null) }
-                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
-                        listOf("Host", "Moderator", "Viewer sudah follow", "Viewer belum follow").forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { onRole(item); roleMenu = false }) }
-                    }
-                }
-                OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
-                Text(commandResult, color = Accent, fontSize = 10.sp)
-                Text(if (searching) "Menyiapkan request…" else "Request LIVE mencari katalog Audius dan diputar oleh player internal GEOZEN. File audio lokal juga bisa diputar.", color = Muted, fontSize = 10.sp)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(10.dp).size(23.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Music player & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
-                Text(when {
-                    nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> "Streaming dari katalog Audius"
-                    nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> "File audio lokal sedang diputar"
-                    nowPlaying != null -> "Menyiapkan sumber audio…"
-                    else -> "Tidak ada lagu yang sedang diputar"
-                }, color = Muted, fontSize = 10.sp)
-                OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text("Putar file musik lokal • Full track") }
-                Text("Request LIVE menggunakan katalog Audius. Ketersediaan lagu bergantung pada katalog dan izin stream masing-masing track.", color = Muted, fontSize = 10.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
-                    FilledTonalIconButton(onClick = onTogglePlaying) {
-                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume")
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (enabled) "Fitur aktif" else "Fitur nonaktif", color = Muted, fontSize = 10.sp)
                     }
-                    FilledTonalIconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next") }
+                    Switch(checked = enabled, onCheckedChange = onEnabled)
                 }
                 Divider(color = Color(0xFF30394A))
-                Text("UP NEXT • " + queue.size, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                if (queue.isEmpty()) Text("Belum ada request.", color = Muted, fontSize = 11.sp)
-                queue.forEachIndexed { index, item ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text((index + 1).toString() + ".", color = Muted, fontSize = 11.sp)
-                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                            Text(item.title, color = Color.White, fontSize = 12.sp)
-                            Text(item.artist + " • " + item.requester, color = Muted, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AdminPanelSettings, null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Hak akses command", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                Text("Host dan moderator punya akses penuh. Viewer yang follow juga bisa memakai command kontrol; viewer belum follow hanya boleh meminta lagu dengan !play.", color = Muted, fontSize = 10.sp)
+                Box {
+                    OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Simulasi role: $role", modifier = Modifier.weight(1f), maxLines = 1)
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                        listOf("Host", "Moderator", "Viewer sudah follow", "Viewer belum follow").forEach { item ->
+                            DropdownMenuItem(text = { Text(item) }, onClick = { onRole(item); roleMenu = false })
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = commandInput,
+                    onValueChange = onCommandInput,
+                    label = { Text("Uji command LIVE") },
+                    placeholder = { Text("Contoh: !play judul lagu") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = onRunCommand, enabled = enabled && commandInput.isNotBlank()) {
+                            Icon(Icons.Default.Send, contentDescription = "Jalankan command", tint = Accent)
+                        }
+                    }
+                )
+                Button(onClick = onRunCommand, enabled = enabled && commandInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Jalankan simulasi command")
+                }
+                if (commandResult.isNotBlank()) {
+                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(commandResult, color = Accent, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
+                    }
+                }
+                Text(if (searching) "Sedang mencari lagu di katalog…" else "Command dari komentar LIVE diproses oleh backend saat listener aktif. Simulasi di atas hanya menguji aturan lokal.", color = Muted, fontSize = 10.sp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Request rules", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Maksimal antrean: " + maxQueue, color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..20f, modifier = Modifier.weight(1f)) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cooldown: " + cooldown + " detik", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, modifier = Modifier.weight(1f)) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Tolak lagu duplikat", color = Color.White, modifier = Modifier.weight(1f), fontSize = 11.sp); Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates) }
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.GraphicEq, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Pemutar musik", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (playing) "PLAYING" else "PAUSED", color = if (playing) Color(0xFF80D6A2) else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = Accent.copy(alpha = .15f), shape = RoundedCornerShape(9.dp)) {
+                            Icon(Icons.Default.Album, null, tint = Accent, modifier = Modifier.padding(11.dp).size(27.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(nowPlaying?.title ?: "Belum ada lagu aktif", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
+                            Text(nowPlaying?.let { it.artist + " • " + it.requester } ?: "Pilih file lokal atau kirim request dari LIVE", color = Muted, fontSize = 10.sp, maxLines = 2)
+                            Text(when {
+                                nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> "Streaming dari katalog Audius"
+                                nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> "File audio lokal sedang diputar"
+                                nowPlaying != null -> "Sumber audio sedang disiapkan"
+                                else -> "Menunggu request"
+                            }, color = Accent, fontSize = 9.sp)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FolderOpen, null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Pilih file musik dari perangkat")
+                }
+                Text("Request lagu memakai katalog Audius. Lagu yang tersedia bergantung pada katalog dan izin stream tiap track.", color = Muted, fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipPrevious, "Sebelumnya") }
+                    Spacer(Modifier.width(18.dp))
+                    FilledIconButton(onClick = onTogglePlaying, modifier = Modifier.size(54.dp), enabled = nowPlaying != null) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Jeda" else "Putar")
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipNext, "Berikutnya") }
+                }
+                Divider(color = Color(0xFF30394A))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.QueueMusic, null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("ANTREAN BERIKUTNYA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Surface(color = Accent.copy(alpha = .14f), shape = RoundedCornerShape(20.dp)) {
+                        Text("${queue.size}", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
+                }
+                if (queue.isEmpty()) {
+                    Text("Belum ada request di antrean.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+                } else {
+                    queue.forEachIndexed { index, item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text((index + 1).toString().padStart(2, '0'), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                                Text(item.artist + " • diminta " + item.requester, color = Muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                            Icon(Icons.Default.DragHandle, null, tint = Muted, modifier = Modifier.size(17.dp))
+                        }
+                        if (index != queue.lastIndex) Divider(color = Color(0xFF30394A).copy(alpha = .6f))
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Commands", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("!play Judul Lagu - Penyanyi  •  !play Judul Lagu\n!skip  •  !queue  •  !np  •  !remove\n!clear  •  !pause  •  !resume  •  !help", color = Muted, fontSize = 11.sp)
-                Text("Selain !play, command memerlukan role host, moderator, atau viewer yang sudah follow.", color = Muted, fontSize = 10.sp)
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Tune, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Aturan request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Maksimal antrean", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text("$maxQueue lagu", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..20f, steps = 18)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Cooldown per viewer", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text("$cooldown detik", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, steps = 23)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
+                        Text("Cegah judul yang sama masuk berulang.", color = Muted, fontSize = 9.sp)
+                    }
+                    Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates)
+                }
+            }
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Terminal, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Daftar command", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                Text("!play judul lagu • !queue • !np\n!skip • !pause • !resume • !clear • !help", color = Color.White, fontSize = 11.sp)
+                Text("Selain !play, command kontrol memerlukan role host, moderator, atau viewer yang sudah follow.", color = Muted, fontSize = 10.sp)
             }
         }
     }
