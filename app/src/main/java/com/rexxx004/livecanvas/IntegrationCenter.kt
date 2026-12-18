@@ -46,7 +46,10 @@ fun IntegrationCenter(language: String = "id", darkTheme: Boolean = true) {
         IBorder = if (darkTheme) Color(0xFF30394A) else Color(0xFFD8DEE8)
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Icon(Icons.Default.Hub, contentDescription = null, tint = IAccent, modifier = Modifier.size(18.dp))
+            Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
         LiveEventBackendSettings(en)
         ProviderAvailabilityCard("TikTok LIVE Events", en)
@@ -136,6 +139,8 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Link, contentDescription = null, tint = IAccent, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, color = IText, fontWeight = FontWeight.SemiBold)
                     Text(subtitle, color = IMuted, fontSize = 10.sp)
@@ -161,16 +166,18 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                         trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                     Text(note, color = IMuted, fontSize = 10.sp)
                     OutlinedButton(onClick = {
+                        val parsed = runCatching { URI(endpoint.trim()) }.getOrNull()
                         status = when {
-                            !endpoint.startsWith("https://") -> "Masukkan URL HTTPS yang valid."
+                            parsed == null || !parsed.scheme.equals("https", true) || parsed.host.isNullOrBlank() || parsed.userInfo != null -> if (english) "Enter a valid HTTPS URL without embedded credentials." else "Masukkan URL HTTPS valid tanpa username/password di URL."
                             else -> {
+                                endpoint = parsed.toASCIIString()
                                 prefs.edit()
                                     .putString("${name}_endpoint", endpoint)
                                     .putString("${name}_key", apiKey)
                                     .putStringSet("${name}_events", selectedEvents)
                                     .putBoolean("${name}_saved", true)
                                     .apply()
-                                if (english) "Saved on this device; provider delivery is not verified." else "Tersimpan di perangkat; pengiriman event penyedia belum diverifikasi."
+                                if (english) "Saved on this device only. Server delivery is not connected yet." else "Tersimpan di perangkat saja. Pengiriman dari server belum terhubung."
                             }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save configuration" else "Simpan konfigurasi") }
@@ -256,7 +263,10 @@ private fun CustomWebhookManager() {
     var testingId by remember { mutableIntStateOf(-1) }
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Icon(Icons.Default.Webhook, contentDescription = null, tint = IAccent, modifier = Modifier.size(18.dp))
+            Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
         Text("Test POST dikirim langsung dari perangkat untuk memeriksa endpoint. Agar event LIVE asli diteruskan saat server aktif, daftarkan URL dan secret di GEOZEN_WEBHOOKS_JSON pada backend; konfigurasi lokal di sini tidak otomatis mengaktifkan pengiriman produksi.", color = IMuted, fontSize = 10.sp)
         if (hooks.isEmpty()) {
             Text("Belum ada custom webhook. Tekan Tambah untuk membuat endpoint pertama.", color = IMuted, fontSize = 10.sp)
