@@ -134,6 +134,7 @@ class FloatingMonitorService : Service() {
                 when (e.action) {
                     MotionEvent.ACTION_DOWN -> {
                         downX = e.rawX; downY = e.rawY; startX = bp.x; startY = bp.y; dragged = false
+                        v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(90).start()
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -144,6 +145,7 @@ class FloatingMonitorService : Service() {
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
                         if (!dragged) {
                             togglePanel()
                         } else {
@@ -166,15 +168,15 @@ class FloatingMonitorService : Service() {
         val type = eventData.optString("type", "event")
         val name = eventData.optString("nickname", eventData.optString("username", "Penonton"))
         val detail = when (type) {
-            "comment" -> eventData.optString("text", "")
-            "gift" -> "mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1) +
+            "comment" -> "💬  " + eventData.optString("text", "")
+            "gift" -> "🎁  mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1) +
                 if (eventData.optInt("diamondCount", 0) > 0) " • " + eventData.optInt("diamondCount") + " diamond" else ""
-            "gift_combo" -> "combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
-            "follow" -> "mulai mengikuti"
-            "share" -> "membagikan LIVE"
-            "join" -> "bergabung"
-            "like" -> "memberi like"
-            "question" -> "bertanya: " + eventData.optString("text", "")
+            "gift_combo" -> "✨  combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
+            "follow" -> "➕  mulai mengikuti"
+            "share" -> "↗  membagikan LIVE"
+            "join" -> "👋  bergabung"
+            "like" -> "♥  memberi like"
+            "question" -> "❓  bertanya: " + eventData.optString("text", "")
             "subscribe" -> "berlangganan"
             "emote" -> "mengirim emote"
             "social" -> eventData.optString("text", "aktivitas sosial")
@@ -237,6 +239,13 @@ class FloatingMonitorService : Service() {
             refreshPanel()
             windowManager.addView(scroll, panelParams)
             expanded = true
+            scroll.alpha = 0f
+            scroll.scaleX = 0.94f
+            scroll.scaleY = 0.94f
+            scroll.translationY = dp(12).toFloat()
+            scroll.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .translationY(0f).setDuration(210)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
     }
 
@@ -647,14 +656,19 @@ class FloatingMonitorService : Service() {
                 this.text = text
                 textSize = 11f
                 setTextColor(Color.WHITE)
-                setPadding(dp(12), dp(9), dp(12), dp(9))
+                setPadding(dp(14), dp(11), dp(14), dp(11))
                 maxLines = 3
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(24, 29, 39))
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), Color.rgb(190, 150, 65))
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(43, 50, 66), Color.rgb(20, 25, 36))
+                ).apply {
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.rgb(226, 190, 111))
                 }
-                elevation = dp(10).toFloat()
+                elevation = dp(14).toFloat()
+                alpha = 0f
+                translationX = dp(16).toFloat()
             }
             val anchor = bubbleParams
             val popupParams = params(dp(230), WindowManager.LayoutParams.WRAP_CONTENT).apply {
@@ -668,10 +682,22 @@ class FloatingMonitorService : Service() {
                 .onFailure { eventPopup = null }
         } else {
             current.text = text
+            current.animate().cancel()
+            current.alpha = 1f
+            current.translationX = 0f
+            current.scaleX = 1f
+            current.scaleY = 1f
+            current.animate().scaleX(1.025f).scaleY(1.025f).setDuration(80)
+                .withEndAction { current.animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
         }
+        eventPopup?.animate()?.alpha(1f)?.translationX(0f)?.setDuration(220)
+            ?.setInterpolator(android.view.animation.DecelerateInterpolator())?.start()
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = Runnable {
-            eventPopup?.let { view -> runCatching { windowManager.removeView(view) } }
+            eventPopup?.let { view ->
+                view.animate().alpha(0f).translationX(dp(12).toFloat()).setDuration(180)
+                    .withEndAction { runCatching { windowManager.removeView(view) } }.start()
+            }
             eventPopup = null
             popupDismissTask = null
         }.also { mainHandler.postDelayed(it, 3500) }
