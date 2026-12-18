@@ -19,9 +19,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 
-private val HomePanel = Color(0xFF171E2A)
+private var HomePanel by mutableStateOf(Color(0xFF171E2A))
 private val HomeAccent = Color(0xFFE0B15A)
-private val HomeMuted = Color(0xFF929DB0)
+private var HomeMuted by mutableStateOf(Color(0xFF929DB0))
+private var HomeText by mutableStateOf(Color.White)
 
 data class OverlayPreviewItem(val type: String, val x: Float, val y: Float, val width: Float, val height: Float, val detail: String, val textColor: String, val textSize: Float, val bold: Boolean, val visible: Boolean = true)
 
@@ -31,6 +32,7 @@ fun HomeDashboard(
     resolution: String,
     captureReady: Boolean,
     outputPreview: List<OverlayPreviewItem>,
+    darkTheme: Boolean = true,
     language: String,
     testEvent: String,
     onTestEvent: (String) -> Unit,
@@ -49,14 +51,19 @@ fun HomeDashboard(
     onOpenIntegrations: () -> Unit
 ) {
     val context = LocalContext.current
+    SideEffect {
+        HomePanel = if (darkTheme) Color(0xFF171E2A) else Color(0xFFFFFFFF)
+        HomeMuted = if (darkTheme) Color(0xFF929DB0) else Color(0xFF586477)
+        HomeText = if (darkTheme) Color.White else Color(0xFF18202C)
+    }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Surface(color = HomePanel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (language == "en") "LIVE CONTROL CENTER" else "PUSAT KONTROL LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(if (language == "en") "Ready to go LIVE?" else "Siap untuk LIVE?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                Text(if (language == "en") "Ready to go LIVE?" else "Siap untuk LIVE?", color = HomeText, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Text("Preset output: $outputName • Canvas $resolution", color = HomeMuted, fontSize = 11.sp)
-                HorizontalDivider(color = Color.White.copy(alpha = .08f))
+                HorizontalDivider(color = HomeText.copy(alpha = .08f))
                 Text(if (language == "en") "LIVE SETTINGS" else "PENGATURAN LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = liveTitle, onValueChange = onLiveTitleChange,
@@ -91,7 +98,7 @@ fun HomeDashboard(
                 Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("OUTPUT STATUS • " + broadcastStatus.uppercase(), color = if (broadcastStatus == "live") Color(0xFF80D6A2) else HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text(broadcastMessage, color = Color.White, fontSize = 10.sp)
+                        Text(broadcastMessage, color = HomeText, fontSize = 10.sp)
                         Text(if (captureReady) "Izin screen capture pernah diberikan pada sesi ini." else "Izin screen capture akan diminta hanya saat jalur output yang didukung tersedia.", color = HomeMuted, fontSize = 9.sp)
                     }
                 }
@@ -107,7 +114,7 @@ fun HomeDashboard(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(outputName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(outputName, color = HomeText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(if (language == "en") "$resolution px • Overlay preview active" else "$resolution px • Preview overlay aktif", color = HomeMuted, fontSize = 10.sp)
                     }
                     Icon(Icons.Default.Layers, null, tint = HomeAccent)
@@ -168,7 +175,7 @@ fun HomeDashboard(
         Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (language == "en") "EVENT SIMULATION" else "SIMULASI EVENT", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (language == "en") "EVENT SIMULATION" else "SIMULASI EVENT", color = HomeText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text("TEST ONLY", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 OutlinedTextField(
@@ -199,7 +206,7 @@ fun HomeDashboard(
                 Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (language == "en") "ALERT PREVIEW" else "PREVIEW ALERT", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text(testEvent, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(testEvent, color = HomeText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text("Event simulasi hanya untuk memeriksa tampilan. Event asli dan pengiriman ke LIVE memerlukan integrasi TikTok resmi yang saat ini belum aktif.", color = HomeMuted, fontSize = 9.sp)
                     }
                 }
@@ -219,7 +226,7 @@ fun HomeDashboard(
         Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (language == "en") "LAST LIVE SESSION" else "HASIL SESI LIVE TERAKHIR", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(if (language == "en") "No LIVE session history yet." else "Belum ada riwayat LIVE.", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(if (language == "en") "No LIVE session history yet." else "Belum ada riwayat LIVE.", color = HomeText, fontWeight = FontWeight.SemiBold)
                 Text("Jumlah penonton, likes, gift, dan statistik lainnya akan ditampilkan setelah sesi LIVE selesai dan data aslinya tersedia.", color = HomeMuted, fontSize = 10.sp)
             }
         }
@@ -234,7 +241,7 @@ fun HomeDashboard(
 private fun StatusLine(label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = HomeMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 @Composable
@@ -247,7 +254,7 @@ fun FirstLaunchSetup(onGrant: (List<String>) -> Unit, onContinue: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0xFF0B0F16)).padding(22.dp), contentAlignment = Alignment.Center) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("GEOZEN", color = HomeAccent, fontSize = 27.sp, fontWeight = FontWeight.Black)
-            Text("Persiapan awal", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Persiapan awal", color = HomeText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text("Izin mikrofon, kamera, dan notifikasi digunakan oleh fitur terkait. Izin screen capture dan tampil di atas aplikasi lain akan diminta saat fitur tersebut digunakan.", color = HomeMuted, fontSize = 12.sp)
             Button(onClick = { onGrant(permissions) }, modifier = Modifier.fillMaxWidth()) { Text("Minta izin yang diperlukan") }
             OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Lanjutkan tanpa semua izin") }
