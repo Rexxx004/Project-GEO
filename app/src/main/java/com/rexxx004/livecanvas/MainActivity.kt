@@ -119,7 +119,7 @@ private fun scanDeviceCapabilities(): List<String> {
 
 private val Bg = Color(0xFF0B0F16)
 private val Panel = Color(0xFF171E2A)
-private val Accent = Color(0xFFE0B15A)
+private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private val Muted = Color(0xFF929DB0)
 private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
 
@@ -603,6 +603,15 @@ private fun GeoApp(
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
+    var accentColorName by remember { mutableStateOf(setupPrefs.getString("accent_color", "Amber") ?: "Amber") }
+    LaunchedEffect(accentColorName) {
+        Accent = when (accentColorName) {
+            "Blue" -> Color(0xFF64B5F6)
+            "Violet" -> Color(0xFFB39DDB)
+            "Emerald" -> Color(0xFF66BB6A)
+            else -> Color(0xFFE0B15A)
+        }
+    }
     var languageMenuExpanded by remember { mutableStateOf(false) }
     var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
     var splashVisible by remember { mutableStateOf(true) }
@@ -1355,6 +1364,25 @@ private fun GeoApp(
                                         setupPrefs.edit().putString("language", "en").apply()
                                         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
                                     }, label = { Text("English") })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "Accent color" else "Warna aksen", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Changes the highlight color used across GEOZEN. Your choice is saved on this device." else "Mengubah warna sorotan di seluruh GEOZEN. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf("Amber", "Blue", "Violet", "Emerald").forEach { colorName ->
+                                        FilterChip(
+                                            selected = accentColorName == colorName,
+                                            onClick = {
+                                                accentColorName = colorName
+                                                setupPrefs.edit().putString("accent_color", colorName).apply()
+                                            },
+                                            label = { Text(if (selectedLanguage == "en") colorName else when (colorName) { "Amber" -> "Emas"; "Blue" -> "Biru"; "Violet" -> "Ungu"; else -> "Hijau" }) }
+                                        )
+                                    }
                                 }
                             }
                         }
