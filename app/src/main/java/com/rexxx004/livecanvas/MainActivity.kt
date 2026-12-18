@@ -628,6 +628,9 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
             try {
                 context.startForegroundService(serviceIntent)
+                if (android.provider.Settings.canDrawOverlays(context)) {
+                    context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW))
+                }
                 broadcastStatus = "connecting"
                 broadcastMessage = "Izin layar diterima. Menghubungkan encoder ke endpoint RTMP fallback…"
             } catch (error: Exception) {
@@ -644,6 +647,13 @@ private fun GeoApp(
         val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (android.provider.Settings.canDrawOverlays(context)) {
+            requestScreenCapture()
+        } else {
+            Toast.makeText(context, "Izin tampil di atas aplikasi lain diperlukan untuk bubble LIVE.", Toast.LENGTH_LONG).show()
+        }
+    }
     fun startLiveFlow() {
         if (streamMode != "Custom RTMP (fallback)") {
             Toast.makeText(context, "Login TikTok belum memberikan izin publikasi LIVE. Jalur akun langsung belum tersedia; jangan anggap screen capture sebagai LIVE.", Toast.LENGTH_LONG).show()
@@ -656,9 +666,18 @@ private fun GeoApp(
             Toast.makeText(context, "Simpan URL RTMP dan stream key fallback di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
+        if (!android.provider.Settings.canDrawOverlays(context)) {
+            val settingsIntent = Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            overlayPermissionLauncher.launch(settingsIntent)
+            return
+        }
         requestScreenCapture()
     }
     fun stopLiveFlow() {
+        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HIDE))
         context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
         broadcastStatus = "stopping"
         broadcastMessage = "Menghentikan siaran…"
