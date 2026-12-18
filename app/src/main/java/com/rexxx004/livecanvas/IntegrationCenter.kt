@@ -52,37 +52,35 @@ fun IntegrationCenter(language: String = "id") {
 
 @Composable
 private fun LiveEventBackendSettings(english: Boolean) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
-    var endpoint by remember { mutableStateOf(prefs.getString("live_backend_url", "").orEmpty()) }
-    var status by remember { mutableStateOf("") }
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(if (english) "GEOZEN LIVE EVENT RELAY" else "RELAY EVENT LIVE GEOZEN", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(if (english) "Public HTTPS address of your deployed GEOZEN Song Request backend. Socket.IO uses this endpoint for live comments, gifts, follows, shares and viewer stats. The Android app authenticates with the encrypted TikTok session; never paste the server host token here." else "Alamat HTTPS publik backend GEOZEN Song Request yang sudah aktif. Socket.IO memakai endpoint ini untuk komentar, gift, follow, share, dan statistik penonton secara real-time. Aplikasi Android memakai sesi TikTok terenkripsi; jangan masukkan token host server di sini.", color = IMuted, fontSize = 10.sp)
-            OutlinedTextField(
-                value = endpoint,
-                onValueChange = { endpoint = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(if (english) "Backend HTTPS URL" else "URL HTTPS backend") },
-                placeholder = { Text("https://live.example.com") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (english) "GEOZEN LIVE EVENT RELAY" else "RELAY EVENT LIVE GEOZEN", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.CloudSync, contentDescription = null, tint = IAccent)
+            }
+            Text(
+                if (english)
+                    "The app connects to the GEOZEN Cloudflare relay automatically after TikTok login. No backend URL or server token is required here."
+                else
+                    "Aplikasi tersambung otomatis ke Cloudflare LIVE Relay GEOZEN setelah akun TikTok terhubung. Lu tidak perlu memasukkan URL backend atau token server di sini.",
+                color = IMuted, fontSize = 11.sp
             )
-            Button(onClick = {
-                val normalized = endpoint.trim().trimEnd('/')
-                val valid = runCatching {
-                    val uri = URI(normalized)
-                    uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null
-                }.getOrDefault(false)
-                if (valid) {
-                    prefs.edit().putString("live_backend_url", normalized).apply()
-                    status = if (english) "Backend URL saved. Reopen the floating monitor to connect." else "URL backend tersimpan. Buka ulang Floating Monitor untuk menyambungkan."
-                } else {
-                    status = if (english) "Enter a valid HTTPS URL." else "Masukkan URL HTTPS yang valid."
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "SAVE BACKEND URL" else "SIMPAN URL BACKEND") }
-            if (status.isNotBlank()) Text(status, color = IAccent, fontSize = 10.sp)
+            Divider(color = Color(0xFF30394A))
+            Text(if (english) "EVENT SOURCE REQUIREMENT" else "SYARAT SUMBER EVENT", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (english)
+                    "Comments, gifts, follows, shares and likes appear only when the GEOZEN Song Request listener is deployed, running, and configured for the same TikTok account. The Cloudflare Worker relays those events to this app; it does not collect TikTok events by itself."
+                else
+                    "Komentar, gift, follow, share, dan like baru masuk jika listener GEOZEN Song Request sudah di-deploy, sedang berjalan, dan dikonfigurasi untuk akun TikTok yang sama. Cloudflare Worker hanya meneruskan event ke aplikasi; Worker tidak menangkap event TikTok sendirian.",
+                color = IMuted, fontSize = 10.sp
+            )
+            Text(
+                if (english)
+                    "Connection to Cloudflare is automatic. If no events arrive, check the listener deployment and its server-side environment configuration."
+                else
+                    "Koneksi aplikasi ke Cloudflare berjalan otomatis. Jika event belum masuk, yang perlu diperiksa adalah deployment listener dan konfigurasi environment di server backend.",
+                color = Color(0xFFFFC16B), fontSize = 10.sp
+            )
         }
     }
 }
