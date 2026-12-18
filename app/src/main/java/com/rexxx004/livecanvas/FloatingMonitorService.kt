@@ -28,6 +28,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.EditText
+import android.widget.Toast
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.graphics.BitmapFactory
 import android.widget.SeekBar
@@ -210,13 +216,13 @@ class FloatingMonitorService : Service() {
         } else {
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
                 clipToPadding = false
                 background = GradientDrawable().apply {
-                    setColor(Color.rgb(24, 29, 39))
+                    setColor(Color.rgb(20, 24, 33))
                     cornerRadius = dp(16).toFloat()
                     setStroke(dp(1), Color.rgb(190, 150, 65))
                 }
@@ -228,13 +234,19 @@ class FloatingMonitorService : Service() {
             }
             panel = scroll
             panelContent = content
-            val maxPanelHeight = (resources.displayMetrics.heightPixels - dp(140)).coerceAtLeast(dp(300))
-            panelParams = params(dp(250), maxPanelHeight).apply {
+            val screenWidth = resources.displayMetrics.widthPixels
+            val fixedWidth = dp(340)
+            val fixedHeight = dp(300)
+            panelParams = params(fixedWidth, fixedHeight).apply {
                 x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
-                    (resources.displayMetrics.widthPixels - dp(260)).coerceAtLeast(0)
+                    (screenWidth - fixedWidth).coerceAtLeast(0)
                 )
-                y = (bubbleParams?.y ?: dp(260)).coerceIn(dp(8), (resources.displayMetrics.heightPixels - maxPanelHeight - dp(8)).coerceAtLeast(dp(8)))
-                flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                y = (bubbleParams?.y ?: dp(260)).coerceIn(
+                    dp(8), (resources.displayMetrics.heightPixels - fixedHeight - dp(8)).coerceAtLeast(dp(8))
+                )
+                // Fixed dimensions are intentionally preserved across display rotation.
+                flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             }
             refreshPanel()
             windowManager.addView(scroll, panelParams)
@@ -244,7 +256,7 @@ class FloatingMonitorService : Service() {
             scroll.scaleY = 0.94f
             scroll.translationY = dp(12).toFloat()
             scroll.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .translationY(0f).setDuration(210)
+                .translationY(0f).setDuration(220)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
     }
@@ -255,7 +267,6 @@ class FloatingMonitorService : Service() {
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-        val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Menunggu sesi LIVE") ?: ""
         val isLive = status.equals("live", true)
 
         val header = LinearLayout(this).apply {
@@ -264,113 +275,183 @@ class FloatingMonitorService : Service() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "GEOZEN"; textSize = 17f; setTextColor(Color.WHITE)
+            text = "GEOZEN LIVE"; textSize = 15f; setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         brand.addView(TextView(this).apply {
-            text = "LIVE CONTROL CENTER"; textSize = 8f; setTextColor(gold)
-            letterSpacing = 0.12f
+            text = if (isLive) "● LIVE  ·  RELAY " + if (socket?.connected() == true) "CONNECTED" else "RECONNECTING" else "● STANDBY"
+            textSize = 8f; setTextColor(if (isLive) Color.rgb(104, 224, 153) else muted)
+            letterSpacing = 0.08f
         })
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val statusChip = TextView(this).apply {
-            text = if (isLive) "● LIVE" else "● STANDBY"
-            textSize = 9f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (isLive) Color.rgb(104, 224, 153) else muted)
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            background = rounded(if (isLive) Color.rgb(25, 65, 48) else Color.rgb(48, 54, 66), 30)
-        }
-        header.addView(statusChip)
+        header.addView(actionText("⚙", gold) { showMonitorInfo() })
+        header.addView(actionText("—", muted) { togglePanel() })
         p.addView(header)
-        addDivider(p, gold)
+        addDivider(p, Color.rgb(57, 64, 78))
 
-        val relayRow = LinearLayout(this).apply {
+        // Main upper area: TikTok chat and activity feed. Every event row can be copied.
+        val feedTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        feedTitle.addView(sectionTitle("LIVE CHAT / ACTIVITY FEED"),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        feedTitle.addView(TextView(this).apply {
+            text = if (socket?.connected() == true) "● LIVE" else "● OFFLINE"
+            textSize = 8f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (socket?.connected() == true) Color.rgb(104, 224, 153) else muted)
+        })
+        p.addView(feedTitle)
+        val feed = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = rounded(Color.rgb(34, 40, 52), 12)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = rounded(Color.rgb(31, 37, 49), 10)
         }
-        relayLabel = TextView(this).apply {
-            text = if (socket?.connected() == true) "● Relay tersambung" else "● Relay belum tersambung"
-            textSize = 10f
-            setTextColor(if (socket?.connected() == true) Color.rgb(104, 224, 153) else Color.rgb(240, 180, 100))
-        }
-        listenerLabel = TextView(this).apply {
-            text = "TikTok listener: $backendListenerState"
-            textSize = 9f; setTextColor(muted); setPadding(0, dp(3), 0, 0)
-        }
-        relayRow.addView(relayLabel); relayRow.addView(listenerLabel)
-        p.addView(relayRow, matchWrap())
-
-        labelInto(p, message.ifBlank { "Menunggu sesi LIVE dimulai." }, 9f, muted, false, dp(5))
-
-        val statsTitle = sectionTitle("RINGKASAN LIVE")
-        p.addView(statsTitle)
-        val statsGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val firstStats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val secondStats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val viewerTile = statTile("PENONTON", viewerCount.toString())
-        val likeTile = statTile("TOTAL LIKE", compactNumber(likeTotal))
-        val durationTile = statTile("DURASI", "00:00:00")
-        val bitrateTile = statTile("BITRATE", "—")
-        firstStats.addView(viewerTile, weightCell()); firstStats.addView(likeTile, weightCell())
-        secondStats.addView(durationTile, weightCell()); secondStats.addView(bitrateTile, weightCell())
-        statsGrid.addView(firstStats); statsGrid.addView(secondStats)
-        p.addView(statsGrid, matchWrap())
-        statsLabel = TextView(this)
-        durationLabel = TextView(this)
-        bitrateLabel = TextView(this)
-        updatePanelMetrics()
-        // Keep the visible metric tiles in sync with the service callbacks.
-        statsLabel?.tag = arrayOf(viewerTile, likeTile)
-        durationLabel?.tag = durationTile
-        bitrateLabel?.tag = bitrateTile
-
-        p.addView(sectionTitle("AUDIO MIXER"))
-        val audioCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = rounded(Color.rgb(34, 40, 52), 12)
-        }
-        addAudioControl(audioCard, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-        addAudioControl(audioCard, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-        p.addView(audioCard, matchWrap())
-
-        p.addView(sectionTitle("AKTIVITAS TERBARU"))
-        val eventsCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = rounded(Color.rgb(34, 40, 52), 12)
-        }
-        if (eventHistory.isEmpty()) {
-            eventsCard.addView(TextView(this).apply {
-                text = "Belum ada event diterima. Event akan tampil di sini saat relay dan listener aktif."
-                textSize = 9f; setTextColor(muted); setPadding(0, dp(5), 0, dp(5))
+        val visibleEvents = eventHistory.toList().asReversed().take(5)
+        if (visibleEvents.isEmpty()) {
+            feed.addView(TextView(this).apply {
+                text = "Menunggu komentar dan aktivitas LIVE…"
+                textSize = 10f; setTextColor(muted); setPadding(0, dp(8), 0, dp(8))
             })
         } else {
-            eventHistory.toList().asReversed().take(12).forEachIndexed { index, event ->
+            visibleEvents.forEachIndexed { index, event ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
+                }
                 val item = TextView(this).apply {
                     text = event
                     textSize = 10f
                     setTextColor(if (index == 0) Color.WHITE else muted)
-                    setPadding(0, dp(7), 0, dp(7))
-                    maxLines = 3
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                 }
-                eventsCard.addView(item)
-                if (index < eventHistory.size - 1) addDivider(eventsCard, Color.rgb(57, 64, 78))
+                row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = "COPY"; textSize = 8f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(gold); setPadding(dp(7), dp(5), dp(2), dp(5))
+                    setOnClickListener { copyToClipboard(event) }
+                })
+                feed.addView(row)
+                if (index < visibleEvents.lastIndex) addDivider(feed, Color.rgb(57, 64, 78))
             }
         }
-        p.addView(eventsCard, matchWrap())
+        p.addView(feed, matchWrap())
 
-        val footer = LinearLayout(this).apply {
+        // Composer is editable. Sending is deliberately not faked: the current relay
+        // has no authorized TikTok host-chat send endpoint.
+        val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(4))
         }
-        footer.addView(actionText("TUTUP", gold) { togglePanel() })
-        footer.addView(actionText("SEMBUNYIKAN BUBBLE", muted) {
-            removeViews()
-            stopSelf()
+        val input = EditText(this).apply {
+            hint = "Ketik komentar sebagai streamer…"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            singleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setPadding(dp(10), 0, dp(10), 0)
+            background = rounded(Color.rgb(37, 44, 57), 20)
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(7) })
+        composer.addView(TextView(this).apply {
+            text = "KIRIM"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(20, 24, 33))
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(gold, 18)
+            setOnClickListener {
+                if (input.text.isNotBlank()) {
+                    Toast.makeText(this@FloatingMonitorService,
+                        "Kolom siap. Pengiriman chat TikTok belum tersedia pada relay saat ini.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
         })
-        p.addView(footer)
+        p.addView(composer)
+
+        addDivider(p, Color.rgb(57, 64, 78))
+
+        // Bottom strip remains the original five controls: Viewer, Likes, Mixer, Queue, Monitor.
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        bottom.addView(metricControl("♙", compactNumber(viewerCount.toLong()), "VIEWER", gold), bottomCell())
+        bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKES", Color.rgb(238, 112, 143)), bottomCell())
+        bottom.addView(iconControl("≋", "MIXER", gold) { showAudioMixer() }, bottomCell())
+        bottom.addView(iconControl("♫", "QUEUE", gold) {
+            Toast.makeText(this, "Buka Song Request dari GEOZEN untuk mengelola antrean.", Toast.LENGTH_SHORT).show()
+        }, bottomCell())
+        bottom.addView(iconControl("▣", "MONITOR", gold) { showMonitorInfo() }, bottomCell())
+        p.addView(bottom, matchWrap())
+    }
+
+    private fun bottomCell() = LinearLayout.LayoutParams(
+        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+    )
+
+    private fun metricControl(symbol: String, value: String, label: String, color: Int): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+            addView(TextView(this@FloatingMonitorService).apply {
+                text = symbol; textSize = 17f; gravity = Gravity.CENTER; setTextColor(color)
+            })
+            addView(TextView(this@FloatingMonitorService).apply {
+                text = value; textSize = 12f; gravity = Gravity.CENTER
+                setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            })
+            addView(TextView(this@FloatingMonitorService).apply {
+                text = label; textSize = 7f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+            })
+        }
+
+    private fun iconControl(symbol: String, label: String, color: Int, action: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+            addView(TextView(this@FloatingMonitorService).apply {
+                text = symbol; textSize = 19f; gravity = Gravity.CENTER; setTextColor(color)
+            })
+            addView(TextView(this@FloatingMonitorService).apply {
+                text = label; textSize = 7f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+            })
+            setOnClickListener { action(); animate().scaleX(0.94f).scaleY(0.94f).setDuration(75).withEndAction {
+                animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+            }.start() }
+        }
+
+    private fun copyToClipboard(value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("GEOZEN LIVE comment", value))
+        Toast.makeText(this, "Komentar disalin", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showAudioMixer() {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        addAudioControl(card, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+        addAudioControl(card, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("GEOZEN · Audio Mixer")
+            .setView(card)
+            .setPositiveButton("Tutup", null)
+            .show()
+    }
+
+    private fun showMonitorInfo() {
+        val relay = if (socket?.connected() == true) "Tersambung" else "Terputus"
+        val state = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        Toast.makeText(this, "LIVE: $state  ·  Relay: $relay  ·  Listener: $backendListenerState", Toast.LENGTH_LONG).show()
     }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
