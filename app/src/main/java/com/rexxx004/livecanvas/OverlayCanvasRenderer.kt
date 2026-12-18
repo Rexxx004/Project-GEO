@@ -38,6 +38,7 @@ internal class OverlayCanvasRenderer(
     private val musicViews = mutableListOf<MusicBinding>()
     private val livePrefs = context.getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE)
     private val queuePrefs = context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
+    private val playbackPrefs = context.getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
 
     private val refreshDynamicContent = object : Runnable {
         override fun run() {
@@ -327,9 +328,9 @@ internal class OverlayCanvasRenderer(
         }
         val snapshot = runCatching { JSONObject(queuePrefs.getString("snapshot", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val current = snapshot.optJSONObject("current")
-        val titleText = current?.optString("title", "").orEmpty()
-        val artistText = current?.optString("artist", "").orEmpty()
-        val requesterText = current?.optString("requester", "").orEmpty()
+        val titleText = current?.optString("title", "").orEmpty().ifBlank { playbackPrefs.getString("title", "").orEmpty() }
+        val artistText = current?.optString("artist", "").orEmpty().ifBlank { playbackPrefs.getString("artist", "").orEmpty() }
+        val requesterText = current?.optString("requester", "").orEmpty().ifBlank { playbackPrefs.getString("requester", "").orEmpty() }
         val upcoming = snapshot.optJSONArray("queue") ?: JSONArray()
         musicViews.forEach { binding ->
             val layer = binding.layer
@@ -347,8 +348,8 @@ internal class OverlayCanvasRenderer(
             binding.artist.visibility = if (layer.optBoolean("musicShowArtist", true)) View.VISIBLE else View.GONE
             binding.requester.text = "Requested by " + requesterText
             binding.requester.visibility = if (layer.optBoolean("musicShowRequester", true) && requesterText.isNotBlank()) View.VISIBLE else View.GONE
-            val durationMs = current?.optLong("durationMs", 0L) ?: 0L
-            val positionMs = current?.optLong("positionMs", 0L) ?: 0L
+            val durationMs = playbackPrefs.getLong("duration_ms", current?.optLong("durationMs", 0L) ?: 0L)
+            val positionMs = playbackPrefs.getLong("position_ms", current?.optLong("positionMs", 0L) ?: 0L)
             val progressVisible = layer.optBoolean("musicShowProgress", false) && durationMs > 0L
             binding.progress.visibility = if (progressVisible) View.VISIBLE else View.GONE
             if (progressVisible) binding.progress.progress = ((positionMs.toFloat() / durationMs).coerceIn(0f, 1f) * 1000f).roundToInt()
