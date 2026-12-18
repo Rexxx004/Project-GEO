@@ -362,6 +362,7 @@ class FloatingMonitorService : Service() {
     }
 
     private fun refreshPanel() {
+        if (activeSubpage != null) return
         val p = panelContent ?: return
         val draft = composerInput?.text?.toString().orEmpty()
         val composerHadFocus = composerInput?.hasFocus() == true
@@ -618,7 +619,16 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(12))
         }
-        build(body)
+        runCatching { build(body) }.onFailure { error ->
+            body.removeAllViews()
+            body.addView(TextView(this).apply {
+                text = "Panel gagal dibuka: ${error.message ?: "kesalahan tidak diketahui"}"
+                textSize = 11f
+                setTextColor(Color.rgb(240, 170, 110))
+                setPadding(0, dp(8), 0, dp(8))
+            })
+            Toast.makeText(this, "GEOZEN: panel ${title.lowercase(java.util.Locale.ROOT)} gagal dibuka.", Toast.LENGTH_LONG).show()
+        }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -968,12 +978,19 @@ class FloatingMonitorService : Service() {
             GeozenMusicAudio.setLevel(this, safeLevel)
             return
         }
-        startService(
-            Intent(this, LiveBroadcastService::class.java)
-                .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
-        )
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true)) {
+            runCatching {
+                startService(
+                    Intent(this, LiveBroadcastService::class.java)
+                        .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
+                )
+            }.onFailure {
+                Toast.makeText(this, "Gagal menerapkan volume: ${it.message ?: "error"}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun updatePanelMetrics() {
