@@ -1284,7 +1284,67 @@ private fun GeoApp(
                                         (songQueue.size + (if (songNowPlaying == null) 0 else 1)) >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
                                         songRejectDuplicates && (songNowPlaying?.title.equals(command.query, true) || songQueue.any { it.title.equals(command.query, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
                                         else -> {
-                                            songCommandResult = "Simulasi command tidak mencari katalog. Untuk uji stream, kirim !play judul lagu dari komentar LIVE atau pilih file audio lokal."
+                                            songSearchBusy = true
+                                            songCommandResult = "Mencari lagu di katalog Audius…"
+                                            lifecycleScope.launch {
+                                                try {
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        val query = URLEncoder.encode(command.query, "UTF-8")
+                                                        val endpoint = URL("https://api.audius.co/v1/tracks/search?query=$query&limit=8&sort_method=relevant")
+                                                        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                                                            requestMethod = "GET"
+                                                            connectTimeout = 10_000
+                                                            readTimeout = 10_000
+                                                            setRequestProperty("Accept", "application/json")
+                                                        }
+                                                        try {
+                                                            if (connection.responseCode !in 200..299) {
+                                                                throw IllegalStateException("Katalog Audius merespons HTTP ${connection.responseCode}.")
+                                                            }
+                                                            val payload = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                                                            val tracks = payload.optJSONArray("data") ?: org.json.JSONArray()
+                                                            (0 until tracks.length()).asSequence()
+                                                                .mapNotNull { tracks.optJSONObject(it) }
+                                                                .firstOrNull { item ->
+                                                                    item.optString("id").isNotBlank() &&
+                                                                        item.optBoolean("is_streamable", true) &&
+                                                                        item.optInt("duration", 0) in 1..600
+                                                                }?.let { item ->
+                                                                    val id = item.optString("id")
+                                                                    SongRequest(
+                                                                        item.optString("title", command.query),
+                                                                        item.optJSONObject("user")?.optString("name", "Audius artist") ?: "Audius artist",
+                                                                        "GEOZEN",
+                                                                        "https://api.audius.co/v1/tracks/${URLEncoder.encode(id, "UTF-8")}/stream"
+                                                                    )
+                                                                }
+                                                        } finally {
+                                                            connection.disconnect()
+                                                        }
+                                                    }
+                                                    if (result == null) {
+                                                        songCommandResult = "Lagu tidak ditemukan, tidak streamable, atau durasinya melebihi 10 menit."
+                                                    } else {
+                                                        val duplicate = songNowPlaying?.let { it.title.equals(result.title, true) && it.artist.equals(result.artist, true) } == true ||
+                                                            songQueue.any { it.title.equals(result.title, true) && it.artist.equals(result.artist, true) }
+                                                        if (duplicate && songRejectDuplicates) {
+                                                            songCommandResult = "Lagu tersebut sudah ada di antrean."
+                                                        } else if (songQueue.size + (if (songNowPlaying == null) 0 else 1) >= songMaxQueue) {
+                                                            songCommandResult = "Antrean sudah mencapai batas."
+                                                        } else if (songNowPlaying == null) {
+                                                            songNowPlaying = result
+                                                            startSongPlayback(result)
+                                                        } else {
+                                                            songQueue.add(result)
+                                                            songCommandResult = "Lagu ditambahkan ke antrean: ${result.title}"
+                                                        }
+                                                    }
+                                                } catch (error: Exception) {
+                                                    songCommandResult = "Pencarian lagu gagal: ${error.message ?: "koneksi bermasalah"}"
+                                                } finally {
+                                                    songSearchBusy = false
+                                                }
+                                            }
                                         }
                                     }
                                 }
