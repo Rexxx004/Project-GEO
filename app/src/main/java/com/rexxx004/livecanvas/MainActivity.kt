@@ -303,7 +303,7 @@ private data class LayerSnapshot(
     val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
-private data class SongRequest(val title: String, val artist: String, val requester: String, val sourceUri: String = "")
+private data class SongRequest(val title: String, val artist: String, val requester: String, val sourceUri: String = "", val trackId: String = "")
 
 private fun createYouTubeMusicRequest(query: String, requester: String = "viewer"): SongRequest {
     val cleanQuery = query.trim()
@@ -790,15 +790,6 @@ private fun GeoApp(
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
-        if (track.sourceUri.startsWith("ytmusic:")) {
-            val query = track.sourceUri.removePrefix("ytmusic:").trim()
-            val musicUrl = Uri.parse("https://music.youtube.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
-            val appIntent = Intent(Intent.ACTION_VIEW, musicUrl).setPackage("com.google.android.apps.youtube.music")
-            try { context.startActivity(appIntent) } catch (_: Exception) { context.startActivity(Intent(Intent.ACTION_VIEW, musicUrl)) }
-            songPlaying = false
-            songCommandResult = "Pencarian dibuka di YouTube Music. Pilih lagu di aplikasi untuk memutarnya."
-            return
-        }
         val player = MediaPlayer()
         songPlayer = player
         try {
@@ -806,8 +797,8 @@ private fun GeoApp(
             GeozenMusicAudio.attach(context, player)
             if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
             else player.setDataSource(track.sourceUri)
-            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Memutar file lokal penuh: " + track.title } }
-            player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Preview selesai. Antrean kosong." } } }
+            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Sedang memutar: " + track.title } }
+            player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); if (track.trackId.isNotBlank()) { stopSongPlayer(); songCommandResult = "Lagu selesai. Meminta relay melanjutkan antrean…"; context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) } else { songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Antrean kosong." } } } }
             player.setOnErrorListener { _, _, _ -> if (songPlayer === player) { stopSongPlayer(); songCommandResult = "Gagal memutar preview audio." }; true }
             player.prepareAsync()
             songCommandResult = "Menyiapkan preview audio…"
@@ -875,10 +866,19 @@ private fun GeoApp(
                 val raw = remoteQueuePrefs.getString("snapshot", null)
                 if (!raw.isNullOrBlank()) {
                     runCatching {
-                        stopSongPlayer()
                         val snapshot = JSONObject(raw)
                         val remoteCurrent = snapshot.optJSONObject("current")
                         val remoteItems = snapshot.optJSONArray("queue") ?: org.json.JSONArray()
+                        val previousTrackId = songNowPlaying?.trackId.orEmpty()
+                        val nextCurrent = remoteCurrent?.let { item ->
+                            SongRequest(
+                                item.optString("title", "Unknown track"),
+                                item.optString("artist", "Unknown artist"),
+                                item.optString("requester", "LIVE viewer"),
+                                item.optString("streamUrl", ""),
+                                item.optString("trackId", "")
+                            )
+                        }
                         songQueue.clear()
                         for (i in 0 until remoteItems.length()) {
                             val item = remoteItems.optJSONObject(i) ?: continue
@@ -886,21 +886,22 @@ private fun GeoApp(
                                 item.optString("title", "Unknown track"),
                                 item.optString("artist", "Unknown artist"),
                                 item.optString("requester", "LIVE viewer"),
-                                ""
+                                item.optString("streamUrl", ""),
+                                item.optString("trackId", "")
                             ))
                         }
-                        songNowPlaying = remoteCurrent?.let { item ->
-                            SongRequest(
-                                item.optString("title", "Unknown track"),
-                                item.optString("artist", "Unknown artist"),
-                                item.optString("requester", "LIVE viewer"),
-                                ""
-                            )
-                        }
-                        if (songNowPlaying != null) {
-                            songCommandResult = "Queue LIVE tersinkron. Audio belum tersedia dari hasil pencarian YouTube."
-                        } else if (songQueue.isEmpty()) {
-                            songCommandResult = "Queue LIVE kosong."
+                        if (nextCurrent?.trackId != previousTrackId) {
+                            stopSongPlayer()
+                            songNowPlaying = nextCurrent
+                            if (nextCurrent != null && nextCurrent.sourceUri.isNotBlank()) {
+                                startSongPlayback(nextCurrent)
+                            } else if (nextCurrent != null) {
+                                songCommandResult = "Lagu diterima, tetapi relay belum memberikan URL stream."
+                            } else {
+                                songCommandResult = if (songQueue.isEmpty()) "Queue LIVE kosong." else "Menunggu lagu berikutnya."
+                            }
+                        } else {
+                            songNowPlaying = nextCurrent
                         }
                     }
                 }
