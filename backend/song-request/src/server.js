@@ -44,7 +44,7 @@ const io = new Server(server, { cors: { origin: allowedOrigins.length ? allowedO
 io.use(async (socket, next) => {
   const token = String(socket.handshake.auth?.token || "");
   if (safeEqual(token, HOST_TOKEN)) return next();
-  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\\/+$/, "");
+  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\/+$/, "");
   if (!oauthBase || token.length < 32 || token.length > 256) return next(new Error("unauthorized"));
   try {
     const response = await fetch(oauthBase + "/v1/tiktok/session", {
