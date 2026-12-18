@@ -1176,6 +1176,10 @@ class FloatingMonitorService : Service() {
                     if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
                 }
                 latestEvent = formatLiveEvent(data)
+                getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE).edit()
+                    .putString("latest_event", latestEvent)
+                    .putLong("updated_at", System.currentTimeMillis())
+                    .apply()
                 eventHistory.addLast(latestEvent)
                 while (eventHistory.size > 20) eventHistory.removeFirst()
                 showEventPopup(latestEvent)
