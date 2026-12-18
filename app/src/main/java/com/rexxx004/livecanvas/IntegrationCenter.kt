@@ -43,7 +43,7 @@ fun IntegrationCenter(language: String = "id") {
         LiveEventBackendSettings(en)
         ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
         ProviderIntegrationCard("Saweria", if (en) "Donation and payment alerts" else "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Saweria documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true, en)
-        ProviderIntegrationCard("Socialbus", if (en) "Service alerts and events" else "Alert dan event layanan", listOf("Support / Donation", "Milestone"), if (en) "A webhook URL and credentials are required according to Socialbus documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Socialbus.", true, en)
+        ProviderIntegrationCard("Sociabuzz", if (en) "Donation alerts and events" else "Alert donasi dan event", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Sociabuzz documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Sociabuzz.", true, en)
         ProviderIntegrationCard("Tako", if (en) "Donation and event alerts" else "Alert donasi dan event", listOf("Donation", "Membership / Event"), if (en) "A webhook URL and credentials are required according to Tako documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Tako.", true, en)
         CustomWebhookManager()
     }
@@ -60,9 +60,9 @@ private fun LiveEventBackendSettings(english: Boolean) {
             }
             Text(
                 if (english)
-                    "The app connects to the GEOZEN Cloudflare relay automatically after TikTok login. No backend URL or server token is required here."
+                    "No relay URL or server token is entered here. GEOZEN derives the WebSocket endpoint from its configured OAuth backend URL and authenticates with the saved app session token. The socket is opened by the Floating Monitor service when that service is started."
                 else
-                    "Aplikasi tersambung otomatis ke Cloudflare LIVE Relay GEOZEN setelah akun TikTok terhubung. Lu tidak perlu memasukkan URL backend atau token server di sini.",
+                    "Lu tidak perlu memasukkan URL relay atau token server di sini. GEOZEN membentuk endpoint WebSocket dari URL backend OAuth yang sudah dikonfigurasi dan memakai token sesi aplikasi untuk autentikasi. Koneksi relay dibuka oleh layanan Floating Monitor saat layanan itu dijalankan.",
                 color = IMuted, fontSize = 11.sp
             )
             Divider(color = Color(0xFF30394A))
@@ -76,9 +76,9 @@ private fun LiveEventBackendSettings(english: Boolean) {
             )
             Text(
                 if (english)
-                    "Connection to Cloudflare is automatic. If no events arrive, check the listener deployment and its server-side environment configuration."
+                    "The relay connection is automatic only while Floating Monitor is running and the backend session is valid. If no events arrive, check the listener deployment and its server-side environment configuration."
                 else
-                    "Koneksi aplikasi ke Cloudflare berjalan otomatis. Jika event belum masuk, yang perlu diperiksa adalah deployment listener dan konfigurasi environment di server backend.",
+                    "Koneksi relay berjalan otomatis hanya saat Floating Monitor aktif dan sesi backend masih valid. Jika event belum masuk, periksa deployment listener dan konfigurasi environment di server backend.",
                 color = Color(0xFFFFC16B), fontSize = 10.sp
             )
         }
