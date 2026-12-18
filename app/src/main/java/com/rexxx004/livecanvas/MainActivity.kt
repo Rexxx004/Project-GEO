@@ -721,12 +721,24 @@ private fun GeoApp(
     var recommendedFps by remember { mutableStateOf("30") }
     var recommendedBitrate by remember { mutableStateOf("2500") }
     var hasNetworkRecommendation by remember { mutableStateOf(false) }
-    var micVolume by remember { mutableFloatStateOf(.8f) }
-    var gameVolume by remember { mutableFloatStateOf(.8f) }
+    val mixerPrefs = remember { context.getSharedPreferences(LiveBroadcastService.PREFS, android.content.Context.MODE_PRIVATE) }
+    var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
+    var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(.45f) }
-    var micMuted by remember { mutableStateOf(false) }
-    var gameMuted by remember { mutableStateOf(false) }
+    var micMuted by remember { mutableStateOf(micVolume <= 0f) }
+    var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(false) }
+    fun applyMixerLevel(target: String, level: Float) {
+        val safeLevel = level.coerceIn(0f, 1f)
+        val key = if (target == "microphone") LiveBroadcastService.KEY_MIC_VOLUME else LiveBroadcastService.KEY_GAME_VOLUME
+        mixerPrefs.edit().putFloat(key, safeLevel).apply()
+        context.startService(
+            Intent(context, LiveBroadcastService::class.java)
+                .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
+        )
+    }
     var audioMixerExpanded by remember { mutableStateOf(false) }
     var micFiltersExpanded by remember { mutableStateOf(false) }
     var noiseReductionMode by remember { mutableStateOf("Medium") }
@@ -1287,17 +1299,29 @@ private fun GeoApp(
                                 if (audioMixerExpanded) {
                                     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                                     @Composable
-                                    fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onMute: () -> Unit) {
+                                    fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onCommit: (Float) -> Unit, onMute: () -> Unit) {
                                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(label, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                                 Text("${(value * 100).toInt()}%", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                 TextButton(onClick = onMute) { Text(if (muted) "UNMUTE" else "MUTE") }
                                             }
-                                            Slider(value = value, onValueChange = onValue, enabled = !muted)
+                                            Slider(
+                                                value = value.coerceIn(0f, 1f),
+                                                onValueChange = onValue,
+                                                onValueChangeFinished = { onCommit(value.coerceIn(0f, 1f)) },
+                                                valueRange = 0f..1f,
+                                                enabled = !muted
+                                            )
                                         }
                                     }
-                                    mixerChannel("Microphone", micVolume, micMuted, { micVolume = it }, { micMuted = !micMuted })
+                                    mixerChannel("Microphone", micVolume, micMuted, { micVolume = it }, { applyMixerLevel("microphone", it) }, {
+                                        val nextMuted = !micMuted
+                                        micMuted = nextMuted
+                                        val level = if (nextMuted) 0f else if (micVolume > 0f) micVolume else .8f
+                                        micVolume = level
+                                        applyMixerLevel("microphone", level)
+                                    })
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                         Text("Microphone filters", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                         TextButton(onClick = { micFiltersExpanded = !micFiltersExpanded }) {
@@ -1332,14 +1356,20 @@ private fun GeoApp(
                                         Text("Pilihan filter tersimpan sebagai pengaturan UI. DSP audio nyata belum aktif.", color = Muted, fontSize = 10.sp)
                                     }
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
-                                    mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it }, { gameMuted = !gameMuted })
-                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it }, { musicMuted = !musicMuted })
+                                    mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it }, { applyMixerLevel("game", it) }, {
+                                        val nextMuted = !gameMuted
+                                        gameMuted = nextMuted
+                                        val level = if (nextMuted) 0f else if (gameVolume > 0f) gameVolume else .8f
+                                        gameVolume = level
+                                        applyMixerLevel("game", level)
+                                    })
+                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it }, { /* Music output is not yet routed into the broadcast audio mix. */ }, { musicMuted = !musicMuted })
                                     }
                                 }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Mixer dan filter masih kontrol UI; pemrosesan audio sungguhan belum aktif.", color = Muted, fontSize = 10.sp)
+                        Text("Mic dan audio game dikirim ke mixer siaran dengan rentang 0–100%. Kontrol Music belum memengaruhi suara penonton karena pemutar musik bersama belum masuk ke jalur audio siaran.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
                         Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
