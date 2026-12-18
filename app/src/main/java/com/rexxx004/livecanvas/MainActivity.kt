@@ -386,17 +386,21 @@ class MainActivity : ComponentActivity() {
     private val tiktokConnectedState = mutableStateOf(false)
     private val tiktokDisplayNameState = mutableStateOf("")
     private val tiktokStatusState = mutableStateOf("")
+    private val requestedTabState = mutableStateOf<String?>(null)
     private val authPrefs by lazy { getSharedPreferences("geozen_tiktok_auth", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedTabState.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
         setContent {
             GeoApp(
                 onTikTokLogin = { startTikTokLogin() },
                 tiktokConnected = tiktokConnectedState.value,
                 tiktokDisplayName = tiktokDisplayNameState.value,
                 tiktokStatus = tiktokStatusState.value,
-                onTikTokLogout = { logoutTikTok() }
+                onTikTokLogout = { logoutTikTok() },
+                requestedTab = requestedTabState.value,
+                onRequestedTabHandled = { requestedTabState.value = null }
             )
         }
         handleWebOAuthIntent(intent)
@@ -406,8 +410,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_TAB)?.let { requestedTabState.value = it }
         handleWebOAuthIntent(intent)
     }
+
+    companion object { const val EXTRA_OPEN_TAB = "geozen.open.tab" }
 
     private fun startTikTokLogin() {
         val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/')
@@ -574,9 +581,17 @@ private fun GeoApp(
     tiktokConnected: Boolean,
     tiktokDisplayName: String,
     tiktokStatus: String,
-    onTikTokLogout: () -> Unit
+    onTikTokLogout: () -> Unit,
+    requestedTab: String?,
+    onRequestedTabHandled: () -> Unit
 ) {
     var tab by remember { mutableStateOf("Studio") }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null && requestedTab in listOf("Studio", "Editor", "Stream", "Songs", "Account Management", "Settings")) {
+            tab = requestedTab
+            onRequestedTabHandled()
+        }
+    }
     var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
     var broadcastStatus by remember { mutableStateOf("offline") }
