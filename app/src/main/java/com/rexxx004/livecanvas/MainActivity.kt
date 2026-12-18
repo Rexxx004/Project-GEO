@@ -458,8 +458,13 @@ class MainActivity : ComponentActivity() {
                     JSONObject(body)
                 }
                 saveEncryptedSessionToken(result.getString("sessionToken"))
+                val connectedProfile = result.optJSONObject("profile") ?: JSONObject()
+                authPrefs.edit()
+                    .putString("profile_display_name", connectedProfile.optString("displayName"))
+                    .putString("profile_avatar_url", connectedProfile.optString("avatarUrl"))
+                    .apply()
                 tiktokConnectedState.value = true
-                tiktokDisplayNameState.value = result.optJSONObject("profile")?.optString("displayName").orEmpty()
+                tiktokDisplayNameState.value = connectedProfile.optString("displayName")
                 tiktokStatusState.value = "Akun TikTok berhasil dihubungkan."
                 Toast.makeText(this@MainActivity, "TikTok berhasil terhubung.", Toast.LENGTH_SHORT).show()
             } catch (error: Exception) {
@@ -521,6 +526,10 @@ class MainActivity : ComponentActivity() {
                     if (status !in 200..299) throw IllegalStateException("Sesi TikTok perlu dihubungkan ulang.")
                     JSONObject(body).optJSONObject("profile") ?: JSONObject()
                 }
+                authPrefs.edit()
+                    .putString("profile_display_name", profile.optString("displayName"))
+                    .putString("profile_avatar_url", profile.optString("avatarUrl"))
+                    .apply()
                 tiktokConnectedState.value = true
                 tiktokDisplayNameState.value = profile.optString("displayName")
             } catch (_: Exception) {
@@ -551,7 +560,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearTikTokSession() {
-        authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").remove("pending_state").apply()
+        authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").remove("pending_state")
+            .remove("profile_display_name").remove("profile_avatar_url").apply()
         tiktokConnectedState.value = false
         tiktokDisplayNameState.value = ""
         tiktokStatusState.value = ""
