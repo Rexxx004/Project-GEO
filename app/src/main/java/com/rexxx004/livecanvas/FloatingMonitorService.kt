@@ -94,6 +94,7 @@ class FloatingMonitorService : Service() {
     }
     private val refreshTask = object : Runnable {
         override fun run() {
+            applyUiPreferences()
             if (expanded) updatePanelMetrics()
             mainHandler.postDelayed(this, 1200)
         }
@@ -205,6 +206,42 @@ class FloatingMonitorService : Service() {
         windowManager.addView(b, bp)
         bubbleAttached = true
         scheduleBubbleDim()
+    }
+
+    private fun applyUiPreferences() {
+        val bubbleSize = dp(uiPrefs.getInt("bubble_size_dp", 54).coerceIn(42, 82))
+        bubbleParams?.let { lp ->
+            if (lp.width != bubbleSize || lp.height != bubbleSize) {
+                lp.width = bubbleSize
+                lp.height = bubbleSize
+                bubble?.let { view -> if (bubbleAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+            }
+        }
+        if (expanded) {
+            val screenWidth = resources.displayMetrics.widthPixels
+            val screenHeight = resources.displayMetrics.heightPixels
+            panelParams?.let { lp ->
+                val width = minOf(
+                    dp(uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)),
+                    (screenWidth - dp(16)).coerceAtLeast(dp(280))
+                )
+                val height = minOf(
+                    dp(uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)),
+                    (screenHeight - dp(16)).coerceAtLeast(dp(260))
+                )
+                if (lp.width != width || lp.height != height) {
+                    lp.width = width
+                    lp.height = height
+                    panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                }
+            }
+            val alpha = (255 * uiPrefs.getFloat("master_opacity", 1f).coerceIn(.55f, 1f)).toInt()
+            panel?.background = GradientDrawable().apply {
+                setColor(Color.argb(alpha, 20, 24, 33))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.argb((alpha * .9f).toInt(), 190, 150, 65))
+            }
+        }
     }
 
     private fun scheduleBubbleDim() {
