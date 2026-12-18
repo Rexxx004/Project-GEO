@@ -131,7 +131,7 @@ function publishLiveEvent(type, data = {}) {
   if (type === "viewer" && event.viewerCount !== null) viewerCount = event.viewerCount;
   if (type === "like") {
     if (event.likeTotal !== null) likeTotal = event.likeTotal;
-    const key = String(event.username || "unknown");
+    const key = String(event.nickname || event.username || "unknown");
     if (key !== "unknown" && event.likeCount > 0) likerTotals.set(key, (likerTotals.get(key) || 0) + event.likeCount);
   }
   io.emit("live_stats", { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState });
