@@ -2262,6 +2262,7 @@ private fun LiveAlertPreview(layer: Layer, testEvent: String) {
         else -> false
     }
     val hasSimulation = testEvent.isNotBlank() && testEvent != "Belum ada event uji."
+    if (!hasSimulation || !simulatedEnabled) return
     val previewMessage = when {
         hasSimulation && simulatedEnabled -> testEvent
         hasSimulation && simulatedType.isNotBlank() && simulatedType != "BELUM ADA EVENT UJI." -> "$simulatedType • event dimatikan di pengaturan"
