@@ -40,11 +40,50 @@ fun IntegrationCenter(language: String = "id") {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
+        LiveEventBackendSettings(en)
         ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
         ProviderIntegrationCard("Saweria", if (en) "Donation and payment alerts" else "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Saweria documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true, en)
         ProviderIntegrationCard("Socialbus", if (en) "Service alerts and events" else "Alert dan event layanan", listOf("Support / Donation", "Milestone"), if (en) "A webhook URL and credentials are required according to Socialbus documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Socialbus.", true, en)
         ProviderIntegrationCard("Tako", if (en) "Donation and event alerts" else "Alert donasi dan event", listOf("Donation", "Membership / Event"), if (en) "A webhook URL and credentials are required according to Tako documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Tako.", true, en)
         CustomWebhookManager()
+    }
+}
+
+
+@Composable
+private fun LiveEventBackendSettings(english: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
+    var endpoint by remember { mutableStateOf(prefs.getString("live_backend_url", "").orEmpty()) }
+    var status by remember { mutableStateOf("") }
+    Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(if (english) "GEOZEN LIVE EVENT RELAY" else "RELAY EVENT LIVE GEOZEN", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (english) "Public HTTPS address of your deployed GEOZEN Song Request backend. The Android app authenticates with the encrypted TikTok session; never paste the server host token here." else "Alamat HTTPS publik backend GEOZEN Song Request yang sudah aktif. Aplikasi Android memakai sesi TikTok terenkripsi; jangan masukkan token host server di sini.", color = IMuted, fontSize = 10.sp)
+            OutlinedTextField(
+                value = endpoint,
+                onValueChange = { endpoint = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(if (english) "Backend HTTPS URL" else "URL HTTPS backend") },
+                placeholder = { Text("https://live.example.com") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+            )
+            Button(onClick = {
+                val normalized = endpoint.trim().trimEnd('/')
+                val valid = runCatching {
+                    val uri = URI(normalized)
+                    uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null
+                }.getOrDefault(false)
+                if (valid) {
+                    prefs.edit().putString("live_backend_url", normalized).apply()
+                    status = if (english) "Backend URL saved. Reopen the floating monitor to connect." else "URL backend tersimpan. Buka ulang Floating Monitor untuk menyambungkan."
+                } else {
+                    status = if (english) "Enter a valid HTTPS URL." else "Masukkan URL HTTPS yang valid."
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "SAVE BACKEND URL" else "SIMPAN URL BACKEND") }
+            if (status.isNotBlank()) Text(status, color = IAccent, fontSize = 10.sp)
+        }
     }
 }
 
