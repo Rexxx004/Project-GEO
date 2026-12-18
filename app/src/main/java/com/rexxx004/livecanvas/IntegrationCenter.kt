@@ -10,6 +10,14 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import android.net.wifi.WifiManager
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -37,6 +45,66 @@ private var IText by mutableStateOf(Color.White)
 private var IBorder by mutableStateOf(Color(0xFF30394A))
 
 private data class HookConfig(val id: Int, val name: String, val endpoint: String, val key: String)
+
+private object IntegrationSecretStore {
+    private const val KEY_ALIAS = "geozen.integration.secrets.v1"
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    fun encrypt(value: String): String {
+        if (value.isEmpty()) return ""
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val packed = cipher.iv + encrypted
+        return Base64.encodeToString(packed, Base64.NO_WRAP)
+    }
+
+    fun decrypt(value: String): String {
+        if (value.isBlank()) return ""
+        return runCatching {
+            val packed = Base64.decode(value, Base64.NO_WRAP)
+            require(packed.size > 12) { "Invalid encrypted value" }
+            val iv = packed.copyOfRange(0, 12)
+            val encrypted = packed.copyOfRange(12, packed.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+
+    fun read(prefs: android.content.SharedPreferences, key: String): String {
+        val encrypted = prefs.getString("${key}_enc", null)
+        if (!encrypted.isNullOrBlank()) return decrypt(encrypted)
+        val legacy = prefs.getString(key, "").orEmpty()
+        if (legacy.isNotEmpty()) {
+            runCatching { prefs.edit().putString("${key}_enc", encrypt(legacy)).remove(key).apply() }
+        }
+        return legacy
+    }
+
+    fun write(prefs: android.content.SharedPreferences, key: String, value: String) {
+        val editor = prefs.edit().remove(key)
+        if (value.isBlank()) editor.remove("${key}_enc")
+        else editor.putString("${key}_enc", encrypt(value))
+        editor.apply()
+    }
+}
+
 
 @Composable
 fun IntegrationCenter(language: String = "id", darkTheme: Boolean = true) {
@@ -134,9 +202,9 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
     val prefs = remember(name) { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
     var expanded by remember(name) { mutableStateOf(true) }
     var endpoint by remember(name) { mutableStateOf(prefs.getString("${name}_endpoint", "").orEmpty()) }
-    var apiKey by remember(name) { mutableStateOf(prefs.getString("${name}_key", "").orEmpty()) }
+    var apiKey by remember(name) { mutableStateOf(IntegrationSecretStore.read(prefs, "${name}_key")) }
     var revealKey by remember(name) { mutableStateOf(false) }
-    var status by remember(name) { mutableStateOf(if (prefs.getBoolean("${name}_saved", false)) { if (english) "Saved on this device" else "Tersimpan di perangkat" } else if (english) "Not connected" else "Belum terhubung") }
+    var status by remember(name) { mutableStateOf(if (prefs.getBoolean("${name}_saved", false)) { if (english) "Saved on this device (encrypted)" else "Tersimpan aman di perangkat" } else if (english) "Not connected" else "Belum terhubung") }
     var selectedEvents by remember(name) { mutableStateOf(prefs.getStringSet("${name}_events", events.toSet())?.toSet() ?: events.toSet()) }
     Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -163,7 +231,7 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                 }
                 if (credentialFields) {
                     OutlinedTextField(endpoint, { endpoint = it; status = if (english) "Not tested" else "Belum diuji" }, label = { Text(if (english) "Webhook URL (HTTPS)" else "Webhook URL (HTTPS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(apiKey, { apiKey = it; status = if (english) "Not tested" else "Belum diuji" }, label = { Text(if (english) "Webhook secret / API token (optional)" else "Webhook secret / API token (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(apiKey, { apiKey = it; status = if (english) "Not tested" else "Belum diuji" }, label = { Text(if (english) "HMAC signing secret (optional)" else "Secret penanda tangan HMAC (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                         visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = { TextButton(onClick = { revealKey = !revealKey }) { Text(if (revealKey) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                     Text(note, color = IMuted, fontSize = 10.sp)
@@ -175,11 +243,11 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                                 endpoint = parsed.toASCIIString()
                                 prefs.edit()
                                     .putString("${name}_endpoint", endpoint)
-                                    .putString("${name}_key", apiKey)
                                     .putStringSet("${name}_events", selectedEvents)
                                     .putBoolean("${name}_saved", true)
                                     .apply()
-                                if (english) "Saved on this device only. Server delivery is not connected yet." else "Tersimpan di perangkat saja. Pengiriman dari server belum terhubung."
+                                IntegrationSecretStore.write(prefs, "${name}_key", apiKey)
+                                if (english) "Saved encrypted on this device only. Server delivery is not connected yet." else "Tersimpan terenkripsi di perangkat saja. Pengiriman dari server belum terhubung."
                             }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save configuration" else "Simpan konfigurasi") }
@@ -248,7 +316,7 @@ private fun CustomWebhookManager(english: Boolean = false) {
     val prefs = remember { context.getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE) }
     val restoredHooks = remember {
         runCatching {
-            val saved = org.json.JSONArray(prefs.getString("custom_hooks", "[]"))
+            val saved = org.json.JSONArray(IntegrationSecretStore.read(prefs, "custom_hooks").ifBlank { "[]" })
             buildList {
                 for (i in 0 until saved.length()) {
                     val item = saved.getJSONObject(i)
@@ -265,7 +333,7 @@ private fun CustomWebhookManager(english: Boolean = false) {
                 put(org.json.JSONObject().put("id", hook.id).put("name", hook.name).put("endpoint", hook.endpoint).put("key", hook.key))
             }
         }
-        prefs.edit().putString("custom_hooks", encoded.toString()).apply()
+        IntegrationSecretStore.write(prefs, "custom_hooks", encoded.toString())
     }
     var statuses by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var testingId by remember { mutableIntStateOf(-1) }
@@ -275,7 +343,7 @@ private fun CustomWebhookManager(english: Boolean = false) {
             Icon(Icons.Default.Webhook, contentDescription = null, tint = IAccent, modifier = Modifier.size(18.dp))
             Text("CUSTOM WEBHOOK", color = IAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
-        Text(if (english) "Test POST is sent from this device to check the endpoint. For production LIVE events, register the same URL and secret in GEOZEN_WEBHOOKS_JSON on the backend; saving here alone does not activate server delivery." else "Test POST dikirim dari perangkat untuk memeriksa endpoint. Untuk event LIVE produksi, daftarkan URL dan secret yang sama di GEOZEN_WEBHOOKS_JSON pada backend; menyimpan di sini saja belum mengaktifkan pengiriman server.", color = IMuted, fontSize = 10.sp)
+        Text(if (english) "Webhook secrets are encrypted with Android Keystore. Test POST is sent from this device. Production LIVE delivery still requires the URL and secret in GEOZEN_WEBHOOKS_JSON on the backend." else "Secret webhook dienkripsi memakai Android Keystore. Test POST dikirim dari perangkat. Pengiriman event LIVE produksi tetap memerlukan URL dan secret di GEOZEN_WEBHOOKS_JSON pada backend.", color = IMuted, fontSize = 10.sp)
         if (hooks.isEmpty()) {
             Text(if (english) "No custom webhook yet. Tap Add to create the first endpoint." else "Belum ada custom webhook. Tekan Tambah untuk membuat endpoint pertama.", color = IMuted, fontSize = 10.sp)
         }
@@ -292,7 +360,7 @@ private fun CustomWebhookManager(english: Boolean = false) {
                     if (expanded) {
                         OutlinedTextField(hook.name, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(name = value) else it }; statuses = statuses + (hook.id to if (english) "Not tested" else "Belum diuji") }, label = { Text(if (english) "Webhook name" else "Nama webhook") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(hook.endpoint, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(endpoint = value.trim()) else it }; statuses = statuses + (hook.id to if (english) "Not tested" else "Belum diuji") }, label = { Text(if (english) "HTTPS endpoint" else "Endpoint HTTPS") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(hook.key, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(key = value) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text(if (english) "Bearer token / API key (optional)" else "Bearer token / API key (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
+                        OutlinedTextField(hook.key, { value -> hooks = hooks.map { if (it.id == hook.id) it.copy(key = value) else it }; statuses = statuses + (hook.id to "Belum diuji") }, label = { Text(if (english) "HMAC signing secret (optional)" else "Secret penanda tangan HMAC (opsional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) { if (english) "Hide" else "Sembunyikan" } else { if (english) "Show" else "Tampilkan" }) } })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 if (testingId == hook.id) {
