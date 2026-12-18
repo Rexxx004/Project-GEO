@@ -21,16 +21,13 @@ import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.utils.CodecUtil
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import androidx.media3.common.Player
 
 /**
- * Shared music output gain used by the Music tab and floating mixer.
- * The same MediaPlayer instance remains owned by MainActivity; this object
- * only applies/persists its output level.
+ * Shared music output gain used by the Media3 ExoPlayer instance owned by MainActivity.
  */
 object GeozenMusicAudio {
-    @Volatile private var activePlayer: MediaPlayer? = null
+    @Volatile private var activePlayer: Player? = null
 
     fun currentLevel(context: Context): Float =
         context.getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE)
@@ -38,14 +35,14 @@ object GeozenMusicAudio {
             .coerceIn(0f, 1f)
 
     @Synchronized
-    fun attach(context: Context, player: MediaPlayer) {
+    fun attach(context: Context, player: Player) {
         activePlayer = player
         val level = currentLevel(context)
-        runCatching { player.setVolume(level, level) }
+        runCatching { player.volume = level }
     }
 
     @Synchronized
-    fun detach(player: MediaPlayer) {
+    fun detach(player: Player) {
         if (activePlayer === player) activePlayer = null
     }
 
@@ -54,22 +51,9 @@ object GeozenMusicAudio {
         val level = value.coerceIn(0f, 1f)
         context.getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE)
             .edit().putFloat(LiveBroadcastService.KEY_MUSIC_VOLUME, level).apply()
-        runCatching { activePlayer?.setVolume(level, level) }
+        runCatching { activePlayer?.let { it.volume = level } }
     }
 
-    fun configureCapture(player: MediaPlayer) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL)
-                    .build()
-            )
-        } else {
-            player.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC)
-        }
-    }
 }
 
 /**
