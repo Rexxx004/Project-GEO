@@ -71,6 +71,8 @@ class FloatingMonitorService : Service() {
     private var bitrateLabel: TextView? = null
     private var relayLabel: TextView? = null
     private var listenerLabel: TextView? = null
+    private var monitorDialog: android.app.AlertDialog? = null
+    private var monitorRefreshTask: Runnable? = null
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
     private val bubbleIdleTask = Runnable {
@@ -318,7 +320,7 @@ class FloatingMonitorService : Service() {
             letterSpacing = 0.08f
         })
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(actionText("⚙", gold) { showMonitorInfo() })
+        header.addView(actionText("⚙", gold) { showMonitorDashboard() })
         header.addView(actionText("—", muted) { togglePanel() })
         p.addView(header)
         addDivider(p, Color.rgb(57, 64, 78))
@@ -428,10 +430,8 @@ class FloatingMonitorService : Service() {
         bottom.addView(metricControl("♙", compactNumber(viewerCount.toLong()), "VIEWER", gold) { showViewerDetails() }, bottomCell())
         bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKES", Color.rgb(238, 112, 143)) { showLikesDetails() }, bottomCell())
         bottom.addView(iconControl("≋", "MIXER", gold) { showAudioMixer() }, bottomCell())
-        bottom.addView(iconControl("♫", "QUEUE", gold) {
-            Toast.makeText(this, "Buka Song Request dari GEOZEN untuk mengelola antrean.", Toast.LENGTH_SHORT).show()
-        }, bottomCell())
-        bottom.addView(iconControl("▣", "MONITOR", gold) { showMonitorInfo() }, bottomCell())
+        bottom.addView(iconControl("♫", "QUEUE", gold) { openSongRequest() }, bottomCell())
+        bottom.addView(iconControl("▣", "MONITOR", gold) { showMonitorDashboard() }, bottomCell())
         p.addView(bottom, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(2) })
@@ -580,10 +580,78 @@ class FloatingMonitorService : Service() {
         }
     }
 
-    private fun showMonitorInfo() {
-        val relay = if (socket?.connected() == true) "Tersambung" else "Terputus"
-        val state = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-        Toast.makeText(this, "LIVE: $state  ·  Relay: $relay  ·  Listener: $backendListenerState", Toast.LENGTH_LONG).show()
+    private fun openSongRequest() {
+        runCatching {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_TAB, "Songs")
+            }
+            startActivity(intent)
+        }.onFailure { error ->
+            Toast.makeText(this, "Song Request tidak dapat dibuka: ${error.message ?: "kesalahan navigasi"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showMonitorDashboard() {
+        runCatching {
+            monitorDialog?.dismiss()
+            val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+            fun metric(): TextView = TextView(this).apply { textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(5), 0, dp(5)); content.addView(this) }
+            val statusView = metric()
+            val durationView = metric()
+            val bitrateView = metric()
+            val relayView = metric()
+            val listenerView = metric()
+            val viewerView = metric()
+            val likesView = metric()
+            val warningView = metric().apply { setTextColor(Color.rgb(190, 90, 45)) }
+            val eventView = metric().apply { maxLines = 3 }
+            val dialog = android.app.AlertDialog.Builder(this)
+                .setTitle("GEOZEN · LIVE Technical Monitor")
+                .setView(ScrollView(this).apply { addView(content) })
+                .setPositiveButton("Tutup", null)
+                .create()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.setOnDismissListener {
+                monitorRefreshTask?.let(mainHandler::removeCallbacks)
+                monitorRefreshTask = null
+                if (monitorDialog === dialog) monitorDialog = null
+            }
+            monitorDialog = dialog
+            val refresh = object : Runnable {
+                override fun run() {
+                    if (!dialog.isShowing) return
+                    val state = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+                    val message = prefs.getString(LiveBroadcastService.KEY_MESSAGE, "Belum ada sesi siaran.") ?: ""
+                    val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
+                    val elapsed = if (state.equals("live", true) && startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
+                    val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsed / 3600, (elapsed % 3600) / 60, elapsed % 60)
+                    val bitrate = prefs.getLong(LiveBroadcastService.KEY_BITRATE, 0L)
+                    val bitrateText = if (bitrate > 0L) String.format(java.util.Locale.US, "%.2f Mbps", bitrate / 1_000_000.0) else "Belum tersedia"
+                    val relayConnected = socket?.connected() == true
+                    statusView.text = "Status siaran: ${state.uppercase(java.util.Locale.ROOT)} · $message"
+                    statusView.setTextColor(if (state.equals("live", true)) Color.rgb(35, 145, 85) else Color.DKGRAY)
+                    durationView.text = "Durasi LIVE: $duration"
+                    bitrateView.text = "Bitrate encoder: $bitrateText"
+                    relayView.text = "Event relay: ${if (relayConnected) "TERHUBUNG" else "TERPUTUS"}"
+                    listenerView.text = "TikTok listener: $backendListenerState"
+                    viewerView.text = "Penonton (snapshot): $viewerCount"
+                    likesView.text = "Total likes: ${compactNumber(likeTotal)}"
+                    val warnings = mutableListOf<String>()
+                    if (!state.equals("live", true)) warnings.add(if (state.equals("error", true)) message else "Output siaran belum berstatus LIVE.")
+                    if (!relayConnected) warnings.add("Event relay belum tersambung; data event dapat tertunda.")
+                    if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("TikTok listener berstatus $backendListenerState.")
+                    warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\n• " + warnings.joinToString("\n• ")
+                    eventView.text = "Aktivitas terakhir: $latestEvent"
+                    mainHandler.postDelayed(this, 1000L)
+                }
+            }
+            dialog.show()
+            refresh.run()
+            monitorRefreshTask = refresh
+        }.onFailure { error ->
+            Toast.makeText(this, "Monitor gagal dibuka: ${error.message ?: "kesalahan overlay"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
@@ -807,7 +875,9 @@ class FloatingMonitorService : Service() {
                     val history = args.firstOrNull() as? JSONArray ?: return@on
                     mainHandler.post {
                         eventHistory.clear()
-                        for (index in (history.length() - 1 downTo 0)) {
+                        recentJoiners.clear()
+                        topLikers.clear()
+                        for (index in 0 until history.length()) {
                             val item = history.optJSONObject(index) ?: continue
                             if (item.optString("type") == "viewer") continue
                             if (item.optString("type") == "join") {
@@ -955,6 +1025,10 @@ class FloatingMonitorService : Service() {
         socket = null
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = null
+        monitorRefreshTask?.let(mainHandler::removeCallbacks)
+        monitorRefreshTask = null
+        monitorDialog?.dismiss()
+        monitorDialog = null
         eventPopup?.let { runCatching { windowManager.removeView(it) } }
         eventPopup = null
         panel?.let { runCatching { windowManager.removeView(it) } }
