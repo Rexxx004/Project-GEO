@@ -1807,6 +1807,7 @@ private fun Editor(
                                     }
                                 }
                         ) {
+                            Box(Modifier.fillMaxSize()) {
                             when (layer.type) {
                                 "Browser Source" -> if (layer.detail.startsWith("https://")) AndroidView(
                                     factory = { ctx -> WebView(ctx).apply { setBackgroundColor(android.graphics.Color.TRANSPARENT); overScrollMode = android.view.View.OVER_SCROLL_NEVER; settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
@@ -1847,6 +1848,22 @@ private fun Editor(
                                     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(start, end))))
                                 }
                                 else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
+                            }
+                            if (selected == layer.id && !layer.locked && !isBackground) {
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(12.dp)
+                                        .background(Accent, RoundedCornerShape(3.dp))
+                                        .pointerInput(layer.id, cw, ch, layer.width, layer.height) {
+                                            detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
+                                                change.consume()
+                                                val dx = drag.x / density / cw.value
+                                                val dy = drag.y / density / ch.value
+                                                layer.width = (layer.width + dx).coerceIn(.05f, (1f - layer.x).coerceAtLeast(.05f))
+                                                layer.height = (layer.height + dy).coerceIn(.03f, (1f - layer.y).coerceAtLeast(.03f))
+                                            }
+                                        }
+                                )
+                            }
                             }
                         }
                     } }
