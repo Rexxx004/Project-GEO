@@ -117,10 +117,10 @@ private fun scanDeviceCapabilities(): List<String> {
     return lines
 }
 
-private val Bg = Color(0xFF0B0F16)
-private val Panel = Color(0xFF171E2A)
+private var Bg by mutableStateOf(Color(0xFF0B0F16))
+private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
-private val Muted = Color(0xFF929DB0)
+private var Muted by mutableStateOf(Color(0xFF929DB0))
 private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
 
 private class Layer(val id: Int, val type: String) {
@@ -603,6 +603,12 @@ private fun GeoApp(
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
+    var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
+    LaunchedEffect(darkThemeEnabled) {
+        Bg = if (darkThemeEnabled) Color(0xFF0B0F16) else Color(0xFFF4F6FA)
+        Panel = if (darkThemeEnabled) Color(0xFF171E2A) else Color(0xFFFFFFFF)
+        Muted = if (darkThemeEnabled) Color(0xFF929DB0) else Color(0xFF586477)
+    }
     var accentColorName by remember { mutableStateOf(setupPrefs.getString("accent_color", "Amber") ?: "Amber") }
     LaunchedEffect(accentColorName) {
         Accent = when (accentColorName) {
@@ -1014,7 +1020,9 @@ private fun GeoApp(
                 android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         } else 0
     }
-    MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
+    MaterialTheme(colorScheme = if (darkThemeEnabled) darkColorScheme(background = Bg, surface = Panel, primary = Accent) else lightColorScheme(
+        background = Bg, surface = Panel, primary = Accent, onBackground = Color(0xFF18202C), onSurface = Color(0xFF18202C)
+    )) {
         Scaffold(containerColor = Bg, bottomBar = {
             if (!immersiveEditor) Surface(color = Panel, shadowElevation = 8.dp) {
                 Row(Modifier.fillMaxWidth().height(62.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1383,6 +1391,23 @@ private fun GeoApp(
                                             label = { Text(if (selectedLanguage == "en") colorName else when (colorName) { "Amber" -> "Emas"; "Blue" -> "Biru"; "Violet" -> "Ungu"; else -> "Hijau" }) }
                                         )
                                     }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "Appearance" else "Tampilan", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Choose dark or light appearance. The setting is saved on this device." else "Pilih tampilan gelap atau terang. Pengaturan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = darkThemeEnabled, onClick = {
+                                        darkThemeEnabled = true
+                                        setupPrefs.edit().putBoolean("dark_theme", true).apply()
+                                    }, label = { Text(if (selectedLanguage == "en") "Dark" else "Gelap") })
+                                    FilterChip(selected = !darkThemeEnabled, onClick = {
+                                        darkThemeEnabled = false
+                                        setupPrefs.edit().putBoolean("dark_theme", false).apply()
+                                    }, label = { Text(if (selectedLanguage == "en") "Light" else "Terang") })
                                 }
                             }
                         }
