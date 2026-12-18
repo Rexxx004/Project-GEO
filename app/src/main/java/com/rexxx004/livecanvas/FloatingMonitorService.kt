@@ -351,7 +351,8 @@ class FloatingMonitorService : Service() {
             textSize = 10f
             setTextColor(Color.WHITE)
             setHintTextColor(muted)
-            singleLine = true
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_SEND
             setPadding(dp(10), 0, dp(10), 0)
             background = rounded(Color.rgb(37, 44, 57), 20)
