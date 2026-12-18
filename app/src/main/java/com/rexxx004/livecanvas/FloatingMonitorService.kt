@@ -768,7 +768,7 @@ class FloatingMonitorService : Service() {
             controls.addView(actionButton("CLEAR QUEUE", "host_clear"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
             body.addView(controls)
             body.addView(TextView(this).apply {
-                text = "Catatan: queue sudah disinkronkan dari relay. Hasil pencarian YouTube masih berupa metadata; pemutaran audio otomatis menunggu sumber audio yang legal dan dapat diakses."
+                text = "Queue LIVE disinkronkan dengan katalog Audius. Lagu yang tersedia akan diputar otomatis melalui player internal GEOZEN."
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
             })
         }
