@@ -1017,11 +1017,10 @@ class FloatingMonitorService : Service() {
             relayLabel?.text = "Relay: akun TikTok belum terhubung"
             return
         }
-        val integrations = getSharedPreferences("geozen_integrations", Context.MODE_PRIVATE)
-        val endpoint = integrations.getString("live_backend_url", "")?.trim()?.trimEnd('/')
-        if (endpoint.isNullOrBlank() || !endpoint.startsWith("https://")) {
-            latestEvent = "Atur HTTPS backend LIVE di Integrasi."
-            relayLabel?.text = "Relay: URL backend belum diatur"
+        val endpoint = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        if (endpoint.isBlank() || !endpoint.startsWith("https://")) {
+            latestEvent = "Konfigurasi server relay GEOZEN tidak valid."
+            relayLabel?.text = "Relay: konfigurasi server tidak valid"
             return
         }
         runCatching {
