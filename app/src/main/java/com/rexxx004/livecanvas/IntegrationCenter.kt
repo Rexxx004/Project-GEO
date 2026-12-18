@@ -42,13 +42,28 @@ fun IntegrationCenter(language: String = "id") {
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
         LiveEventBackendSettings(en)
         ProviderIntegrationCard("TikTok LIVE Events", "Gift, follow, like, share, komentar", listOf("Gift / Coins", "Follow", "Like", "Share", "Comment"), "Akses LIVE Events resmi belum dikonfigurasi.", false)
-        ProviderIntegrationCard("Saweria", if (en) "Donation and payment alerts" else "Alert donasi dan pembayaran", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Saweria documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Saweria.", true, en)
-        ProviderIntegrationCard("Sociabuzz", if (en) "Donation alerts and events" else "Alert donasi dan event", listOf("Donation", "Donation message"), if (en) "A webhook URL and credentials are required according to Sociabuzz documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Sociabuzz.", true, en)
-        ProviderIntegrationCard("Tako", if (en) "Donation and event alerts" else "Alert donasi dan event", listOf("Donation", "Membership / Event"), if (en) "A webhook URL and credentials are required according to Tako documentation." else "Perlu URL webhook dan kredensial sesuai dokumentasi Tako.", true, en)
+        ProviderAvailabilityCard("Saweria", en)
+        ProviderAvailabilityCard("Sociabuzz", en)
+        ProviderAvailabilityCard("Tako", en)
         CustomWebhookManager()
     }
 }
 
+
+@Composable
+private fun ProviderAvailabilityCard(name: String, english: Boolean) {
+    Surface(color = IPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(if (english) "Not connected in this build" else "Belum terhubung pada build ini", color = Color(0xFFFFC16B), fontSize = 10.sp)
+            Text(
+                if (english) "A verified incoming-event adapter is not implemented yet. No API key or webhook URL entered here would make this provider work, so GEOZEN does not show inactive setup controls."
+                else "Adaptor event masuk yang terverifikasi belum dibuat. Memasukkan API key atau URL webhook di sini tidak akan membuat layanan ini berfungsi, jadi GEOZEN tidak menampilkan kontrol pengaturan yang belum aktif.",
+                color = IMuted, fontSize = 10.sp
+            )
+        }
+    }
+}
 
 @Composable
 private fun LiveEventBackendSettings(english: Boolean) {
@@ -104,10 +119,8 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     Text(subtitle, color = IMuted, fontSize = 10.sp)
                     Text(status, color = Color(0xFFFFC16B), fontSize = 10.sp)
                 }
-                Switch(checked = autoActivate, onCheckedChange = { autoActivate = it; prefs.edit().putBoolean("${name}_auto", it).apply() })
                 IconButton(onClick = { expanded = !expanded }) { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = IAccent) }
             }
-            Text(if (autoActivate) { if (english) "Auto Activate: ON (when connected)" else "Auto Activate: ON (setelah koneksi tersedia)" } else "Auto Activate: OFF", color = IAccent, fontSize = 10.sp)
             if (expanded) {
                 Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                 // Donation providers use their full event feed; do not expose redundant event-category checkboxes.
@@ -142,7 +155,7 @@ private fun ProviderIntegrationCard(name: String, subtitle: String, events: List
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Save configuration" else "Simpan konfigurasi") }
                 } else {
                     Text(note, color = IMuted, fontSize = 10.sp)
-                    OutlinedButton(onClick = { status = "Menunggu OAuth / akses LIVE Events resmi" }, modifier = Modifier.fillMaxWidth()) { Text("Hubungkan akun TikTok") }
+                    Text(if (english) "Official TikTok LIVE Events access is not enabled for this app yet. Connecting the TikTok profile does not grant event access." else "Akses TikTok LIVE Events resmi belum tersedia untuk aplikasi ini. Menghubungkan profil TikTok tidak otomatis memberi akses event.", color = IMuted, fontSize = 10.sp)
                 }
             }
         }
