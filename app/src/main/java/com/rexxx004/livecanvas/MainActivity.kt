@@ -607,6 +607,7 @@ private fun GeoApp(
     var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1350); splashVisible = false }
+    var permissionRefreshKey by remember { mutableIntStateOf(0) }
     val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         setupPrefs.edit()
             .putBoolean("camera_granted", grants[android.Manifest.permission.CAMERA] == true)
@@ -615,7 +616,6 @@ private fun GeoApp(
             .apply()
         permissionRefreshKey++
     }
-    var permissionRefreshKey by remember { mutableIntStateOf(0) }
     val overlaySettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefreshKey++ }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
