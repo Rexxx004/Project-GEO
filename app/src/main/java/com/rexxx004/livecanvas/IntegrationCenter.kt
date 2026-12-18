@@ -272,7 +272,11 @@ private fun CustomWebhookManager() {
 }
 
 @Composable
-fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String, String, String) -> Unit) {
+fun NetworkSpeedTest(
+    onDeviceTest: () -> List<String>,
+    onDeviceReport: (List<String>) -> Unit = {},
+    onRecommendation: (String, String, String) -> Unit
+) {
     var running by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf("idle") }
     var result by remember { mutableStateOf<String?>(null) }
@@ -338,6 +342,7 @@ fun NetworkSpeedTest(onDeviceTest: () -> List<String>, onRecommendation: (String
                             return@launch
                         }
                         deviceReport = scan.getOrThrow()
+                        onDeviceReport(deviceReport)
                         stage = "network"
                         result = "Kompatibilitas selesai. Melanjutkan tes upload dan download…"
                         val test = withContext(Dispatchers.IO) {
