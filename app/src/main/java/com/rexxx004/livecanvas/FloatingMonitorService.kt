@@ -261,15 +261,28 @@ class FloatingMonitorService : Service() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
-            refreshPanel()
-            content.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_OUTSIDE) {
-                    hidePanel()
-                    true
-                } else false
+            try {
+                refreshPanel()
+                content.setOnTouchListener { _, event ->
+                    if (event.action == MotionEvent.ACTION_OUTSIDE) {
+                        hidePanel()
+                        true
+                    } else false
+                }
+                windowManager.addView(content, panelParams)
+                expanded = true
+            } catch (error: Exception) {
+                runCatching { windowManager.removeView(content) }
+                panel = null
+                panelContent = null
+                expanded = false
+                Toast.makeText(
+                    this,
+                    "Floating Monitor gagal dibuka: ${error.message ?: "kesalahan overlay"}",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
             }
-            windowManager.addView(content, panelParams)
-            expanded = true
             content.alpha = 0f
             content.scaleX = 0.94f
             content.scaleY = 0.94f
