@@ -629,7 +629,7 @@ private fun GeoApp(
             try {
                 context.startForegroundService(serviceIntent)
                 if (android.provider.Settings.canDrawOverlays(context)) {
-                    context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW))
+                    context.startForegroundService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW))
                 }
                 broadcastStatus = "connecting"
                 broadcastMessage = "Izin layar diterima. Menghubungkan encoder ke endpoint RTMP fallback…"
