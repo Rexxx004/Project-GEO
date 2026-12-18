@@ -71,6 +71,9 @@ class FloatingMonitorService : Service() {
     private var listenerLabel: TextView? = null
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
+    private val bubbleIdleTask = Runnable {
+        bubble?.animate()?.alpha(0.38f)?.setDuration(650)?.start()
+    }
     private val refreshTask = object : Runnable {
         override fun run() {
             if (expanded) updatePanelMetrics()
@@ -139,8 +142,10 @@ class FloatingMonitorService : Service() {
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
                     MotionEvent.ACTION_DOWN -> {
+                        mainHandler.removeCallbacks(bubbleIdleTask)
+                        v.animate().cancel()
+                        v.animate().alpha(1f).scaleX(0.90f).scaleY(0.90f).setDuration(90).start()
                         downX = e.rawX; downY = e.rawY; startX = bp.x; startY = bp.y; dragged = false
-                        v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(90).start()
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -161,6 +166,7 @@ class FloatingMonitorService : Service() {
                             bp.y = bp.y.coerceIn(dp(8), (screenHeight - dp(62)).coerceAtLeast(dp(8)))
                             runCatching { windowManager.updateViewLayout(b, bp) }
                         }
+                        scheduleBubbleDim()
                         return true
                     }
                 }
@@ -168,6 +174,19 @@ class FloatingMonitorService : Service() {
             }
         })
         windowManager.addView(b, bp)
+        scheduleBubbleDim()
+    }
+
+    private fun scheduleBubbleDim() {
+        mainHandler.removeCallbacks(bubbleIdleTask)
+        mainHandler.postDelayed(bubbleIdleTask, 4500L)
+    }
+
+    private fun hidePanel() {
+        panel?.let { runCatching { windowManager.removeView(it) } }
+        panel = null
+        panelContent = null
+        expanded = false
     }
 
     private fun formatLiveEvent(eventData: JSONObject): String {
@@ -211,12 +230,11 @@ class FloatingMonitorService : Service() {
 
     private fun togglePanel() {
         if (expanded) {
-            panel?.let { runCatching { windowManager.removeView(it) } }
-            panel = null; panelContent = null; expanded = false
+            hidePanel()
         } else {
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setPadding(dp(10), dp(6), dp(10), dp(6))
             }
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
@@ -235,8 +253,9 @@ class FloatingMonitorService : Service() {
             panel = scroll
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
-            val fixedWidth = dp(340)
-            val fixedHeight = dp(300)
+            val screenHeight = resources.displayMetrics.heightPixels
+            val fixedWidth = minOf(dp(420), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
+            val fixedHeight = minOf(dp(390), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
                 x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
                     (screenWidth - fixedWidth).coerceAtLeast(0)
@@ -245,10 +264,18 @@ class FloatingMonitorService : Service() {
                     dp(8), (resources.displayMetrics.heightPixels - fixedHeight - dp(8)).coerceAtLeast(dp(8))
                 )
                 // Fixed dimensions are intentionally preserved across display rotation.
-                flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
             refreshPanel()
+            scroll.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_OUTSIDE) {
+                    hidePanel()
+                    true
+                } else false
+            }
             windowManager.addView(scroll, panelParams)
             expanded = true
             scroll.alpha = 0f
@@ -307,7 +334,7 @@ class FloatingMonitorService : Service() {
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = rounded(Color.rgb(31, 37, 49), 10)
         }
-        val visibleEvents = eventHistory.toList().asReversed().take(5)
+        val visibleEvents = eventHistory.toList().asReversed().take(12)
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
                 text = "Menunggu komentar dan aktivitas LIVE…"
@@ -436,17 +463,23 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showAudioMixer() {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+        runCatching {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+            }
+            addAudioControl(card, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(card, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            val dialog = android.app.AlertDialog.Builder(this)
+                .setTitle("GEOZEN · Audio Mixer")
+                .setView(card)
+                .setPositiveButton("Tutup", null)
+                .create()
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            dialog.show()
+        }.onFailure { error ->
+            Toast.makeText(this, "Mixer gagal dibuka: ${error.message ?: "kesalahan overlay"}", Toast.LENGTH_LONG).show()
         }
-        addAudioControl(card, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-        addAudioControl(card, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("GEOZEN · Audio Mixer")
-            .setView(card)
-            .setPositiveButton("Tutup", null)
-            .show()
     }
 
     private fun showMonitorInfo() {
@@ -470,7 +503,7 @@ class FloatingMonitorService : Service() {
         text = value; textSize = 9f; letterSpacing = 0.12f
         setTextColor(Color.rgb(226, 190, 111))
         typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(11), 0, dp(6))
+        setPadding(0, dp(4), 0, dp(3))
     }
 
     private fun labelInto(parent: LinearLayout, value: String, size: Float, color: Int, bold: Boolean, top: Int) {
@@ -787,6 +820,7 @@ class FloatingMonitorService : Service() {
 
     private fun removeViews() {
         mainHandler.removeCallbacks(refreshTask)
+        mainHandler.removeCallbacks(bubbleIdleTask)
         socket?.disconnect()
         socket?.off()
         socket = null
