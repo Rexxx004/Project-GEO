@@ -255,7 +255,8 @@ async function startTikTokListener() {
     const hostName = TIKTOK_USERNAME.toLowerCase();
     const moderators = (process.env.GEOZEN_COMMAND_MODERATORS || "").split(",")
       .map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
-    const privileged = Boolean(username && (username === hostName || moderators.includes(username)));
+    const isFollower = data.user?.isFollower === true;
+    const privileged = Boolean(username && (username === hostName || moderators.includes(username) || isFollower));
     const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\s+(.+))?$/i);
     if (!command) return;
     const action = command[1].toLowerCase();
