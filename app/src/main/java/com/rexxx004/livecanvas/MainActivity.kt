@@ -97,9 +97,12 @@ private fun scanDeviceCapabilities(): List<String> {
         val sizes = matches.mapNotNull { info ->
             try {
                 val caps = info.getCapabilitiesForType(mime).videoCapabilities
+                val supports480 = caps?.areSizeAndRateSupported(854, 480, 30.0) == true
                 val supports720 = caps?.areSizeAndRateSupported(1280, 720, 30.0) == true
                 val supports1080 = caps?.areSizeAndRateSupported(1920, 1080, 30.0) == true
-                "${info.name}: 720p30=${if (supports720) "yes" else "no"}, 1080p30=${if (supports1080) "yes" else "no"}"
+                val supports72060 = caps?.areSizeAndRateSupported(1280, 720, 60.0) == true
+                val supports108060 = caps?.areSizeAndRateSupported(1920, 1080, 60.0) == true
+                "${info.name}: 480p30=${if (supports480) "yes" else "no"}, 720p30=${if (supports720) "yes" else "no"}, 1080p30=${if (supports1080) "yes" else "no"}, 720p60=${if (supports72060) "yes" else "no"}, 1080p60=${if (supports108060) "yes" else "no"}"
             } catch (_: Exception) { null }
         }
         lines += "$label: tersedia"
