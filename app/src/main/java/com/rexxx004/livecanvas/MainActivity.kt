@@ -733,12 +733,19 @@ private fun GeoApp(
         val safeLevel = level.coerceIn(0f, 1f)
         val key = if (target == "microphone") LiveBroadcastService.KEY_MIC_VOLUME else LiveBroadcastService.KEY_GAME_VOLUME
         mixerPrefs.edit().putFloat(key, safeLevel).apply()
-        context.startService(
-            Intent(context, LiveBroadcastService::class.java)
-                .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
-        )
+        val status = mixerPrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true)) {
+            runCatching {
+                context.startService(
+                    Intent(context, LiveBroadcastService::class.java)
+                        .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
+                )
+            }.onFailure {
+                Toast.makeText(context, "Gagal menerapkan volume: ${it.message ?: "error"}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
     fun applyMusicVolume(level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
