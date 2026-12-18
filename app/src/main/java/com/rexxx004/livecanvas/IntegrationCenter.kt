@@ -37,7 +37,7 @@ private data class HookConfig(val id: Int, val name: String, val endpoint: Strin
 @Composable
 fun IntegrationCenter(language: String = "id") {
     val en = language == "en"
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (en) "INTEGRATIONS & WEBHOOKS" else "PUSAT INTEGRASI & WEBHOOK", color = IAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(if (en) "Connect supported services, configure webhook endpoints, and review each connection status. Provider LIVE events still depend on an available and authorized event source." else "Hubungkan layanan yang didukung, atur endpoint webhook, dan periksa status tiap koneksi. Event LIVE dari penyedia tetap bergantung pada sumber event dan izin yang tersedia.", color = IMuted, fontSize = 11.sp)
         LiveEventBackendSettings(en)
@@ -207,14 +207,17 @@ private fun CustomWebhookManager() {
                     val item = saved.getJSONObject(i)
                     add(HookConfig(item.optInt("id", i + 1), item.optString("name", "Webhook ${i + 1}"), item.optString("endpoint", ""), item.optString("key", "")))
                 }
-            }.ifEmpty { listOf(HookConfig(1, "Webhook 1", "", "")) }
-        }.getOrDefault(listOf(HookConfig(1, "Webhook 1", "", "")))
+            }
+        }.getOrDefault(emptyList())
     }
     var hooks by remember { mutableStateOf(restoredHooks) }
     var nextId by remember { mutableIntStateOf((restoredHooks.maxOfOrNull { it.id } ?: 1) + 1) }
     LaunchedEffect(hooks) {
         val encoded = org.json.JSONArray().apply {
-            hooks.forEach { hook ->
+            if (hooks.isEmpty()) {
+            Text("Belum ada custom webhook. Tekan Tambah untuk membuat endpoint pertama.", color = IMuted, fontSize = 10.sp)
+        }
+        hooks.forEach { hook ->
                 put(org.json.JSONObject().put("id", hook.id).put("name", hook.name).put("endpoint", hook.endpoint).put("key", hook.key))
             }
         }
