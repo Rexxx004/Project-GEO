@@ -240,7 +240,7 @@ class FloatingMonitorService : Service() {
         listenerLabel = label("TikTok listener: $backendListenerState", 10f, Color.LTGRAY)
         statusLabel = label("Status: $status", 12f, if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY, true)
         messageLabel = label(message, 10f, Color.LTGRAY)
-        statsLabel = label("Penonton: $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
+        statsLabel = label("Penonton (snapshot): $viewerCount  •  Likes: $likeTotal", 11f, Color.WHITE, true)
         durationLabel = label("Durasi LIVE: 00:00:00", 10f, Color.LTGRAY)
         bitrateLabel = label("Bitrate: Belum tersedia", 10f, Color.LTGRAY)
         updatePanelMetrics()
@@ -249,7 +249,7 @@ class FloatingMonitorService : Service() {
         addAudioControl(p, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
         label("EVENT TERBARU", 10f, Color.rgb(226, 190, 111), true)
         if (eventHistory.isEmpty()) label("Belum ada event masuk.", 9f, Color.LTGRAY)
-        eventHistory.toList().asReversed().take(5).forEach { label("• $it", 9f, Color.LTGRAY) }
+        eventHistory.toList().asReversed().take(20).forEach { label("• $it", 9f, Color.LTGRAY) }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         row.addView(TextView(this).apply {
             text = "TUTUP PANEL"; textSize = 10f; setTextColor(Color.rgb(226, 190, 111))
@@ -332,7 +332,7 @@ class FloatingMonitorService : Service() {
         statusLabel?.text = "Status: $status"
         statusLabel?.setTextColor(if (status == "live") Color.rgb(100, 220, 150) else Color.LTGRAY)
         messageLabel?.text = message
-        statsLabel?.text = "Penonton: $viewerCount  •  Likes: $likeTotal"
+        statsLabel?.text = "Penonton (snapshot): $viewerCount  •  Likes: $likeTotal"
         val startedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
         val elapsedSeconds = if (startedAt > 0L) ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L) else 0L
         val duration = String.format(java.util.Locale.US, "%02d:%02d:%02d", elapsedSeconds / 3600, (elapsedSeconds % 3600) / 60, elapsedSeconds % 60)
@@ -414,7 +414,7 @@ class FloatingMonitorService : Service() {
                     val name = eventData.optString("nickname", eventData.optString("username", "Penonton"))
                     val detail = when (type) {
                         "comment" -> eventData.optString("text", "")
-                        "gift" -> "mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
+                        "gift" -> "mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1) + if (eventData.optInt("diamondCount", 0) > 0) " • " + eventData.optInt("diamondCount") + " diamond" else ""
                         "gift_combo" -> "combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
                         "follow" -> "mulai mengikuti"
                         "share" -> "membagikan LIVE"
