@@ -1331,6 +1331,18 @@ private fun GeoApp(
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { if (selectedLanguage == "en") "Connected account" else "Akun terhubung" } else if (selectedLanguage == "en") "Not connected" else "Belum terhubung", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tiktokStatus.ifBlank { if (selectedLanguage == "en") "Profile details are shown only when returned by TikTok authorization." else "Detail profil hanya ditampilkan jika dikembalikan oleh otorisasi TikTok." }, color = Muted, fontSize = 10.sp)
+                                if (!tiktokConnected) OutlinedButton(onClick = onTikTokLogin, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (selectedLanguage == "en") "Connect TikTok" else "Hubungkan TikTok")
+                                }
+                                Text(if (selectedLanguage == "en") "Follower statistics are not shown because the current authorization does not provide a verified follower count." else "Jumlah follower belum ditampilkan karena otorisasi saat ini belum menyediakan data follower yang terverifikasi.", color = Muted, fontSize = 9.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(if (selectedLanguage == "en") "App language" else "Bahasa aplikasi", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 Text(if (selectedLanguage == "en") "Choose the language used by the app. Your choice is saved on this device." else "Pilih bahasa yang digunakan aplikasi. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
