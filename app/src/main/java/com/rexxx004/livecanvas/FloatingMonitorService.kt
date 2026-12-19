@@ -89,6 +89,7 @@ class FloatingMonitorService : Service() {
     private var monitorDialog: android.app.AlertDialog? = null
     private var monitorRefreshTask: Runnable? = null
     private var composerInput: EditText? = null
+    private var lastPanelStatus: String? = null
     private val audioMixerSync = linkedMapOf<String, () -> Unit>()
     private var feedScrollView: ScrollView? = null
     private var backendListenerState = "unknown"
@@ -100,7 +101,13 @@ class FloatingMonitorService : Service() {
     private val refreshTask = object : Runnable {
         override fun run() {
             applyUiPreferences()
-            if (expanded) updatePanelMetrics()
+            if (expanded) {
+                updatePanelMetrics()
+                if (activeSubpage == null) {
+                    val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+                    if (currentStatus != lastPanelStatus) refreshPanel()
+                }
+            }
             mainHandler.postDelayed(this, 1200)
         }
     }
@@ -468,6 +475,7 @@ class FloatingMonitorService : Service() {
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        lastPanelStatus = status
         val isLive = status.equals("live", true)
 
         val header = LinearLayout(this).apply {
