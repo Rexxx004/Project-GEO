@@ -8,6 +8,16 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import io.github.jwdeveloper.tiktok.api.data.events.common.TikTokEvent
 import io.github.jwdeveloper.tiktok.api.live.LiveClient
 import io.github.jwdeveloper.tiktok.client.TikTokLive
@@ -18,6 +28,7 @@ import java.util.logging.Level
 class TikTokLiveListenerService : Service() {
     @Volatile private var liveClient: LiveClient? = null
     @Volatile private var stopping = false
+    private val backendClient by lazy { OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -125,11 +136,52 @@ class TikTokLiveListenerService : Service() {
             putString("message", if (type == "error") read(event, "getException") else "")
         }
         sendBroadcast(Intent(ACTION_EVENT).setPackage(packageName).putExtras(data))
+        if (type in BACKEND_EVENT_TYPES) forwardEventToBackend(data)
         if (type == "connected") publishStatus("connected", "Listener terhubung ke @$username")
         if (type == "reconnecting") publishStatus("reconnecting", "Mencoba menyambungkan ulang")
         if (type == "disconnected") publishStatus("disconnected", "Koneksi listener terputus")
         if (type == "error") publishStatus("failed", data.getString("message").orEmpty())
         if (type == "live_ended") publishStatus("stopped", "LIVE TikTok telah berakhir")
+    }
+
+    private fun forwardEventToBackend(data: android.os.Bundle) {
+        val token = readSessionToken() ?: run {
+            Log.w(TAG, "Skipping backend event forwarding: TikTok session is unavailable")
+            return
+        }
+        val payload = JSONObject()
+        data.keySet().forEach { key -> payload.put(key, data.get(key)) }
+        val url = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/') + "/api/native-event"
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer " + token)
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        backendClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                Log.w(TAG, "Native event backend delivery failed: " + (error.message ?: "network error"))
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.use {
+                    if (!it.isSuccessful) Log.w(TAG, "Native event backend rejected event: HTTP " + it.code)
+                }
+            }
+        })
+    }
+
+    private fun readSessionToken(): String? {
+        val encoded = getSharedPreferences(PREFS, MODE_PRIVATE).getString("encrypted_session_token", null) ?: return null
+        return runCatching {
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            if (bytes.size <= 12) return null
+            val iv = bytes.copyOfRange(0, 12)
+            val ciphertext = bytes.copyOfRange(12, bytes.size)
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val key = store.getKey("geozen_tiktok_session", null) as java.security.Key
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        }.getOrNull()
     }
 
     private fun readObject(target: Any?, vararg methods: String): Any? {
@@ -198,5 +250,6 @@ class TikTokLiveListenerService : Service() {
         private const val CHANNEL_ID = "geozen_tiktok_listener"
         private const val NOTIFICATION_ID = 4102
         private const val TAG = "GeozenTikTokListener"
+        private val BACKEND_EVENT_TYPES = setOf("comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe")
     }
 }
