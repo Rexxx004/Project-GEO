@@ -28,6 +28,12 @@ import android.media.projection.MediaProjectionManager
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.common.audio.TeeAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import com.geozen.live.audio.GeozenMusicPcmBus
 import android.os.Build
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -810,11 +816,13 @@ private fun GeoApp(
     var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
+    var musicLiveVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)) }
     var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
     var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
+    var musicLiveMuted by remember { mutableStateOf(musicLiveVolume <= 0f) }
     var mixerDragging by remember { mutableStateOf(false) }
     fun applyMixerLevel(target: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
@@ -840,6 +848,23 @@ private fun GeoApp(
         musicMuted = safeLevel <= 0f
         GeozenMusicAudio.setLevel(context, safeLevel)
     }
+    fun applyMusicLiveVolume(level: Float) {
+        val safeLevel = level.coerceIn(0f, 1f)
+        musicLiveVolume = safeLevel
+        musicLiveMuted = safeLevel <= 0f
+        mixerPrefs.edit().putFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, safeLevel).apply()
+        GeozenMusicPcmBus.setLiveGain(safeLevel)
+        GeozenMusicPcmBus.setLiveMuted(safeLevel <= 0f)
+        val status = mixerPrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true)) {
+            runCatching {
+                context.startService(Intent(context, LiveBroadcastService::class.java)
+                    .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                    .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, "music")
+                    .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel))
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             if (!mixerDragging) {
@@ -849,6 +874,8 @@ private fun GeoApp(
                 gameMuted = gameVolume <= 0f
                 musicVolume = GeozenMusicAudio.currentLevel(context)
                 musicMuted = musicVolume <= 0f
+                musicLiveVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
+                musicLiveMuted = musicLiveVolume <= 0f
             }
             delay(500)
         }
@@ -877,10 +904,23 @@ private fun GeoApp(
         songPlayer = null
         songPlaying = false
     }
+    @OptIn(UnstableApi::class)
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
-        val player = ExoPlayer.Builder(context).build()
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean
+            ): AudioSink {
+                val tap = TeeAudioProcessor(GeozenMusicPcmBus)
+                return DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(tap))
+                    .build()
+            }
+        }
+        val player = ExoPlayer.Builder(context, renderersFactory).build()
         songPlayer = player
         try {
             player.setAudioAttributes(
@@ -1843,7 +1883,13 @@ private fun GeoApp(
                                         gameVolume = level
                                         applyMixerLevel("game", level)
                                     })
-                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicVolume(it) }, {
+                                    mixerChannel("Music LIVE", musicLiveVolume, musicLiveMuted, { musicLiveVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicLiveVolume(it) }, {
+                                        val nextLevel = if (musicLiveMuted) {
+                                            if (musicLiveVolume > 0f) musicLiveVolume else .75f
+                                        } else 0f
+                                        applyMusicLiveVolume(nextLevel)
+                                    })
+                                    mixerChannel("Music monitor / headphone", musicVolume, musicMuted, { musicVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicVolume(it) }, {
                                         val nextLevel = if (musicMuted) {
                                             if (musicVolume > 0f) musicVolume else .45f
                                         } else 0f
@@ -1854,7 +1900,7 @@ private fun GeoApp(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Mic, audio game, dan musik menggunakan rentang 0–100%. Volume musik mengatur player GEOZEN yang sama dan audio playback diizinkan untuk ditangkap oleh mixer LIVE Android.", color = Muted, fontSize = 10.sp)
+                        Text("Gain Music LIVE mengatur audio yang dikirim ke RootEncoder. Music monitor/headphone hanya mengatur suara lokal ExoPlayer dan tidak mengubah level LIVE.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
                         Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
