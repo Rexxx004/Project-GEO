@@ -58,7 +58,8 @@ fun HomeDashboard(
     broadcastMessage: String,
     onGoLive: () -> Unit,
     onStopLive: () -> Unit,
-    onOpenEditor: () -> Unit
+    onOpenEditor: () -> Unit,
+    onOpenOutputSettings: () -> Unit
 ) {
     val context = LocalContext.current
     SideEffect {
@@ -236,6 +237,14 @@ fun HomeDashboard(
                         Text(broadcastMessage, color = HomeText, fontSize = 10.sp)
                         Text(if (captureReady) "Izin screen capture tersedia pada sesi ini." else "Izin screen capture diminta saat memulai jalur output yang didukung.", color = HomeMuted, fontSize = 9.sp)
                     }
+                }
+                OutlinedButton(
+                    onClick = onOpenOutputSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Settings, null, tint = HomeAccent)
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (language == "en") "LIVE OUTPUT SETTINGS" else "SETELAN OUTPUT LIVE", color = HomeAccent, fontWeight = FontWeight.Bold)
                 }
             }
         }

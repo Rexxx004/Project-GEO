@@ -471,8 +471,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startTikTokLogin() {
         val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/')
-        if (!base.startsWith("https://")) {
-            Toast.makeText(this, "Backend OAuth GEOZEN belum dikonfigurasi.", Toast.LENGTH_LONG).show()
+        if (!base.startsWith("https://") ||
+            BuildConfig.TIKTOK_CLIENT_KEY.isBlank() ||
+            BuildConfig.TIKTOK_REDIRECT_URI.isBlank()) {
+            Toast.makeText(this, "Konfigurasi login TikTok Sandbox belum tersedia pada build ini.", Toast.LENGTH_LONG).show()
             return
         }
         val loginUrl = Uri.parse("$base/oauth/tiktok/start")
@@ -565,6 +567,51 @@ class MainActivity : ComponentActivity() {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         }.getOrNull()
+    }
+
+    private fun readEncryptedRtmpKey(prefs: android.content.SharedPreferences): String {
+        val encoded = prefs.getString("encrypted_rtmp_key", null)
+        if (!encoded.isNullOrBlank()) {
+            val value = runCatching {
+                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+                val iv = bytes.copyOfRange(0, 12)
+                val ciphertext = bytes.copyOfRange(12, bytes.size)
+                val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                val key = store.getKey("geozen_rtmp_key", null) as java.security.Key
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+                String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            }.getOrNull()
+            if (value != null) return value
+        }
+        val legacy = prefs.getString("rtmp_key", "").orEmpty()
+        if (legacy.isNotBlank()) {
+            saveEncryptedRtmpKey(prefs, legacy)
+            prefs.edit().remove("rtmp_key").apply()
+        }
+        return legacy
+    }
+
+    private fun saveEncryptedRtmpKey(prefs: android.content.SharedPreferences, token: String) {
+        val alias = "geozen_rtmp_key"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = if (store.containsAlias(alias)) {
+            store.getKey(alias, null) as java.security.Key
+        } else {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true).build())
+            generator.generateKey()
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val encrypted = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        prefs.edit()
+            .putString("encrypted_rtmp_key", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .remove("rtmp_key")
+            .apply()
     }
 
     private fun verifySavedTikTokSession() {
@@ -720,7 +767,7 @@ private fun GeoApp(
     var selected by remember { mutableIntStateOf(-1) }
     var streamMode by remember { mutableStateOf(setupPrefs.getString("stream_mode", "TikTok account") ?: "TikTok account") }
     var rtmpUrl by remember { mutableStateOf(setupPrefs.getString("rtmp_url", "") ?: "") }
-    var streamKey by remember { mutableStateOf(setupPrefs.getString("rtmp_key", "") ?: "") }
+    var streamKey by remember { mutableStateOf(readEncryptedRtmpKey(setupPrefs)) }
     var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
     var revealKey by remember { mutableStateOf(false) }
     var outputResolution by remember { mutableStateOf(setupPrefs.getString("output_resolution", "720p") ?: "720p") }
@@ -1293,6 +1340,7 @@ private fun GeoApp(
                         onGoLive = { startLiveFlow() },
                         onStopLive = { stopLiveFlow() },
                         onOpenEditor = { tab = "Editor" },
+                        onOpenOutputSettings = { tab = "Account Management" },
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, homeTestEvent, presets.toList(), activePresetIndex, outputPresetIndex,
@@ -1549,7 +1597,13 @@ private fun GeoApp(
                                 if (tiktokConnected) {
                                     OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text("Putuskan akun") }
                                 } else {
-                                    Button(onClick = onTikTokLogin, modifier = Modifier.fillMaxWidth()) { Text("Login TikTok") }
+                                    Button(
+                                        onClick = onTikTokLogin,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = BuildConfig.GEOZEN_OAUTH_BASE_URL.isNotBlank() &&
+                                            BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() &&
+                                            BuildConfig.TIKTOK_REDIRECT_URI.isNotBlank()
+                                    ) { Text("Login TikTok (Sandbox)") }
                                 }
                             }
                         }
@@ -1607,9 +1661,9 @@ private fun GeoApp(
                                                 setupPrefs.edit()
                                                     .putString("stream_mode", streamMode)
                                                     .putString("rtmp_url", rtmpUrl.trim())
-                                                    .putString("rtmp_key", streamKey.trim())
                                                     .putBoolean("rtmp_saved", true)
                                                     .apply()
+                                                saveEncryptedRtmpKey(setupPrefs, streamKey.trim())
                                                 rtmpConfigSaved = true
                                                 Toast.makeText(context, "Konfigurasi RTMP tersimpan di perangkat.", Toast.LENGTH_SHORT).show()
                                             }

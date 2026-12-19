@@ -13,6 +13,6 @@ services:
       - key: GEOZEN_SONG_REQUEST_TOKEN
         generateValue: true
       - key: GEOZEN_OAUTH_BASE_URL
-        value: https://project-geo.raflik446.workers.dev
+        sync: false
       - key: GEOZEN_LIVE_RELAY_URL
         value: http://127.0.0.1:10000

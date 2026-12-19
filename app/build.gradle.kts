@@ -8,8 +8,8 @@ plugins {
 
 val tiktokClientKey = providers.gradleProperty("TIKTOK_CLIENT_KEY").orNull ?: ""
 val tiktokRedirectUri = providers.gradleProperty("TIKTOK_REDIRECT_URI").orNull ?: ""
-val geozenOauthBaseUrl = providers.gradleProperty("GEOZEN_OAUTH_BASE_URL").orNull?.takeIf { it.isNotBlank() } ?: "https://project-geo.raflik446.workers.dev"
-val geozenLiveRelayUrl = providers.gradleProperty("GEOZEN_LIVE_RELAY_URL").orNull?.takeIf { it.isNotBlank() } ?: "https://geozen-live-events.onrender.com"
+val geozenOauthBaseUrl = providers.gradleProperty("GEOZEN_OAUTH_BASE_URL").orNull?.takeIf { it.isNotBlank() } ?: ""
+val geozenLiveRelayUrl = providers.gradleProperty("GEOZEN_LIVE_RELAY_URL").orNull?.takeIf { it.isNotBlank() } ?: ""
 val parsedRedirect = runCatching { URI(tiktokRedirectUri) }.getOrNull()
 val redirectHost = parsedRedirect?.host?.takeIf { it.isNotBlank() } ?: "geozen.invalid"
 val redirectPath = parsedRedirect?.rawPath?.takeIf { it.isNotBlank() } ?: "/oauth/tiktok/callback"

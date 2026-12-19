@@ -66,11 +66,13 @@ jobs:
           TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
           TIKTOK_REDIRECT_URI: ${{ vars.TIKTOK_REDIRECT_URI }}
           GEOZEN_OAUTH_BASE_URL: ${{ vars.GEOZEN_OAUTH_BASE_URL }}
+          GEOZEN_LIVE_RELAY_URL: ${{ vars.GEOZEN_LIVE_RELAY_URL }}
         run: |
           gradle assembleDebug \
             -PTIKTOK_CLIENT_KEY="$TIKTOK_CLIENT_KEY" \
             -PTIKTOK_REDIRECT_URI="$TIKTOK_REDIRECT_URI" \
-            -PGEOZEN_OAUTH_BASE_URL="$GEOZEN_OAUTH_BASE_URL"
+            -PGEOZEN_OAUTH_BASE_URL="$GEOZEN_OAUTH_BASE_URL" \
+            -PGEOZEN_LIVE_RELAY_URL="$GEOZEN_LIVE_RELAY_URL"
 
       - name: Print Android signing fingerprints
         run: gradle signingReport
