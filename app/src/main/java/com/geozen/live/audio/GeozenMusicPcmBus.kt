@@ -17,7 +17,7 @@ import java.util.ArrayDeque
  * configured audio encoder format. A bounded queue prevents a slow encoder callback
  * from allowing unbounded memory growth.
  */
-@UnstableApi
+@OptIn(UnstableApi::class)
 object GeozenMusicPcmBus : TeeAudioProcessor.AudioBufferSink {
     const val OUTPUT_SAMPLE_RATE = 44_100
     private const val MAX_QUEUED_SAMPLES = OUTPUT_SAMPLE_RATE * 2 * 2
