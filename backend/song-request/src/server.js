@@ -136,8 +136,8 @@ function publishLiveEvent(type, data = {}) {
   void publishCloudflareRelay("live_event", event);
   dispatchWebhooks(event);
   if (type === "viewer" && event.viewerCount !== null) viewerCount = event.viewerCount;
+  if (event.likeTotal !== null) likeTotal = event.likeTotal;
   if (type === "like") {
-    if (event.likeTotal !== null) likeTotal = event.likeTotal;
     const key = String(event.nickname || event.username || "unknown");
     if (key !== "unknown" && event.likeCount > 0) likerTotals.set(key, (likerTotals.get(key) || 0) + event.likeCount);
   }
@@ -353,7 +353,8 @@ app.post("/api/native-event", async (req, res) => {
     diamondCount: Math.max(0, Math.min(10000000, Number(body.diamondCount || 0))),
     likeCount: Math.max(0, Math.min(10000000, Number(body.likeCount || 0))),
     likeTotal: Math.max(0, Math.min(100000000000, Number(body.likeTotal || 0))),
-    viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0)))
+    viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0))),
+    hostUsername: String(body.hostUsername || "").replace(/^@/, "").slice(0, 80)
   };
   const event = { ...data, type };
   activeTikTokOpenId = String(session.profile.openId);
