@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
@@ -20,6 +22,7 @@ import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRende
 import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.utils.CodecUtil
+import com.geozen.live.audio.GeozenMusicPcmBus
 
 import androidx.media3.common.Player
 
@@ -68,6 +71,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
     private var overlayCanvas: OverlayCanvasRenderer? = null
+    private val overlayMainHandler = Handler(Looper.getMainLooper())
+    private var overlayAttachTask: Runnable? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -82,33 +87,24 @@ class LiveBroadcastService : Service(), ConnectChecker {
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
             val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
             val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 1f)
-            val key = when (target) { "microphone" -> KEY_MIC_VOLUME; "game" -> KEY_GAME_VOLUME; else -> null }
+            val key = when (target) {
+                "microphone" -> KEY_MIC_VOLUME
+                "game" -> KEY_GAME_VOLUME
+                "music" -> KEY_MUSIC_LIVE_VOLUME
+                else -> null
+            }
             if (key != null) {
                 prefs.edit().putFloat(key, level).apply()
-                (stream?.audioSource as? MixAudioSource)?.let { source ->
-                    if (target == "microphone") source.microphoneVolume = level else source.internalVolume = level
+                when (target) {
+                    "microphone" -> (stream?.audioSource as? MixAudioSource)?.microphoneVolume = level
+                    "game" -> (stream?.audioSource as? MixAudioSource)?.internalVolume = level
+                    "music" -> {
+                        GeozenMusicPcmBus.setLiveGain(level)
+                        GeozenMusicPcmBus.setLiveMuted(level <= 0f)
+                    }
                 }
             }
             return START_STICKY
-        }
-
-        createNotificationChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
         }
 
         if (stream != null) return START_STICKY
@@ -130,12 +126,37 @@ class LiveBroadcastService : Service(), ConnectChecker {
         if (!(endpoint.startsWith("rtmp://") || endpoint.startsWith("rtmps://")) ||
             resultCode != android.app.Activity.RESULT_OK || data == null
         ) {
-            setStatus("error", "Endpoint atau izin tangkap layar tidak valid.")
+            setStatus("error", "Endpoint atau izin tangkap layar belum siap. Periksa pengaturan RTMP dan izin capture di Editor.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            setStatus("permission_required", "Izin mikrofon belum aktif. Aktifkan izin mikrofon di Android lalu coba lagi.")
             stopSelf()
             return START_NOT_STICKY
         }
 
         return try {
+            createNotificationChannel()
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, data)
                 ?: throw IllegalStateException("MediaProjection tidak tersedia")
@@ -183,16 +204,48 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val canvasFilter = ViewSurfaceFilterRender().apply {
                 setScale(1f, 1f)
                 setPosition(0f, 0f)
-                setView(outputCanvas)
             }
-            candidate.getGlInterface().addFilter(canvasFilter)
             overlayCanvas = outputCanvas
+            candidate.getGlInterface().addFilter(canvasFilter)
 
+            // RootEncoder 2.7.0 creates the VirtualDisplay/Presentation inside
+            // ViewSurfaceFilterRender.initGlFilter(). Calling setView() before that
+            // point is a no-op because its internal Context and VirtualDisplay are null.
+            // Wait until GL initialization exposes the SurfaceTexture, then attach the
+            // already-built overlay view on the main thread.
+            overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
+            var attachAttempts = 0
+            val attachTask = object : Runnable {
+                override fun run() {
+                    if (stream !== candidate || overlayCanvas !== outputCanvas) return
+                    if (canvasFilter.getSurfaceTexture() != null) {
+                        canvasFilter.setView(outputCanvas)
+                        overlayAttachTask = null
+                        return
+                    }
+                    attachAttempts++
+                    if (attachAttempts < 100) {
+                        overlayMainHandler.postDelayed(this, 50L)
+                    } else {
+                        android.util.Log.e("LiveBroadcastService", "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")
+                        overlayAttachTask = null
+                    }
+                }
+            }
+            overlayAttachTask = attachTask
+            overlayMainHandler.post(attachTask)
+
+            val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
+            GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
+            GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(activeProjection)
-            mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
-            mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
-            candidate.changeAudioSource(mixSource)
+                mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 0.8f).coerceIn(0f, 1f)
+                mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 0.8f).coerceIn(0f, 1f)
+                mixSource.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
+                candidate.changeAudioSource(mixSource)
+            } else {
+                (candidate.audioSource as? MicrophoneSource)?.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
             }
             setStatus("connecting", "Menghubungkan ke server siaran…")
             candidate.startStream(endpoint)
@@ -208,6 +261,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private fun stopBroadcast() {
         // Detach references before stopping RootEncoder: stopStream() may synchronously
         // invoke onDisconnect(), and the callback must not recursively stop the same stream.
+        overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
+        overlayAttachTask = null
         val activeStream = stream
         val activeCanvas = overlayCanvas
         val activeProjection = projection
@@ -218,6 +273,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         runCatching { activeStream?.stopStream() }
         runCatching { activeStream?.release() }
         runCatching { activeCanvas?.release() }
+        GeozenMusicPcmBus.clear()
         prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { activeProjection?.stop() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -320,6 +376,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MIC_VOLUME = "broadcast_mic_volume"
         const val KEY_GAME_VOLUME = "broadcast_game_volume"
         const val KEY_MUSIC_VOLUME = "broadcast_music_volume"
+        const val KEY_MUSIC_LIVE_VOLUME = "broadcast_music_live_volume"
         const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
         const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"

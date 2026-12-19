@@ -89,6 +89,8 @@ class FloatingMonitorService : Service() {
     private var monitorDialog: android.app.AlertDialog? = null
     private var monitorRefreshTask: Runnable? = null
     private var composerInput: EditText? = null
+    private var lastPanelStatus: String? = null
+    private val audioMixerSync = linkedMapOf<String, () -> Unit>()
     private var feedScrollView: ScrollView? = null
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
@@ -99,7 +101,13 @@ class FloatingMonitorService : Service() {
     private val refreshTask = object : Runnable {
         override fun run() {
             applyUiPreferences()
-            if (expanded) updatePanelMetrics()
+            if (expanded) {
+                updatePanelMetrics()
+                if (activeSubpage == null) {
+                    val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+                    if (currentStatus != lastPanelStatus) refreshPanel()
+                }
+            }
             mainHandler.postDelayed(this, 1200)
         }
     }
@@ -270,11 +278,11 @@ class FloatingMonitorService : Service() {
             val screenHeight = resources.displayMetrics.heightPixels
             panelParams?.let { lp ->
                 val width = minOf(
-                    dp(uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)),
+                    dp(uiPrefs.getInt("master_width_dp", 800).coerceIn(280, 800)),
                     (screenWidth - dp(16)).coerceAtLeast(dp(280))
                 )
                 val height = minOf(
-                    dp(uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)),
+                    dp(uiPrefs.getInt("master_height_dp", 1000).coerceIn(320, 1000)),
                     (screenHeight - dp(16)).coerceAtLeast(dp(260))
                 )
                 if (lp.width != width || lp.height != height) {
@@ -394,8 +402,8 @@ class FloatingMonitorService : Service() {
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
-            val requestedWidth = uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)
-            val requestedHeight = uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)
+            val requestedWidth = uiPrefs.getInt("master_width_dp", 800).coerceIn(280, 800)
+            val requestedHeight = uiPrefs.getInt("master_height_dp", 1000).coerceIn(320, 1000)
             val fixedWidth = minOf(dp(requestedWidth), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
             val fixedHeight = minOf(dp(requestedHeight), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
@@ -467,6 +475,7 @@ class FloatingMonitorService : Service() {
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        lastPanelStatus = status
         val isLive = status.equals("live", true)
 
         val header = LinearLayout(this).apply {
@@ -484,6 +493,9 @@ class FloatingMonitorService : Service() {
             letterSpacing = 0.08f
         })
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(actionText("Ⅱ", gold) { showPauseNotice() })
+        header.addView(actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() })
+        header.addView(actionText("⛶", gold) { maximizePanel() })
         header.addView(actionText("⚙", gold) { showMonitorDashboard() })
         header.addView(actionText("×", muted) { togglePanel() })
         p.addView(header)
@@ -551,8 +563,7 @@ class FloatingMonitorService : Service() {
         ).apply { bottomMargin = dp(5) })
         feedScroll.post { feedScroll.scrollTo(0, previousScrollY) }
 
-        // Composer is editable. Sending is deliberately not faked: the current relay
-        // has no authorized TikTok host-chat send endpoint.
+        // Draft composer only: the current relay has no authorized TikTok host-chat send endpoint.
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -560,7 +571,7 @@ class FloatingMonitorService : Service() {
         }
         val input = EditText(this).apply {
             setText(draft)
-            hint = "Ketik komentar sebagai streamer…"
+            hint = "Ketik komentar (pengiriman belum tersedia)…"
             textSize = 10f
             setTextColor(Color.WHITE)
             setHintTextColor(muted)
@@ -579,9 +590,11 @@ class FloatingMonitorService : Service() {
             background = rounded(gold, 18)
             setOnClickListener {
                 if (input.text.isNotBlank()) {
-                    Toast.makeText(this@FloatingMonitorService,
-                        "Kolom siap. Pengiriman chat TikTok belum tersedia pada relay saat ini.",
-                        Toast.LENGTH_LONG).show()
+                    android.app.AlertDialog.Builder(this@FloatingMonitorService)
+                        .setTitle("Pengiriman komentar belum tersedia")
+                        .setMessage("Relay GEOZEN saat ini hanya menerima event komentar dari TikTok. Belum ada endpoint resmi/terotorisasi untuk mengirim komentar sebagai host, jadi pesan tidak akan diklaim terkirim.")
+                        .setPositiveButton("OK", null)
+                        .show()
                 }
             }
         })
@@ -807,56 +820,97 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showAudioMixer() {
+        audioMixerSync.clear()
         openSubpage("mixer", "AUDIO MIXER") { body ->
             addAudioControl(body, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
             addAudioControl(body, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            addAudioControl(body, "Musik", "music", LiveBroadcastService.KEY_MUSIC_VOLUME)
+            addAudioControl(body, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            addAudioControl(body, "Musik monitor / headphone", "music_monitor", LiveBroadcastService.KEY_MUSIC_VOLUME)
             body.addView(TextView(this).apply {
-                text = "Semua slider 0–100%. Musik mengatur output player GEOZEN yang sama; Mic dan Game mengatur mixer siaran."
+                text = "Mixer monitor dan tab Pengaturan memakai preferensi yang sama. Musik LIVE mengatur level yang dikirim ke siaran; musik monitor hanya mengatur volume lokal."
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
             })
+            val sync = object : Runnable {
+                override fun run() {
+                    if (!expanded || activeSubpage != "mixer") return
+                    audioMixerSync.values.toList().forEach { runCatching { it() } }
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+            monitorRefreshTask = sync
+            sync.run()
         }
     }
 
     private fun showQueuePage() {
-        openSubpage("queue", "SONG REQUEST · QUEUE") { body ->
+        openSubpage("queue", "MUSIC PLAYER · QUEUE") { body ->
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
-            val snapshot = runCatching {
-                JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
-            }.getOrDefault(JSONObject())
-            val current = snapshot.optJSONObject("current")
-            val queue = snapshot.optJSONArray("queue") ?: JSONArray()
-            body.addView(TextView(this).apply {
-                text = "NOW PLAYING"
-                textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(224, 177, 90))
-            })
-            body.addView(TextView(this).apply {
-                text = current?.let { it.optString("title", "Unknown track") + " • " + it.optString("artist", "Unknown artist") }
-                    ?: "Belum ada lagu aktif"
+            val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
+            val nowPlayingLabel = TextView(this).apply {
                 textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-                setPadding(0, dp(5), 0, dp(12))
-            })
-            body.addView(TextView(this).apply {
-                text = "UP NEXT · ${queue.length()} lagu"
+                setPadding(0, dp(5), 0, dp(4))
+            }
+            val playbackStateLabel = TextView(this).apply {
+                textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, 0, 0, dp(12))
+            }
+            val queueTitle = TextView(this).apply {
                 textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(174, 132, 245))
                 setPadding(0, 0, 0, dp(6))
-            })
-            if (queue.length() == 0) {
-                body.addView(TextView(this).apply {
-                    text = "Belum ada request di antrean."
-                    textSize = 11f; setTextColor(Color.rgb(166, 174, 188))
-                    setPadding(0, dp(4), 0, dp(10))
-                })
-            } else {
-                for (index in 0 until minOf(queue.length(), 12)) {
-                    val item = queue.optJSONObject(index) ?: continue
-                    body.addView(TextView(this).apply {
-                        text = "${index + 1}. ${item.optString("title", "Unknown track")}\n   ${item.optString("artist", "Unknown artist")} • request ${item.optString("requester", "viewer")}"
-                        textSize = 11f; setTextColor(Color.WHITE)
-                        setPadding(dp(5), dp(7), dp(5), dp(7))
-                    })
+            }
+            val queueList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val playbackToggle = TextView(this).apply {
+                textSize = 10f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                setTextColor(Color.WHITE); background = rounded(Color.rgb(45, 54, 70), dp(8))
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+            }
+            body.addView(sectionTitle("NOW PLAYING · PEMUTAR AKTUAL"))
+            body.addView(nowPlayingLabel)
+            body.addView(playbackStateLabel)
+            body.addView(queueTitle)
+            body.addView(queueList)
+            var lastQueueUpdatedAt = Long.MIN_VALUE
+            fun renderQueue() {
+                val snapshot = runCatching {
+                    JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
+                }.getOrDefault(JSONObject())
+                val current = snapshot.optJSONObject("current")
+                val title = playbackPrefs.getString("title", "").orEmpty().ifBlank { current?.optString("title", "").orEmpty() }
+                val artist = playbackPrefs.getString("artist", "").orEmpty().ifBlank { current?.optString("artist", "").orEmpty() }
+                val playing = playbackPrefs.getBoolean("playing", false)
+                val position = playbackPrefs.getLong("position_ms", 0L).coerceAtLeast(0L) / 1000L
+                val duration = playbackPrefs.getLong("duration_ms", 0L).coerceAtLeast(0L) / 1000L
+                fun clock(seconds: Long): String = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+                nowPlayingLabel.text = if (title.isBlank()) "Belum ada lagu yang diputar" else "$title\n$artist"
+                playbackStateLabel.text = when {
+                    title.isBlank() -> "PLAYER IDLE"
+                    playing -> "● PLAYING  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
+                    else -> "Ⅱ PAUSED  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
+                }
+                playbackToggle.text = if (playing) "Ⅱ  PAUSE MUSIC" else "▶  RESUME MUSIC"
+                playbackToggle.alpha = if (title.isBlank()) 0.45f else 1f
+                val updatedAt = remotePrefs.getLong("updated_at", 0L)
+                if (updatedAt != lastQueueUpdatedAt) {
+                    lastQueueUpdatedAt = updatedAt
+                    val queue = snapshot.optJSONArray("queue") ?: JSONArray()
+                    queueTitle.text = "UP NEXT · ${queue.length()} lagu di relay"
+                    queueList.removeAllViews()
+                    if (queue.length() == 0) {
+                        queueList.addView(TextView(this).apply {
+                            text = "Belum ada request di antrean relay."
+                            textSize = 11f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(4), 0, dp(10))
+                        })
+                    } else {
+                        for (index in 0 until minOf(queue.length(), 20)) {
+                            val item = queue.optJSONObject(index) ?: continue
+                            queueList.addView(TextView(this).apply {
+                                text = "${index + 1}. ${item.optString("title", "Unknown track")}\n   ${item.optString("artist", "Unknown artist")} • request ${item.optString("requester", "viewer")}"
+                                textSize = 11f; setTextColor(Color.WHITE); setPadding(dp(5), dp(7), dp(5), dp(7))
+                            })
+                        }
+                    }
                 }
             }
+            renderQueue()
             val controls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -876,16 +930,80 @@ class FloatingMonitorService : Service() {
                     }
                 }
             }
+            playbackToggle.setOnClickListener {
+                if (playbackPrefs.getString("title", "").isNullOrBlank()) {
+                    Toast.makeText(this@FloatingMonitorService, "Belum ada lagu yang sedang diputar.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
+                    val currentlyPlaying = playbackPrefs.getBoolean("playing", false)
+                    val action = if (currentlyPlaying) "pause" else "resume"
+                    val issuedAt = maxOf(System.currentTimeMillis(), commandPrefs.getLong("issued_at", 0L) + 1L)
+                    commandPrefs.edit().putString("action", action).putLong("issued_at", issuedAt).apply()
+                    Toast.makeText(this@FloatingMonitorService, if (currentlyPlaying) "Perintah jeda musik diteruskan." else "Perintah lanjut musik diteruskan.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            body.addView(playbackToggle, matchWrap())
             controls.addView(actionButton("NEXT", "host_skip"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             controls.addView(actionButton("CLEAR QUEUE", "host_clear"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
             body.addView(controls)
             body.addView(TextView(this).apply {
-                text = "Queue LIVE disinkronkan dengan katalog Audius. Lagu yang tersedia akan diputar otomatis melalui player internal GEOZEN."
+                text = "Status judul dan play/pause dibaca dari pemutar GEOZEN; daftar UP NEXT dibaca dari relay. Data diperbarui otomatis."
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
             })
+            val refresh = object : Runnable {
+                override fun run() {
+                    if (!expanded || activeSubpage != "queue") return
+                    renderQueue()
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+            monitorRefreshTask = refresh
+            refresh.run()
         }
     }
+    private fun maximizePanel() {
+        val lp = panelParams ?: return
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        lp.width = (screenWidth - dp(16)).coerceAtLeast(dp(280))
+        lp.height = (screenHeight - dp(16)).coerceAtLeast(dp(260))
+        lp.x = 0
+        lp.y = dp(8)
+        uiPrefs.edit()
+            .putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt().coerceIn(280, 800))
+            .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt().coerceIn(320, 1000))
+            .apply()
+        panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+    }
+    private fun showPauseNotice() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Jeda LIVE belum didukung")
+            .setMessage("Engine RTMP GEOZEN saat ini tidak menyediakan pause/resume untuk sesi siaran. Memutus lalu menyambungkan ulang berisiko mengakhiri sesi TikTok, jadi tombol ini tidak akan berpura-pura menjeda LIVE. Untuk jeda sementara, lu bisa mute kanal audio dari Mixer; video tetap berjalan.")
+            .setPositiveButton("Mengerti", null)
+            .show()
+    }
 
+    private fun confirmEndLive() {
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (!status.equals("live", true) && !status.equals("connecting", true)) {
+            Toast.makeText(this, "Tidak ada sesi LIVE aktif.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Akhiri LIVE?")
+            .setMessage("Siaran akan dihentikan dan koneksi output akan diputus.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Akhiri LIVE") { _, _ ->
+                runCatching {
+                    startService(Intent(this, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
+                }.onSuccess {
+                    Toast.makeText(this, "Perintah akhiri LIVE dikirim.", Toast.LENGTH_SHORT).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Gagal mengakhiri LIVE: " + (error.message ?: "error"), Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
     private fun showMonitorDashboard() {
         openSubpage("monitor", "LIVE TECHNICAL MONITOR") { body ->
             fun metric(): TextView = TextView(this).apply {
@@ -1020,7 +1138,11 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(2), 0, dp(2))
         }
-        val defaultLevel = if (target == "music") 0.45f else 1f
+        val defaultLevel = when (target) {
+            "music_monitor" -> 0.45f
+            "music_live" -> 0.75f
+            else -> 0.8f
+        }
         val valueLabel = TextView(this).apply {
             textSize = 9f
             setTextColor(Color.LTGRAY)
@@ -1061,6 +1183,15 @@ class FloatingMonitorService : Service() {
             }
         }
         muteButton = mute
+        audioMixerSync[target] = {
+            val current = prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f)
+            if (!slider.isPressed) {
+                val percent = (current * 100f).toInt().coerceIn(0, 100)
+                if (slider.progress != percent) slider.progress = percent
+                valueLabel.text = "$title: $percent%"
+                mute.text = if (percent == 0) "NYALAKAN" else "MUTE"
+            }
+        }
         header.addView(mute)
         row.addView(header)
         row.addView(slider)
@@ -1070,7 +1201,7 @@ class FloatingMonitorService : Service() {
     private fun applyAudioLevel(target: String, preferenceKey: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
         prefs.edit().putFloat(preferenceKey, safeLevel).apply()
-        if (target == "music") {
+        if (target == "music_monitor") {
             GeozenMusicAudio.setLevel(this, safeLevel)
             return
         }
@@ -1080,7 +1211,7 @@ class FloatingMonitorService : Service() {
                 startService(
                     Intent(this, LiveBroadcastService::class.java)
                         .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, if (target == "music_live") "music" else target)
                         .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
                 )
             }.onFailure {

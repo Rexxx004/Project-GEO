@@ -1,19 +1,18 @@
 services:
   - type: web
     name: geozen-live-events
-    runtime: node
+    runtime: docker
     plan: free
-    rootDir: backend/song-request
-    buildCommand: npm install && npm run check
-    startCommand: npm start
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      - key: NODE_VERSION
-        value: 20
       - key: TIKTOK_USERNAME
         sync: false
       - key: GEOZEN_SONG_REQUEST_TOKEN
         generateValue: true
       - key: GEOZEN_OAUTH_BASE_URL
         value: https://project-geo.raflik446.workers.dev
+      - key: GEOZEN_LIVE_RELAY_URL
+        value: http://127.0.0.1:10000

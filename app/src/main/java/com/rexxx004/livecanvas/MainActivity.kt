@@ -28,6 +28,12 @@ import android.media.projection.MediaProjectionManager
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import com.geozen.live.audio.GeozenMusicPcmBus
 import android.os.Build
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -165,7 +171,7 @@ private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private var Muted by mutableStateOf(Color(0xFF929DB0))
 private var UiText by mutableStateOf(Color.White)
-private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
+private val sourceTypes = listOf("Screen Capture", "Game Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -645,6 +651,9 @@ private fun GeoApp(
     }
     var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
+    var capturePermissionData by remember { mutableStateOf<Intent?>(null) }
+    var capturePermissionResultCode by remember { mutableIntStateOf(0) }
+    var pendingCaptureAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var broadcastStatus by remember { mutableStateOf("offline") }
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
@@ -672,7 +681,7 @@ private fun GeoApp(
         }
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
-    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
+    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false) && setupPrefs.getBoolean("permission_setup_v2", false)) }
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1350); splashVisible = false }
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
@@ -684,7 +693,15 @@ private fun GeoApp(
             .apply()
         permissionRefreshKey++
     }
-    val overlaySettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefreshKey++ }
+    LaunchedEffect(splashVisible, setupComplete) {
+        if (!splashVisible && !setupComplete) {
+            val required = buildList {
+                add(android.Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
+            }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+            if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray())
+        }
+    }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
     var resolutionDialog by remember { mutableStateOf(false) }
@@ -726,50 +743,49 @@ private fun GeoApp(
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
-        capturePermissionGranted = approved
         if (approved) {
-            val endpoint = rtmpUrl.trim().trimEnd('/') + "/" + streamKey.trim().trimStart('/')
-            val serviceIntent = Intent(context, LiveBroadcastService::class.java)
-                .setAction(LiveBroadcastService.ACTION_START)
-                .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, result.resultCode)
-                .putExtra(LiveBroadcastService.EXTRA_DATA, result.data)
-                .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
-                .putExtra(LiveBroadcastService.EXTRA_WIDTH, run {
-                    val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
-                    val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
-                    val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
-                    if (landscape) longSide else shortSide
-                })
-                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, run {
-                    val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
-                    val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
-                    val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
-                    if (landscape) shortSide else longSide
-                })
-                .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
-                .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
-                .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
-                .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
-            try {
-                context.startForegroundService(serviceIntent)
-                if (android.provider.Settings.canDrawOverlays(context)) {
-                    context.startForegroundService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW))
-                }
-                broadcastStatus = "connecting"
-                broadcastMessage = "Izin layar diterima. Menghubungkan encoder ke endpoint RTMP fallback…"
-            } catch (error: Exception) {
-                broadcastStatus = "error"
-                broadcastMessage = error.message ?: "Gagal memulai layanan siaran."
-                Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
-            }
+            capturePermissionGranted = true
+            capturePermissionResultCode = result.resultCode
+            capturePermissionData = result.data
+            val action = pendingCaptureAction
+            pendingCaptureAction = null
+            action?.invoke()
+            Toast.makeText(context, "Izin capture siap untuk sesi LIVE berikutnya.", Toast.LENGTH_SHORT).show()
         } else {
-            broadcastStatus = "offline"
-            broadcastMessage = "Izin screen capture dibatalkan."
+            pendingCaptureAction = null
+            capturePermissionGranted = capturePermissionData != null
+            Toast.makeText(context, "Izin perekaman layar belum diberikan. Sumber capture tidak ditambahkan.", Toast.LENGTH_LONG).show()
         }
     }
-    fun requestScreenCapture() {
-        val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        captureLauncher.launch(manager.createScreenCaptureIntent())
+    fun requestScreenCapture(action: () -> Unit) {
+        pendingCaptureAction = action
+        try {
+            val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            captureLauncher.launch(manager.createScreenCaptureIntent())
+        } catch (error: Exception) {
+            pendingCaptureAction = null
+            Toast.makeText(context, "Tidak bisa meminta izin capture: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+    fun insertOverlayLayer(source: String) {
+        val type = source.substringBefore("|")
+        layers.add(Layer(nextId++, type).also { layer ->
+            layer.detail = source.substringAfter("|", "")
+            when (type) {
+                "Screen Capture", "Game Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
+                "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
+                "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
+            }
+            selected = layer.id
+        })
+    }
+    fun addOverlaySource(source: String) {
+        val type = source.substringBefore("|")
+        val insert = { insertOverlayLayer(source) }
+        if (type == "Screen Capture" || type == "Game Capture") {
+            if (capturePermissionData != null && capturePermissionResultCode == Activity.RESULT_OK) insert()
+            else requestScreenCapture(insert)
+        } else insert()
     }
     fun startLiveFlow() {
         if (streamMode != "Custom RTMP (fallback)") {
@@ -783,8 +799,69 @@ private fun GeoApp(
             Toast.makeText(context, "Simpan URL RTMP dan stream key fallback di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
-        // Floating monitor permission is optional; it must not block the actual screen broadcast.
-        requestScreenCapture()
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            broadcastStatus = "permission_required"
+            broadcastMessage = "Izin mikrofon belum aktif. Aktifkan izin mikrofon melalui Info Aplikasi Android sebelum memulai LIVE."
+            Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            return
+        }
+        val captureLayer = outputPreset.layers.firstOrNull { it.type == "Screen Capture" || it.type == "Game Capture" }
+        if (captureLayer == null) {
+            broadcastStatus = "permission_required"
+            broadcastMessage = "Preset output belum memiliki Screen Capture atau Game Capture. Tambahkan sumber tersebut di Editor terlebih dahulu."
+            Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            activePresetIndex = outputPresetIndex
+            selected = -1
+            tab = "Editor"
+            return
+        }
+        val data = capturePermissionData
+        if (data == null || capturePermissionResultCode != Activity.RESULT_OK) {
+            broadcastStatus = "permission_required"
+            broadcastMessage = "Izin capture untuk sesi baru belum disiapkan. Buka pengaturan sumber Screen Capture/Game Capture di Editor, lalu tekan tombol izin capture."
+            Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            activePresetIndex = outputPresetIndex
+            selected = captureLayer.id
+            tab = "Editor"
+            return
+        }
+        val endpoint = rtmpUrl.trim().trimEnd('/') + "/" + streamKey.trim().trimStart('/')
+        val serviceIntent = Intent(context, LiveBroadcastService::class.java)
+            .setAction(LiveBroadcastService.ACTION_START)
+            .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, capturePermissionResultCode)
+            .putExtra(LiveBroadcastService.EXTRA_DATA, data)
+            .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
+            .putExtra(LiveBroadcastService.EXTRA_WIDTH, run {
+                val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+                val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+                val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+                if (landscape) longSide else shortSide
+            })
+            .putExtra(LiveBroadcastService.EXTRA_HEIGHT, run {
+                val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+                val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+                val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+                if (landscape) shortSide else longSide
+            })
+            .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
+            .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
+            .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
+            .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
+        try {
+            context.startForegroundService(serviceIntent)
+            capturePermissionData = null
+            capturePermissionResultCode = 0
+            capturePermissionGranted = false
+            if (android.provider.Settings.canDrawOverlays(context)) {
+                context.startForegroundService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW))
+            }
+            broadcastStatus = "connecting"
+            broadcastMessage = "Izin sudah lolos validasi. Menghubungkan encoder ke endpoint RTMP fallback…"
+        } catch (error: Exception) {
+            broadcastStatus = "error"
+            broadcastMessage = error.message ?: "Gagal memulai layanan siaran."
+            Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+        }
     }
     fun stopLiveFlow() {
         context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HIDE))
@@ -810,11 +887,13 @@ private fun GeoApp(
     var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
+    var musicLiveVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)) }
     var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
     var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
+    var musicLiveMuted by remember { mutableStateOf(musicLiveVolume <= 0f) }
     var mixerDragging by remember { mutableStateOf(false) }
     fun applyMixerLevel(target: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
@@ -840,6 +919,23 @@ private fun GeoApp(
         musicMuted = safeLevel <= 0f
         GeozenMusicAudio.setLevel(context, safeLevel)
     }
+    fun applyMusicLiveVolume(level: Float) {
+        val safeLevel = level.coerceIn(0f, 1f)
+        musicLiveVolume = safeLevel
+        musicLiveMuted = safeLevel <= 0f
+        mixerPrefs.edit().putFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, safeLevel).apply()
+        GeozenMusicPcmBus.setLiveGain(safeLevel)
+        GeozenMusicPcmBus.setLiveMuted(safeLevel <= 0f)
+        val status = mixerPrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true)) {
+            runCatching {
+                context.startService(Intent(context, LiveBroadcastService::class.java)
+                    .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                    .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, "music")
+                    .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel))
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             if (!mixerDragging) {
@@ -849,6 +945,8 @@ private fun GeoApp(
                 gameMuted = gameVolume <= 0f
                 musicVolume = GeozenMusicAudio.currentLevel(context)
                 musicMuted = musicVolume <= 0f
+                musicLiveVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
+                musicLiveMuted = musicLiveVolume <= 0f
             }
             delay(500)
         }
@@ -871,16 +969,30 @@ private fun GeoApp(
     fun stopSongPlayer() {
         songPlayer?.let { player ->
             GeozenMusicAudio.detach(player)
+            GeozenMusicPcmBus.clear()
             runCatching { player.stop() }
             runCatching { player.release() }
         }
         songPlayer = null
         songPlaying = false
     }
+    @OptIn(UnstableApi::class)
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
-        val player = ExoPlayer.Builder(context).build()
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean
+            ): AudioSink {
+                val tap = TeeAudioProcessor(GeozenMusicPcmBus)
+                return DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(tap))
+                    .build()
+            }
+        }
+        val player = ExoPlayer.Builder(context, renderersFactory).build()
         songPlayer = player
         try {
             player.setAudioAttributes(
@@ -979,8 +1091,8 @@ private fun GeoApp(
                     }
                     "volume" -> {
                         val level = commandPrefs.getFloat("value", 0.45f).coerceIn(0f, 1f)
-                        applyMusicVolume(level)
-                        songCommandResult = "Command LIVE: volume musik " + (level * 100f).toInt() + "%."
+                        applyMusicLiveVolume(level)
+                        songCommandResult = "Command LIVE: gain musik siaran " + (level * 100f).toInt() + "%."
                     }
                 }
             }
@@ -1106,7 +1218,7 @@ private fun GeoApp(
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
             onContinue = {
-                setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).apply()
+                setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).putBoolean("permission_setup_v2", true).apply()
                 setupComplete = true
             }
         )
@@ -1219,6 +1331,7 @@ private fun GeoApp(
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
                         onSetOutputPreset = { i -> outputPresetIndex = i },
+                        onAuthorizeCapture = { requestScreenCapture {} },
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
                         onDuplicate = {
                             val cp = OverlayPreset("${activePreset.name} Copy", w, h)
@@ -1239,38 +1352,31 @@ private fun GeoApp(
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
                         onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
                         onApplyTemplate = { name, items ->
-                            val preset = OverlayPreset(name)
-                            items.forEach { source ->
-                                val type = source.substringBefore("|")
-                                preset.layers.add(Layer(nextId++, type).also { layer ->
-                                    layer.detail = source.substringAfter("|", "")
-                                    when (type) {
-                                        "Screen Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
-                                        "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
-                                        "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
-                                        "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
-                                        else -> { layer.x = .06f; layer.y = .12f; layer.width = .55f; layer.height = .1f }
-                                    }
-                                })
-                            }
-                            presets.add(preset)
-                            activePresetIndex = presets.lastIndex
-                            w = preset.width; h = preset.height; selected = -1
-                        },
-                        add = { source ->
-                            val type = source.substringBefore("|")
-                            layers.add(Layer(nextId++, type).also {
-                                it.detail = source.substringAfter("|", "")
-                                if (type == "Screen Capture") {
-                                    it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
-                                } else if (type == "Music Widget") {
-                                    it.x = .04f; it.y = .78f; it.width = .82f; it.height = .18f
-                                } else if (type == "LIVE Alert") {
-                                    it.x = .04f; it.y = .12f; it.width = .62f; it.height = .16f
+                            val createTemplate = {
+                                val preset = OverlayPreset(name)
+                                items.forEach { source ->
+                                    val type = source.substringBefore("|")
+                                    preset.layers.add(Layer(nextId++, type).also { layer ->
+                                        layer.detail = source.substringAfter("|", "")
+                                        when (type) {
+                                            "Screen Capture", "Game Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
+                                            "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
+                                            "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
+                                            "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
+                                            else -> { layer.x = .06f; layer.y = .12f; layer.width = .55f; layer.height = .1f }
+                                        }
+                                    })
                                 }
-                                selected = it.id
-                            })
+                                presets.add(preset)
+                                activePresetIndex = presets.lastIndex
+                                w = preset.width; h = preset.height; selected = -1
+                            }
+                            if (items.any { it.substringBefore("|") == "Screen Capture" || it.substringBefore("|") == "Game Capture" } &&
+                                (capturePermissionData == null || capturePermissionResultCode != Activity.RESULT_OK)) {
+                                requestScreenCapture(createTemplate)
+                            } else createTemplate()
                         },
+                        add = { source -> addOverlaySource(source) },
                         select = { selected = it },
                         move = { id, dx, dy -> layers.firstOrNull { it.id == id && !it.locked }?.let {
                             val maxX = (1f - it.width).coerceAtLeast(0f)
@@ -1645,21 +1751,7 @@ private fun GeoApp(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        AppPermissionSettingsCard(
-                            language = selectedLanguage,
-                            refreshKey = permissionRefreshKey,
-                            onRequestRuntimePermissions = {
-                                val required = buildList {
-                                    add(android.Manifest.permission.RECORD_AUDIO)
-                                    if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
-                                }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
-                                if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray()) else permissionRefreshKey++
-                            },
-                            onOpenOverlaySettings = {
-                                val intent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                overlaySettingsLauncher.launch(intent)
-                            }
-                        )
+                        AppPermissionSettingsCard(language = selectedLanguage, refreshKey = permissionRefreshKey)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1843,7 +1935,13 @@ private fun GeoApp(
                                         gameVolume = level
                                         applyMixerLevel("game", level)
                                     })
-                                    mixerChannel("Music", musicVolume, musicMuted, { musicVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicVolume(it) }, {
+                                    mixerChannel("Music LIVE", musicLiveVolume, musicLiveMuted, { musicLiveVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicLiveVolume(it) }, {
+                                        val nextLevel = if (musicLiveMuted) {
+                                            if (musicLiveVolume > 0f) musicLiveVolume else .75f
+                                        } else 0f
+                                        applyMusicLiveVolume(nextLevel)
+                                    })
+                                    mixerChannel("Music monitor / headphone", musicVolume, musicMuted, { musicVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicVolume(it) }, {
                                         val nextLevel = if (musicMuted) {
                                             if (musicVolume > 0f) musicVolume else .45f
                                         } else 0f
@@ -1854,7 +1952,7 @@ private fun GeoApp(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Mic, audio game, dan musik menggunakan rentang 0–100%. Volume musik mengatur player GEOZEN yang sama dan audio playback diizinkan untuk ditangkap oleh mixer LIVE Android.", color = Muted, fontSize = 10.sp)
+                        Text("Gain Music LIVE mengatur audio yang dikirim ke RootEncoder. Music monitor/headphone hanya mengatur suara lokal ExoPlayer dan tidak mengubah level LIVE.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
                         Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
@@ -2327,6 +2425,7 @@ private fun Editor(
     onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
     onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
+    onAuthorizeCapture: () -> Unit,
     onApplyTemplate: (String, List<String>) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit
@@ -2751,6 +2850,7 @@ private fun Editor(
                                             ChoiceSetting("Mode tampilan", item.captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { checkpoint(); item.captureFitMode = it }
                                             Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Area yang ditangkap adalah seluruh layar, bukan hanya satu aplikasi.", color = Muted, fontSize = 9.sp)
                                         }
+                                        Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) { Text("Izinkan / perbarui izin capture") }
                                         Text(if (item.type == "Game Capture") "Game Capture dibuat landscape 16:9, lebar dan rata tengah secara otomatis. Atur lebar/tinggi bila diperlukan." else "Screen Capture mengikuti seluruh layar perangkat. Preview ini hanya gambar contoh; capture asli berjalan saat LIVE.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Image / Logo" -> {
@@ -3136,7 +3236,7 @@ private fun GeozenSplashScreen() {
 }
 
 @Composable
-private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onRequestRuntimePermissions: () -> Unit, onOpenOverlaySettings: () -> Unit) {
+private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
     val context = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val permissionRefresh = refreshKey
     val isEnglish = language == "en"
@@ -3163,17 +3263,7 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onReque
             permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu saat siaran.", micGranted)
             if (Build.VERSION.SDK_INT >= 33) permissionRow(if (isEnglish) "Notifications" else "Notifikasi", if (isEnglish) "Shows foreground LIVE/capture service status." else "Menampilkan status layanan LIVE dan capture.", notificationsGranted)
             permissionRow(if (isEnglish) "Display over other apps" else "Tampil di atas aplikasi lain", if (isEnglish) "Needed for the floating LIVE monitor." else "Diperlukan untuk monitor LIVE mengambang.", overlayGranted)
-            if (!micGranted || !notificationsGranted) {
-                Button(onClick = onRequestRuntimePermissions, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Request app permissions" else "Minta izin aplikasi")
-                }
-            }
-            if (!overlayGranted) {
-                OutlinedButton(onClick = onOpenOverlaySettings, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Open overlay permission settings" else "Buka pengaturan izin overlay")
-                }
-            }
-            Text(if (isEnglish) "Screen capture is a temporary Android system approval and will be requested only when you start LIVE." else "Izin perekaman layar bersifat sementara dari Android dan hanya diminta saat lu mulai LIVE.", color = Muted, fontSize = 9.sp)
+            Text(if (isEnglish) "Permissions are requested during first setup. Screen capture approval is requested from the Screen Capture/Game Capture source in Editor." else "Izin dasar diminta saat setup pertama. Izin capture diminta dari sumber Screen Capture/Game Capture di Editor.", color = Muted, fontSize = 9.sp)
         }
     }
 }
@@ -3203,8 +3293,8 @@ private fun GeozenFirstLaunchSetup(
                     color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (isEnglish) "Choose your language and finish the initial app setup. Account connection and permissions can be managed later."
-                    else "Pilih bahasa dan selesaikan pengaturan awal. Akun dan izin aplikasi bisa diatur nanti.",
+                    if (isEnglish) "Choose your language and finish the initial app setup. GEOZEN will request microphone and notification permissions on this screen."
+                    else "Pilih bahasa dan selesaikan pengaturan awal. GEOZEN akan meminta izin mikrofon dan notifikasi saat halaman ini dibuka.",
                     color = Muted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(18.dp))
@@ -3214,8 +3304,8 @@ private fun GeozenFirstLaunchSetup(
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    if (isEnglish) "You can connect TikTok and manage app permissions later from Settings."
-                    else "Lu bisa menghubungkan TikTok dan mengatur izin aplikasi nanti melalui Pengaturan.",
+                    if (isEnglish) "Screen capture permission is requested only when you add or re-authorize a capture source in Editor."
+                    else "Izin perekaman layar hanya diminta saat lu menambahkan atau memperbarui izin sumber capture di Editor.",
                     color = Muted, fontSize = 10.sp
                 )
                 Spacer(Modifier.height(14.dp))
