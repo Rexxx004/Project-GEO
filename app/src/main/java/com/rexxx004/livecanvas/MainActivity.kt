@@ -372,10 +372,6 @@ private fun createGeozenQrisBitmap(size: Int = 900): android.graphics.Bitmap {
 @Composable
 private fun SupportDeveloperSection() {
     val context = LocalContext.current
-    var liveUsername by remember {
-        mutableStateOf(context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty())
-    }
     val qrBitmap = remember { createGeozenQrisBitmap(900) }
     var showLargeQr by remember { mutableStateOf(false) }
     var saveMessage by remember { mutableStateOf("") }
@@ -653,6 +649,10 @@ private fun GeoApp(
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var liveUsername by remember {
+        mutableStateOf(context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty())
+    }
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
     var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
