@@ -82,7 +82,7 @@ class TikTokLiveListenerService : Service() {
     private fun handleEvent(event: TikTokEvent) {
         val eventName = event.javaClass.simpleName
         val user = read(event, "getUser")
-        val username = read(user, "getUniqueId", "getDisplayId", "getUserName")
+        val username = read(user, "getName", "getUniqueId", "getDisplayId", "getUserName")
         val nickname = read(user, "getProfileName", "getNickname", "getDisplayName").ifBlank { username }
         val type = when (eventName) {
             "TikTokCommentEvent" -> "comment"
@@ -92,7 +92,9 @@ class TikTokLiveListenerService : Service() {
             "TikTokShareEvent" -> "share"
             "TikTokJoinEvent" -> "join"
             "TikTokLikeEvent" -> "like"
-            "TikTokRoomInfoEvent" -> "room_info"
+            "TikTokQuestionEvent" -> "question"
+            "TikTokSubscribeEvent" -> "subscribe"
+            "TikTokRoomInfoEvent" -> "viewer"
             "TikTokConnectedEvent" -> "connected"
             "TikTokConnectingEvent" -> "connecting"
             "TikTokReconnectingEvent" -> "reconnecting"
@@ -102,18 +104,24 @@ class TikTokLiveListenerService : Service() {
             else -> return
         }
         val gift = readObject(event, "getGift")
-        val room = read(event, "getRoomInfo")
+        val room = readObject(event, "getRoomInfo")
+        if (eventName == "TikTokGiftComboEvent" && read(event, "getComboState") != "Finished") return
         val data = android.os.Bundle().apply {
             putString("type", type)
             putString("username", username.ifBlank { "unknown" })
             putString("nickname", nickname.ifBlank { username.ifBlank { "Penonton" } })
             putString("text", read(event, "getText", "getComment"))
             putString("giftName", read(gift, "getName").ifBlank { read(event, "getGiftName") })
-            putInt("giftCount", readNumber(event, "getRepeatCount", "getCount", "getCombo").coerceAtLeast(1))
-            putLong("diamondCount", readNumber(event, "getDiamondCount", "getGiftValue").toLong())
-            putLong("likeCount", readNumber(event, "getLikeCount", "getCount").toLong())
+            putInt("giftCount", readNumber(event, "getCombo", "getRepeatCount", "getCount").coerceAtLeast(1))
+            putLong("diamondCount", readNumber(gift, "getDiamondCost").toLong())
+            putLong("likeCount", readNumber(event, "getLikes", "getLikeCount", "getCount").toLong())
             putLong("viewerCount", readNumber(room, "getViewersCount").toLong())
-            putLong("likeTotal", readNumber(room, "getLikesCount").toLong())
+            putLong("likeTotal", readNumber(room, "getLikesCount").takeIf { it > 0 }?.toLong()
+                ?: readNumber(event, "getTotalLikes").toLong())
+            putBoolean("isFollower", readBoolean(user, "isFollower"))
+            putBoolean("isModerator", readBoolean(user, "isModerator"))
+            putBoolean("isLiveHost", readBoolean(user, "isLiveHost"))
+            putBoolean("isAdmin", readBoolean(user, "isAdmin"))
             putString("message", if (type == "error") read(event, "getException") else "")
         }
         sendBroadcast(Intent(ACTION_EVENT).setPackage(packageName).putExtras(data))
@@ -144,6 +152,13 @@ class TikTokLiveListenerService : Service() {
 
     private fun readNumber(target: Any?, vararg methods: String): Int =
         read(target, *methods).toIntOrNull() ?: 0
+
+    private fun readBoolean(target: Any?, method: String): Boolean {
+        if (target == null) return false
+        return runCatching {
+            target.javaClass.methods.firstOrNull { it.name == method && it.parameterCount == 0 }?.invoke(target) as? Boolean
+        }.getOrNull() ?: false
+    }
 
     private fun publishStatus(state: String, message: String) {
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName)
