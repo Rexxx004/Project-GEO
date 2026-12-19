@@ -39,6 +39,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Build relay and TikTokLiveJava backend container
+        run: docker build -t geozen-live-backend .
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
