@@ -37,10 +37,12 @@ class GeozenPcmMixer(
         gamePcm: ShortArray?,
         musicPcm: ShortArray?
     ): ShortArray {
-        val size = listOfNotNull(micPcm, gamePcm, musicPcm).firstOrNull()?.size ?: return ShortArray(0)
-        require(listOfNotNull(micPcm, gamePcm, musicPcm).all { it.size == size }) {
-            "PCM blocks must have identical sample counts"
-        }
+        val size = micPcm?.size ?: gamePcm?.size ?: musicPcm?.size ?: return ShortArray(0)
+        require(
+            (micPcm == null || micPcm.size == size) &&
+            (gamePcm == null || gamePcm.size == size) &&
+            (musicPcm == null || musicPcm.size == size)
+        ) { "PCM blocks must have identical sample counts" }
 
         val micControl = mic
         val gameControl = game
