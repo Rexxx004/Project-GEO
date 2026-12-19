@@ -850,6 +850,11 @@ class FloatingMonitorService : Service() {
                 setPadding(0, 0, 0, dp(6))
             }
             val queueList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val playbackToggle = TextView(this).apply {
+                textSize = 10f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                setTextColor(Color.WHITE); background = rounded(Color.rgb(45, 54, 70), dp(8))
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+            }
             body.addView(sectionTitle("NOW PLAYING · PEMUTAR AKTUAL"))
             body.addView(nowPlayingLabel)
             body.addView(playbackStateLabel)
@@ -873,6 +878,8 @@ class FloatingMonitorService : Service() {
                     playing -> "● PLAYING  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
                     else -> "Ⅱ PAUSED  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
                 }
+                playbackToggle.text = if (playing) "Ⅱ  PAUSE MUSIC" else "▶  RESUME MUSIC"
+                playbackToggle.alpha = if (title.isBlank()) 0.45f else 1f
                 val updatedAt = remotePrefs.getLong("updated_at", 0L)
                 if (updatedAt != lastQueueUpdatedAt) {
                     lastQueueUpdatedAt = updatedAt
@@ -915,6 +922,19 @@ class FloatingMonitorService : Service() {
                     }
                 }
             }
+            playbackToggle.setOnClickListener {
+                if (playbackPrefs.getString("title", "").isNullOrBlank()) {
+                    Toast.makeText(this@FloatingMonitorService, "Belum ada lagu yang sedang diputar.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
+                    val currentlyPlaying = playbackPrefs.getBoolean("playing", false)
+                    val action = if (currentlyPlaying) "pause" else "resume"
+                    val issuedAt = maxOf(System.currentTimeMillis(), commandPrefs.getLong("issued_at", 0L) + 1L)
+                    commandPrefs.edit().putString("action", action).putLong("issued_at", issuedAt).apply()
+                    Toast.makeText(this@FloatingMonitorService, if (currentlyPlaying) "Perintah jeda musik diteruskan." else "Perintah lanjut musik diteruskan.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            body.addView(playbackToggle, matchWrap())
             controls.addView(actionButton("NEXT", "host_skip"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             controls.addView(actionButton("CLEAR QUEUE", "host_clear"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
             body.addView(controls)
