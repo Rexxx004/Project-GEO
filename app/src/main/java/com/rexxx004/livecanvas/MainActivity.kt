@@ -569,51 +569,6 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
     }
 
-    private fun readEncryptedRtmpKey(prefs: android.content.SharedPreferences): String {
-        val encoded = prefs.getString("encrypted_rtmp_key", null)
-        if (!encoded.isNullOrBlank()) {
-            val value = runCatching {
-                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-                val iv = bytes.copyOfRange(0, 12)
-                val ciphertext = bytes.copyOfRange(12, bytes.size)
-                val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                val key = store.getKey("geozen_rtmp_key", null) as java.security.Key
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
-                String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-            }.getOrNull()
-            if (value != null) return value
-        }
-        val legacy = prefs.getString("rtmp_key", "").orEmpty()
-        if (legacy.isNotBlank()) {
-            saveEncryptedRtmpKey(prefs, legacy)
-            prefs.edit().remove("rtmp_key").apply()
-        }
-        return legacy
-    }
-
-    private fun saveEncryptedRtmpKey(prefs: android.content.SharedPreferences, token: String) {
-        val alias = "geozen_rtmp_key"
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val key = if (store.containsAlias(alias)) {
-            store.getKey(alias, null) as java.security.Key
-        } else {
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true).build())
-            generator.generateKey()
-        }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val encrypted = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        prefs.edit()
-            .putString("encrypted_rtmp_key", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .remove("rtmp_key")
-            .apply()
-    }
-
     private fun verifySavedTikTokSession() {
         val token = readEncryptedSessionToken() ?: return
         lifecycleScope.launch {
@@ -677,6 +632,51 @@ class MainActivity : ComponentActivity() {
         tiktokDisplayNameState.value = ""
         tiktokStatusState.value = ""
     }
+}
+
+private fun readEncryptedRtmpKey(prefs: android.content.SharedPreferences): String {
+    val encoded = prefs.getString("encrypted_rtmp_key", null)
+    if (!encoded.isNullOrBlank()) {
+        val value = runCatching {
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            val iv = bytes.copyOfRange(0, 12)
+            val ciphertext = bytes.copyOfRange(12, bytes.size)
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val key = store.getKey("geozen_rtmp_key", null) as java.security.Key
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        }.getOrNull()
+        if (value != null) return value
+    }
+    val legacy = prefs.getString("rtmp_key", "").orEmpty()
+    if (legacy.isNotBlank()) {
+        saveEncryptedRtmpKey(prefs, legacy)
+        prefs.edit().remove("rtmp_key").apply()
+    }
+    return legacy
+}
+
+private fun saveEncryptedRtmpKey(prefs: android.content.SharedPreferences, token: String) {
+    val alias = "geozen_rtmp_key"
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val key = if (store.containsAlias(alias)) {
+        store.getKey(alias, null) as java.security.Key
+    } else {
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        generator.generateKey()
+    }
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, key)
+    val encrypted = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+    prefs.edit()
+        .putString("encrypted_rtmp_key", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+        .remove("rtmp_key")
+        .apply()
 }
 
 @Composable
