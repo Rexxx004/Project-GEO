@@ -1,47 +1,32 @@
-# GEOZEN Native TikTok LIVE Listener Migration
+# GEOZEN TikTok LIVE Listener Migration
 
-Status: audit complete; native transport integration not yet enabled.
+Target engine: `jwdeveloper/TikTokLiveJava` (MIT, version `1.13.1-Release`).
 
-## Current GEOZEN path
+## User-selected migration rule
 
-- `FloatingMonitorService` opens an authenticated WebSocket to the Cloudflare Worker at `/v1/live/ws`.
-- The Worker relays events; it does not collect TikTok Webcast events.
-- `backend/song-request/src/server.js` owns the current `tiktok-live-connector` listener and publishes normalized events to Socket.IO and the Cloudflare relay.
-- Therefore, removing the Node listener today would stop real TikTok events from reaching GEOZEN. Keep it until the Android replacement passes device tests.
+TikTokLiveJava is the replacement for the legacy `tiktok-live-connector` listener. Do not keep both as permanent event collectors. The Node.js song-request backend may remain for queue/search/control services, but it must no longer own a second TikTok Webcast connection after parity is proven.
 
-## Candidate native transport
+## Current implementation on this branch
 
-The audited candidate is `RemakeLive/tiktok-signer` (MIT-licensed workspace). It contains:
-- an Android JNI bridge (`TtlNative` / `TtlEvents`);
-- a Rust mobile crate with a QuickJS Webcast signing implementation;
-- a native live transport with WebSocket, protobuf event decoding, acknowledgements, and reconnect handling;
-- an Android build script targeting API 26 and Android ABIs.
+- Added the JitPack TikTokLiveJava client dependency to the Android app.
+- Added `TikTokLiveListenerService`, an Android foreground service that connects using the creator's public LIVE username.
+- Added normalized GEOZEN broadcasts for comments, gifts, gift combos, follows, shares, joins, likes, room statistics and connection state.
+- Added a Settings control to save the public LIVE username and start/stop the native listener.
+- Routed native broadcasts into the existing Floating LIVE Monitor event handler.
 
-This is materially more suitable than the older Java TikTokLiveJava client. That older client is not a safe drop-in for GEOZEN Android because its JVM networking/runtime assumptions do not match Android, and its signing path may require a separate signer service.
+## Remaining migration work
 
-## Required integration design
+1. Verify the exact event model mappings against the pinned library version, especially gift names, gift combo completion, likes, room statistics, questions, subscriptions and user role/follower metadata.
+2. Move song-request command handling to the native event pipeline while preserving the current host/moderator/follower permissions and queue behavior.
+3. Keep the Node.js queue/search service, but remove its TikTok Webcast listener, `tiktok-live-connector` dependency, and listener-only environment configuration after command/event parity is implemented.
+4. Ensure local overlays and monitor receive native events even when Cloudflare relay is unavailable. Relay may remain optional for remote integrations.
+5. Add automated adapter tests for event normalization, command permissions, reconnect and LIVE end.
+6. Test on a real Android 14 device during a TikTok LIVE session, including sustained operation and screen-off/background behavior.
 
-1. Add the native Rust/JNI transport as a pinned, auditable dependency. Build `libttl_sign_mobile.so` for GEOZEN's supported ABIs in CI; do not download an unpinned binary at runtime.
-2. Add a GEOZEN-owned Android foreground service for LIVE event collection. It must start only for an active/explicitly requested listener session, expose connection state, and stop/disconnect cleanly.
-3. Resolve the active creator's LIVE room and obtain the required Webcast guest/session cookies. Do not assume the GEOZEN OAuth access token is a TikTok Webcast cookie; these are separate credentials.
-4. Normalize native event JSON into one GEOZEN event model and fan it out locally to the floating monitor, overlay renderer, event alerts, and song-request command handler.
-5. Keep Cloudflare only as an optional relay for remote clients/webhooks. Local monitor and overlays must not depend on it.
-6. Move listener-dependent song-request command handling to the local event pipeline while retaining the existing Audius search/queue/player service as needed. Ensure host/moderator permissions remain enforced.
-7. Add explicit status states: idle, resolving, connecting, connected, reconnecting, failed, and stopped. Redact cookies, signed URLs, and tokens from logs.
-8. Only remove the Node TikTok listener after real-device tests prove comments, gifts (including completed streaks), follows, shares, joins, likes, questions, reconnect, LIVE end, and background operation.
+## Runtime and security notes
 
-## Device and performance acceptance
-
-- Test on Android 14 / Realme 9 Pro+ (API 34), and at least one newer Android API if available.
-- Confirm the foreground service notification and Android 14 foreground-service declarations are valid.
-- Run a sustained 30-minute LIVE event session while GEOZEN is encoding/streaming; monitor dropped events, memory growth, CPU use, heat, and stream stability.
-- Confirm screen-off/background reconnect and clean shutdown.
-- Verify the local event path still works with Cloudflare relay disabled.
-- Do not mark the migration complete based only on CI compilation; a real TikTok LIVE session is required.
-
-## Safety and rollout
-
-- Keep the existing Node listener and relay as a fallback during the migration.
-- Do not change TikTok OAuth client credentials, token encryption keys, or existing app signing.
-- Do not expose TikTok cookies, Webcast signing data, relay secrets, or stream keys in logs or client-visible configuration.
-- The Webcast transport is unofficial/reverse-engineered and may need updates when TikTok changes its protocol. It is not a documented general-purpose official LIVE events API.
+- TikTokLiveJava connects to TikTok's internal Webcast service using the public creator username. It is an unofficial reverse-engineered client, not an official TikTok API.
+- TikTok OAuth access tokens are not Webcast session cookies. Do not substitute one for the other.
+- Never log Webcast cookies, signed URLs, access tokens, relay secrets or stream keys.
+- The library's own reconnect option is enabled, but real-world reconnect behavior still requires device testing.
+- CI compilation alone does not establish that live event delivery or Android background operation works.
