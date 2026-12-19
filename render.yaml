@@ -17,3 +17,17 @@ services:
         generateValue: true
       - key: GEOZEN_OAUTH_BASE_URL
         value: https://project-geo.raflik446.workers.dev
+  - type: worker
+    name: geozen-tiktok-live-listener
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/tiktok-live-listener/Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: TIKTOK_USERNAME
+        sync: false
+      - key: GEOZEN_LIVE_RELAY_URL
+        value: https://geozen-live-events.onrender.com
+      - key: GEOZEN_SONG_REQUEST_TOKEN
+        sync: false
