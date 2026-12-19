@@ -874,7 +874,7 @@ private fun GeoApp(
                 gameMuted = gameVolume <= 0f
                 musicVolume = GeozenMusicAudio.currentLevel(context)
                 musicMuted = musicVolume <= 0f
-                musicLiveVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
+                musicLiveVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, 1.5f).coerceIn(0f, 2f)
                 musicLiveMuted = musicLiveVolume <= 0f
             }
             delay(500)
