@@ -251,7 +251,7 @@ async function processNativeComment(data) {
   const isFollower = data.user?.isFollower === true;
   const privileged = Boolean(data.user?.isLiveHost || data.user?.isModerator || data.user?.isAdmin ||
     (username && (username === hostName || moderators.includes(username) || isFollower)));
-  const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\\s+(.+))?$/i);
+  const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\s+(.+))?$/i);
   if (!command) return;
   const action = command[1].toLowerCase();
   const argument = String(command[2] || "").trim();
@@ -373,13 +373,12 @@ app.post("/api/native-event", async (req, res) => {
   res.json({ ok: true });
 });
 
-server.listen(PORT, async () => {
+server.listen(PORT, () => {
   process.stdout.write("GEOZEN Song Request service listening on :" + PORT + "\n");
-  await startTikTokListener();
+  listenerState = "waiting_for_native";
 });
 async function shutdown() {
   listenerState = "stopping";
-  try { await listener?.disconnect(); } catch {}
   server.close(() => process.exit(0));
 }
 process.on("SIGINT", shutdown);
