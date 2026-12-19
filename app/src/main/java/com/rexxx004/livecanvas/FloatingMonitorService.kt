@@ -107,14 +107,6 @@ class FloatingMonitorService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             intent ?: return
             when (intent.action) {
-                TikTokLiveListenerService.ACTION_EVENT -> {
-                    val data = JSONObject()
-                    intent.extras?.keySet()?.forEach { key ->
-                        val value = intent.extras?.get(key)
-                        if (value != null) data.put(key, value)
-                    }
-                    handleRelayPacket(JSONObject().put("event", "live_event").put("data", data))
-                }
                 TikTokLiveListenerService.ACTION_STATUS -> {
                     val state = intent.getStringExtra("state").orEmpty()
                     val message = intent.getStringExtra("message").orEmpty()
@@ -168,7 +160,6 @@ class FloatingMonitorService : Service() {
         startMonitorForeground()
         if (bubble == null) showBubble()
         val nativeFilter = IntentFilter().apply {
-            addAction(TikTokLiveListenerService.ACTION_EVENT)
             addAction(TikTokLiveListenerService.ACTION_STATUS)
         }
         if (!nativeReceiverRegistered) {
