@@ -322,8 +322,8 @@ async function processNativeComment(data) {
 }
 
 app.post("/api/native-event", async (req, res) => {
-  const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
-  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\\/+$/, "");
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\/+$/, "");
   if (!oauthBase || token.length < 32 || token.length > 256) return res.status(401).json({ error: "unauthorized" });
   let session;
   try {
