@@ -681,7 +681,7 @@ private fun GeoApp(
         }
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
-    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
+    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false) && setupPrefs.getBoolean("permission_setup_v2", false)) }
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1350); splashVisible = false }
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
@@ -1218,7 +1218,7 @@ private fun GeoApp(
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
             onContinue = {
-                setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).apply()
+                setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).putBoolean("permission_setup_v2", true).apply()
                 setupComplete = true
             }
         )
