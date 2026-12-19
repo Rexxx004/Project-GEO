@@ -2,11 +2,9 @@ import "dotenv/config";
 import express from "express";
 import http from "node:http";
 import { Server } from "socket.io";
-import { TikTokLiveConnection, WebcastEvent } from "tiktok-live-connector";
 import crypto from "node:crypto";
 
 const PORT = Number(process.env.PORT || 8787);
-const TIKTOK_USERNAME = (process.env.TIKTOK_USERNAME || "").replace(/^@/, "").trim();
 const HOST_TOKEN = process.env.GEOZEN_SONG_REQUEST_TOKEN || "";
 const MAX_QUEUE = 20;
 const MAX_QUERY_LENGTH = 160;
@@ -64,8 +62,7 @@ io.use(async (socket, next) => {
 
 let queue = [];
 let current = null;
-let listener = null;
-let listenerState = "disabled";
+let listenerState = "waiting_for_native";
 let lastError = "";
 const liveEvents = [];
 let viewerCount = null;
@@ -119,12 +116,12 @@ function dispatchWebhooks(event) {
 
 const CLOUDFLARE_RELAY_URL = String(process.env.GEOZEN_CLOUDFLARE_RELAY_URL || "").replace(/\/+$/, "");
 const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
-const TIKTOK_OPEN_ID = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+let activeTikTokOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
 function emitRelayEvent(event, data) { io.emit(event, data); void publishCloudflareRelay(event, data); }
 
 async function publishCloudflareRelay(event, data) {
-  if (!CLOUDFLARE_RELAY_URL || CLOUDFLARE_RELAY_SECRET.length < 32 || !TIKTOK_OPEN_ID) return;
-  try { await fetch(CLOUDFLARE_RELAY_URL + "/v1/internal/live/event", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + CLOUDFLARE_RELAY_SECRET }, body: JSON.stringify({ openId: TIKTOK_OPEN_ID, event, data }), signal: AbortSignal.timeout(5000) }); }
+  if (!CLOUDFLARE_RELAY_URL || CLOUDFLARE_RELAY_SECRET.length < 32 || !activeTikTokOpenId) return;
+  try { await fetch(CLOUDFLARE_RELAY_URL + "/v1/internal/live/event", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + CLOUDFLARE_RELAY_SECRET }, body: JSON.stringify({ openId: activeTikTokOpenId, event, data }), signal: AbortSignal.timeout(5000) }); }
   catch (error) { process.stderr.write("Cloudflare relay bridge failed: " + (error?.message || "network error") + "\n"); }
 }
 function publishLiveEvent(type, data = {}) {
@@ -154,7 +151,7 @@ function eventUser(data) {
     nickname: data?.user?.nickname || data?.user?.displayId || "Unknown" };
 }
 function snapshot() {
-  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, username: TIKTOK_USERNAME || null, error: lastError || null } };
+  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, engine: "TikTokLiveJava", error: lastError || null } };
 }
 function broadcast() { const state = snapshot(); io.emit("queue_update", state); void publishCloudflareRelay("queue_update", state); }
 function normalizeTrack(track, requester, query) {
@@ -198,7 +195,7 @@ async function searchTrack(query, requester) {
     .filter(track => track.streamUrl);
 }
 
-app.get("/health", (_req, res) => res.json({ ok: true, listener: listenerState, usernameConfigured: Boolean(TIKTOK_USERNAME), queueSize: queue.length, hasCurrent: Boolean(current), lastError: lastError || null }));
+app.get("/health", (_req, res) => res.json({ ok: true, listener: listenerState, listenerEngine: "TikTokLiveJava", queueSize: queue.length, hasCurrent: Boolean(current), lastError: lastError || null }));
 app.get("/api/state", requireHost, (_req, res) => res.json(snapshot()));
 app.get("/api/events", requireHost, (req, res) => {
   const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
@@ -242,130 +239,140 @@ io.on("connection", socket => {
   socket.on("host_clear", () => { current = null; queue = []; broadcast(); });
 });
 
-async function startTikTokListener() {
-  if (!TIKTOK_USERNAME) { listenerState = "disabled"; return; }
-  listenerState = "connecting";
-  listener = new TikTokLiveConnection(TIKTOK_USERNAME, { enableExtendedGiftInfo: true });
-  listener.on(WebcastEvent.CHAT, async data => {
-    const user = eventUser(data);
-    const message = String(data.content || data.comment || "").trim();
-    publishLiveEvent("comment", { ...user, text: message });
-    const requester = user.nickname || user.username || "viewer";
-    const username = String(user.username || "").replace(/^@/, "").toLowerCase();
-    const hostName = TIKTOK_USERNAME.toLowerCase();
-    const moderators = (process.env.GEOZEN_COMMAND_MODERATORS || "").split(",")
-      .map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
-    const isFollower = data.user?.isFollower === true;
-    const privileged = Boolean(username && (username === hostName || moderators.includes(username) || isFollower));
-    const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\s+(.+))?$/i);
-    if (!command) return;
-    const action = command[1].toLowerCase();
-    const argument = String(command[2] || "").trim();
+async function processNativeComment(data) {
+  const user = eventUser(data);
+  const message = String(data.text || "").trim();
+  if (!message) return;
+  const requester = user.nickname || user.username || "viewer";
+  const username = String(user.username || "").replace(/^@/, "").toLowerCase();
+  const hostName = String(data.hostUsername || "").replace(/^@/, "").toLowerCase();
+  const moderators = (process.env.GEOZEN_COMMAND_MODERATORS || "").split(",")
+    .map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
+  const isFollower = data.user?.isFollower === true;
+  const privileged = Boolean(data.user?.isLiveHost || data.user?.isModerator || data.user?.isAdmin ||
+    (username && (username === hostName || moderators.includes(username) || isFollower)));
+  const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\\s+(.+))?$/i);
+  if (!command) return;
+  const action = command[1].toLowerCase();
+  const argument = String(command[2] || "").trim();
 
-    if (["play", "req", "request", "lagu", "song", "sr"].includes(action)) {
-      if (!argument) {
-        emitRelayEvent("song_request_rejected", { requester, query: "", reason: "Tulis judul lagu setelah command." });
+  if (["play", "req", "request", "lagu", "song", "sr"].includes(action)) {
+    if (!argument) {
+      emitRelayEvent("song_request_rejected", { requester, query: "", reason: "Tulis judul lagu setelah command." });
+      return;
+    }
+    const query = argument.slice(0, MAX_QUERY_LENGTH);
+    try {
+      const results = await searchTrack(query, requester);
+      if (!results.length) {
+        emitRelayEvent("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." });
         return;
       }
-      const query = argument.slice(0, MAX_QUERY_LENGTH);
-      try {
-        const results = await searchTrack(query, requester);
-        if (!results.length) {
-          emitRelayEvent("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." });
-          return;
-        }
-        const result = addTrack(results[0]);
-        if (!result.ok) emitRelayEvent("song_request_rejected", { requester, query, reason: result.reason });
-        else emitRelayEvent("song_request_accepted", { requester, track: results[0] });
-      } catch (error) {
-        lastError = error.message || "search_failed";
-        emitRelayEvent("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
-      }
-      return;
+      const result = addTrack(results[0]);
+      if (!result.ok) emitRelayEvent("song_request_rejected", { requester, query, reason: result.reason });
+      else emitRelayEvent("song_request_accepted", { requester, track: results[0] });
+    } catch (error) {
+      lastError = error.message || "search_failed";
+      emitRelayEvent("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
     }
-
-    if (["queue"].includes(action)) {
-      io.emit("song_command_result", { requester, command: action, message: `Antrean berisi ${queue.length + (current ? 1 : 0)} lagu.`, state: snapshot() });
-      return;
-    }
-    if (["np", "nowplaying"].includes(action)) {
-      const title = current?.title || "Belum ada lagu yang dipilih.";
-      io.emit("song_command_result", { requester, command: action, message: title, state: snapshot() });
-      return;
-    }
-    if (action === "help") {
-      io.emit("song_command_result", { requester, command: action, message: "!play judul • !queue • !np • !skip • !pause • !resume • !vol 0-100 • !clear", state: snapshot() });
-      return;
-    }
-
-    if (!privileged) {
-      emitRelayEvent("song_request_rejected", { requester, query: message, reason: "Command kontrol hanya untuk host atau moderator yang terdaftar." });
-      return;
-    }
-    if (["skip", "next"].includes(action)) {
-      current = queue.shift() || null;
-      broadcast();
-      emitRelayEvent("song_control", { action: "skip", requester, state: snapshot() });
-      return;
-    }
-    if (action === "clear") {
-      current = null;
-      queue = [];
-      broadcast();
-      emitRelayEvent("song_control", { action: "clear", requester, state: snapshot() });
-      return;
-    }
-    if (action === "pause" || action === "resume") {
-      emitRelayEvent("song_control", { action, requester });
-      return;
-    }
-    if (["vol", "volume"].includes(action)) {
-      const percent = Number(argument);
-      if (!argument || !Number.isInteger(percent) || percent < 0 || percent > 100) {
-        emitRelayEvent("song_request_rejected", { requester, query: message, reason: "Gunakan !vol 0 sampai 100." });
-        return;
-      }
-      emitRelayEvent("song_control", { action: "volume", value: percent / 100, percent, requester });
-    }
-  });
-  listener.on(WebcastEvent.GIFT, data => {
-    // Streakable gifts emit multiple progress updates. Wait for repeatEnd so
-    // the overlay shows one completed gift event instead of alerting each tick.
-    const giftType = Number(data.gift?.type ?? data.giftType ?? 0);
-    const isStreakGift = giftType === 1;
-    if (isStreakGift && data.repeatEnd === false) return;
-
-    const user = eventUser(data);
-    publishLiveEvent("gift", { ...user,
-      giftName: data.gift?.name || data.extendedGiftInfo?.name || data.giftDetails?.giftName || data.giftName || String(data.giftId || "Gift"),
-      giftCount: Number(data.repeatCount || data.count || 1),
-      diamondCount: Number(data.gift?.diamondCount || data.extendedGiftInfo?.diamondCount || data.giftDetails?.diamondCount || data.diamondCount || 0) });
-  });
-  listener.on(WebcastEvent.FOLLOW, data => publishLiveEvent("follow", eventUser(data)));
-  listener.on(WebcastEvent.SHARE, data => publishLiveEvent("share", eventUser(data)));
-  listener.on(WebcastEvent.MEMBER, data => publishLiveEvent("join", { ...eventUser(data), text: "bergabung ke LIVE" }));
-  listener.on(WebcastEvent.LIKE, data => publishLiveEvent("like", {
-    ...eventUser(data), text: String(data.count || ""), likeCount: Number(data.count || 0), likeTotal: Number(data.total || 0)
-  }));
-  listener.on(WebcastEvent.ROOM_USER, data => publishLiveEvent("viewer", { username: "TikTok LIVE", nickname: "Statistik penonton", viewerCount: Number(data.total ?? data.totalUser ?? 0) }));
-  listener.on(WebcastEvent.QUESTION_NEW, data => {
-    const question = data.data || data;
-    publishLiveEvent("question", { username: question.user?.displayId || "unknown", nickname: question.user?.nickname || question.user?.displayId || "Unknown", text: question.content || "" });
-  });
-  listener.on(WebcastEvent.SUBSCRIBE, data => publishLiveEvent("subscribe", { ...eventUser(data), text: "berlangganan" }));
-  listener.on(WebcastEvent.EMOTE, data => publishLiveEvent("emote", { ...eventUser(data), text: "mengirim emote" }));
-  listener.on(WebcastEvent.SOCIAL, data => publishLiveEvent("social", { ...eventUser(data), text: String(data.action || data.shareType || "aktivitas sosial") }));
-  listener.on("error", error => { lastError = error?.message || "TikTok listener error"; listenerState = "error"; broadcast(); });
-  try {
-    await listener.connect();
-    listenerState = "connected";
-    lastError = "";
-  } catch (error) {
-    listenerState = "error";
-    lastError = error?.message || "TikTok connection failed";
+    return;
   }
-  broadcast();
+
+  if (action === "queue") {
+    io.emit("song_command_result", { requester, command: action, message: `Antrean berisi ${queue.length + (current ? 1 : 0)} lagu.`, state: snapshot() });
+    return;
+  }
+  if (["np", "nowplaying"].includes(action)) {
+    io.emit("song_command_result", { requester, command: action, message: current?.title || "Belum ada lagu yang dipilih.", state: snapshot() });
+    return;
+  }
+  if (action === "help") {
+    io.emit("song_command_result", { requester, command: action, message: "!play judul • !queue • !np • !skip • !pause • !resume • !vol 0-100 • !clear", state: snapshot() });
+    return;
+  }
+  if (!privileged) {
+    emitRelayEvent("song_request_rejected", { requester, query: message, reason: "Command kontrol hanya untuk host atau moderator yang terdaftar." });
+    return;
+  }
+  if (["skip", "next"].includes(action)) {
+    current = queue.shift() || null;
+    broadcast();
+    emitRelayEvent("song_control", { action: "skip", requester, state: snapshot() });
+    return;
+  }
+  if (action === "clear") {
+    current = null;
+    queue = [];
+    broadcast();
+    emitRelayEvent("song_control", { action: "clear", requester, state: snapshot() });
+    return;
+  }
+  if (action === "pause" || action === "resume") {
+    emitRelayEvent("song_control", { action, requester });
+    return;
+  }
+  if (["vol", "volume"].includes(action)) {
+    const percent = Number(argument);
+    if (!argument || !Number.isInteger(percent) || percent < 0 || percent > 100) {
+      emitRelayEvent("song_request_rejected", { requester, query: message, reason: "Gunakan !vol 0 sampai 100." });
+      return;
+    }
+    emitRelayEvent("song_control", { action: "volume", value: percent / 100, percent, requester });
+  }
 }
+
+app.post("/api/native-event", async (req, res) => {
+  const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\\/+$/, "");
+  if (!oauthBase || token.length < 32 || token.length > 256) return res.status(401).json({ error: "unauthorized" });
+  let session;
+  try {
+    const response = await fetch(oauthBase + "/v1/tiktok/session", {
+      method: "GET",
+      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return res.status(401).json({ error: "unauthorized" });
+    session = await response.json();
+    if (session?.connected !== true || !session?.profile?.openId) return res.status(401).json({ error: "unauthorized" });
+  } catch {
+    return res.status(503).json({ error: "session_validation_unavailable" });
+  }
+
+  const body = req.body || {};
+  const type = String(body.type || "");
+  const allowed = new Set(["comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe", "emote", "social"]);
+  if (!allowed.has(type)) return res.status(400).json({ error: "unsupported_event" });
+  const username = String(body.username || "unknown").slice(0, 80);
+  const nickname = String(body.nickname || username).slice(0, 120);
+  const data = {
+    username, nickname,
+    text: String(body.text || "").slice(0, 2000),
+    giftName: String(body.giftName || "").slice(0, 120),
+    giftCount: Math.max(0, Math.min(100000, Number(body.giftCount || 0))),
+    diamondCount: Math.max(0, Math.min(10000000, Number(body.diamondCount || 0))),
+    likeCount: Math.max(0, Math.min(10000000, Number(body.likeCount || 0))),
+    likeTotal: Math.max(0, Math.min(100000000000, Number(body.likeTotal || 0))),
+    viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0)))
+  };
+  const event = { ...data, type };
+  activeTikTokOpenId = String(session.profile.openId);
+  listenerState = "connected";
+  lastError = "";
+  publishLiveEvent(type, data);
+  if (type === "comment") {
+    const commentData = { ...data, user: {
+      displayId: username, uniqueId: username, nickname,
+      isFollower: body.isFollower === true,
+      isModerator: body.isModerator === true,
+      isAdmin: body.isAdmin === true,
+      isLiveHost: body.isLiveHost === true
+    } };
+    await processNativeComment(commentData);
+  }
+  res.json({ ok: true });
+});
+
 server.listen(PORT, async () => {
   process.stdout.write("GEOZEN Song Request service listening on :" + PORT + "\n");
   await startTikTokListener();
