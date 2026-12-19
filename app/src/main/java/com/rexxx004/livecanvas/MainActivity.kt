@@ -1020,8 +1020,8 @@ private fun GeoApp(
                     }
                     "volume" -> {
                         val level = commandPrefs.getFloat("value", 0.45f).coerceIn(0f, 1f)
-                        applyMusicVolume(level)
-                        songCommandResult = "Command LIVE: volume musik " + (level * 100f).toInt() + "%."
+                        applyMusicLiveVolume(level)
+                        songCommandResult = "Command LIVE: gain musik siaran " + (level * 100f).toInt() + "%."
                     }
                 }
             }
