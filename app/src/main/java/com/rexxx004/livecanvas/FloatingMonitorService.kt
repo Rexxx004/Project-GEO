@@ -67,6 +67,7 @@ class FloatingMonitorService : Service() {
     private var panelAttached = false
     private var activeSubpage: String? = null
     private var relaySocket: WebSocket? = null
+    private var nativeReceiverRegistered = false
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
     @Volatile private var relayConnected = false
     private var relayReconnectTask: Runnable? = null
@@ -131,7 +132,8 @@ class FloatingMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(nativeListenerReceiver) }
+        if (nativeReceiverRegistered) runCatching { unregisterReceiver(nativeListenerReceiver) }
+        nativeReceiverRegistered = false
         removeViews()
         super.onDestroy()
     }
@@ -169,9 +171,12 @@ class FloatingMonitorService : Service() {
             addAction(TikTokLiveListenerService.ACTION_EVENT)
             addAction(TikTokLiveListenerService.ACTION_STATUS)
         }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(nativeListenerReceiver, nativeFilter, Context.RECEIVER_NOT_EXPORTED)
-            else @Suppress("DEPRECATION") registerReceiver(nativeListenerReceiver, nativeFilter)
+        if (!nativeReceiverRegistered) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(nativeListenerReceiver, nativeFilter, Context.RECEIVER_NOT_EXPORTED)
+                else registerReceiver(nativeListenerReceiver, nativeFilter)
+                nativeReceiverRegistered = true
+            }
         }
         val liveUsername = getSharedPreferences(TikTokLiveListenerService.PREFS, Context.MODE_PRIVATE)
             .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty().trim()
