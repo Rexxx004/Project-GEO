@@ -156,16 +156,11 @@ public final class TikTokListener {
     Object value = object(target, method);
     return value == null ? "" : value.toString();
   }
-  private static String first(Object target, String a, String b, String c, String fallback) {
-    for (String method : new String[]{a,b,c}) {
-      String value = read(target, method);
-      if (!value.isBlank()) return value;
-    }
-    return fallback;
-  }
-  private static String first(Object target, String a, String b, String c, String d, String fallback) {
-    for (String method : new String[]{a,b,c,d}) {
-      String value = read(target, method);
+  private static String first(Object target, String... methods) {
+    if (methods.length == 0) return "";
+    String fallback = methods[methods.length - 1];
+    for (int i = 0; i < methods.length - 1; i++) {
+      String value = read(target, methods[i]);
       if (!value.isBlank()) return value;
     }
     return fallback;
