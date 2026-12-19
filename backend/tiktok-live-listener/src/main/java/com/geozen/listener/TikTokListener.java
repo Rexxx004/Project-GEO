@@ -13,6 +13,8 @@ import okhttp3.RequestBody;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
@@ -28,27 +30,51 @@ public final class TikTokListener {
   private static final String RELAY = env("GEOZEN_LIVE_RELAY_URL", "").replaceAll("/+$", "");
   private static final String TOKEN = env("GEOZEN_SONG_REQUEST_TOKEN", "");
   private static final String USERNAME = env("TIKTOK_USERNAME", "").replaceFirst("^@", "");
+  private static final ScheduledExecutorService RETRIES = Executors.newSingleThreadScheduledExecutor(r -> {
+    Thread thread = new Thread(r, "geozen-tiktok-reconnect");
+    thread.setDaemon(true);
+    return thread;
+  });
 
   public static void main(String[] args) throws Exception {
     if (USERNAME.isBlank()) throw new IllegalStateException("TIKTOK_USERNAME is required");
     if (RELAY.isBlank()) throw new IllegalStateException("GEOZEN_LIVE_RELAY_URL is required");
     if (TOKEN.length() < 32) throw new IllegalStateException("GEOZEN_SONG_REQUEST_TOKEN must be at least 32 characters");
-    status("connecting", "Connecting to @" + USERNAME);
-    var builder = TikTokLive.newClient(USERNAME)
-        .configure(settings -> {
-          settings.setRetryOnConnectionFailure(true);
-          settings.setRetryConnectionTimeout(Duration.ofSeconds(30));
-          settings.setPrintToConsole(true);
-          settings.setLogLevel(Level.WARNING);
-        })
-        .onEvent(TikTokEvent.class, (client, event) -> handle(event))
-        .onConnected((client, event) -> status("connected", "Connected to @" + USERNAME))
-        .onDisconnected((client, event) -> status("reconnecting", "TikTok LIVE connection disconnected"))
-        .onError((client, event) -> status("error", read(event, "getException")));
-    builder.buildAndConnectAsync().whenComplete((client, error) -> {
-      if (error != null) status("error", error.getCause() != null ? error.getCause().toString() : error.toString());
-    });
+    connect();
     new CountDownLatch(1).await();
+  }
+
+  private static void connect() {
+    status("connecting", "Connecting to @" + USERNAME);
+    try {
+      var builder = TikTokLive.newClient(USERNAME)
+          .configure(settings -> {
+            settings.setRetryOnConnectionFailure(true);
+            settings.setRetryConnectionTimeout(Duration.ofSeconds(30));
+            settings.setPrintToConsole(true);
+            settings.setLogLevel(Level.WARNING);
+          })
+          .onEvent(TikTokEvent.class, (client, event) -> handle(event))
+          .onConnected((client, event) -> status("connected", "Connected to @" + USERNAME))
+          .onDisconnected((client, event) -> {
+            status("reconnecting", "TikTok LIVE connection disconnected; retrying in 30 seconds");
+            RETRIES.schedule(() -> client.connectAsync().exceptionally(error -> {
+              status("error", error.getCause() != null ? error.getCause().toString() : error.toString());
+              RETRIES.schedule(TikTokListener::connect, 30, TimeUnit.SECONDS);
+              return null;
+            }), 30, TimeUnit.SECONDS);
+          })
+          .onError((client, event) -> status("error", read(event, "getException")));
+      builder.buildAndConnectAsync().whenComplete((client, error) -> {
+        if (error != null) {
+          status("error", error.getCause() != null ? error.getCause().toString() : error.toString());
+          RETRIES.schedule(TikTokListener::connect, 30, TimeUnit.SECONDS);
+        }
+      });
+    } catch (Throwable error) {
+      status("error", error.toString());
+      RETRIES.schedule(TikTokListener::connect, 30, TimeUnit.SECONDS);
+    }
   }
 
   private static void handle(TikTokEvent event) {
@@ -69,6 +95,11 @@ public final class TikTokListener {
       default -> null;
     };
     if (type == null) return;
+    if ("live_ended".equals(type)) {
+      status("stopped", "TikTok LIVE has ended");
+      return;
+    }
+    if ("gift_combo".equals(type) && !"Finished".equals(read(event, "getComboState"))) return;
 
     Object user = object(event, "getUser");
     Object gift = object(event, "getGift");
