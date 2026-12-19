@@ -816,7 +816,7 @@ private fun GeoApp(
     var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
-    var musicLiveVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, 1.5f).coerceIn(0f, 2f)) }
+    var musicLiveVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)) }
     var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
     var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
@@ -849,7 +849,7 @@ private fun GeoApp(
         GeozenMusicAudio.setLevel(context, safeLevel)
     }
     fun applyMusicLiveVolume(level: Float) {
-        val safeLevel = level.coerceIn(0f, 2f)
+        val safeLevel = level.coerceIn(0f, 1f)
         musicLiveVolume = safeLevel
         musicLiveMuted = safeLevel <= 0f
         mixerPrefs.edit().putFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, safeLevel).apply()
@@ -874,7 +874,7 @@ private fun GeoApp(
                 gameMuted = gameVolume <= 0f
                 musicVolume = GeozenMusicAudio.currentLevel(context)
                 musicMuted = musicVolume <= 0f
-                musicLiveVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, 1.5f).coerceIn(0f, 2f)
+                musicLiveVolume = mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
                 musicLiveMuted = musicLiveVolume <= 0f
             }
             delay(500)
@@ -1843,7 +1843,7 @@ private fun GeoApp(
                                 if (audioMixerExpanded) {
                                     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                                     @Composable
-                                    fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onCommit: (Float) -> Unit, onMute: () -> Unit, maxLevel: Float = 1f) {
+                                    fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onCommit: (Float) -> Unit, onMute: () -> Unit) {
                                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(label, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -1851,10 +1851,10 @@ private fun GeoApp(
                                                 TextButton(onClick = onMute) { Text(if (muted) "UNMUTE" else "MUTE") }
                                             }
                                             Slider(
-                                                value = value.coerceIn(0f, maxLevel),
+                                                value = value.coerceIn(0f, 1f),
                                                 onValueChange = onValue,
-                                                onValueChangeFinished = { onCommit(value.coerceIn(0f, maxLevel)) },
-                                                valueRange = 0f..maxLevel,
+                                                onValueChangeFinished = { onCommit(value.coerceIn(0f, 1f)) },
+                                                valueRange = 0f..1f,
                                                 enabled = !muted
                                             )
                                         }
@@ -1886,10 +1886,10 @@ private fun GeoApp(
                                     })
                                     mixerChannel("Music LIVE", musicLiveVolume, musicLiveMuted, { musicLiveVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicLiveVolume(it) }, {
                                         val nextLevel = if (musicLiveMuted) {
-                                            if (musicLiveVolume > 0f) musicLiveVolume else 1.5f
+                                            if (musicLiveVolume > 0f) musicLiveVolume else .75f
                                         } else 0f
                                         applyMusicLiveVolume(nextLevel)
-                                    }, maxLevel = 2f)
+                                    })
                                     mixerChannel("Music monitor / headphone", musicVolume, musicMuted, { musicVolume = it; mixerDragging = true }, { mixerDragging = false; applyMusicVolume(it) }, {
                                         val nextLevel = if (musicMuted) {
                                             if (musicVolume > 0f) musicVolume else .45f
