@@ -1568,6 +1568,10 @@ private fun GeoApp(
                                         } else {
                                             context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
                                                 .edit().putString(TikTokLiveListenerService.KEY_USERNAME, handle).apply()
+                                            if (android.provider.Settings.canDrawOverlays(context)) {
+                                                val monitorIntent = Intent(context, FloatingMonitorService::class.java)
+                                                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(monitorIntent) else context.startService(monitorIntent)
+                                            }
                                             val serviceIntent = Intent(context, TikTokLiveListenerService::class.java)
                                                 .setAction(TikTokLiveListenerService.ACTION_START)
                                                 .putExtra(TikTokLiveListenerService.EXTRA_USERNAME, handle)
