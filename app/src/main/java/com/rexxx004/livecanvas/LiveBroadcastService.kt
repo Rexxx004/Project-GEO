@@ -234,8 +234,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
             GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(activeProjection)
-                mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
-                mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
+                mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 0.8f).coerceIn(0f, 1f)
+                mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 0.8f).coerceIn(0f, 1f)
                 mixSource.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
                 candidate.changeAudioSource(mixSource)
             } else {
