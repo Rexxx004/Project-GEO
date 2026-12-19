@@ -59,7 +59,15 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Android screen/audio encoding and RTMP transport engine (custom RTMP fallback).
+    // AndroidX Media3 ExoPlayer: native music playback engine.
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-common:1.5.1")
+    // TikTokLiveJava replaces the legacy Node.js TikTok LIVE event listener.
+    implementation("com.github.jwdeveloper.TikTok-Live-Java:Client:1.13.1-Release") {
+        exclude(group = "org.slf4j", module = "slf4j-simple")
+    }
+    implementation("org.slf4j:slf4j-nop:2.0.7")
+    // RootEncoder remains the single screen/audio encoding and RTMP transport engine.
     implementation("com.github.pedroSG94.RootEncoder:library:2.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

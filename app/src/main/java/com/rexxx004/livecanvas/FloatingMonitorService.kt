@@ -20,6 +20,8 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -65,10 +67,12 @@ class FloatingMonitorService : Service() {
     private var panelAttached = false
     private var activeSubpage: String? = null
     private var relaySocket: WebSocket? = null
+    private var nativeReceiverRegistered = false
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
     @Volatile private var relayConnected = false
     private var relayReconnectTask: Runnable? = null
     private var pendingHostSkip = false
+    private var pendingHostClear = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var latestEvent = "Belum ada event LIVE."
     private var viewerCount = 0
@@ -89,19 +93,39 @@ class FloatingMonitorService : Service() {
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
     private val bubbleIdleTask = Runnable {
-        bubble?.animate()?.alpha(0.38f)?.setDuration(650)?.start()
+        val idleAlpha = uiPrefs.getFloat("bubble_idle_alpha", .38f).coerceIn(.15f, 1f)
+        bubble?.animate()?.alpha(idleAlpha)?.setDuration(650)?.start()
     }
     private val refreshTask = object : Runnable {
         override fun run() {
+            applyUiPreferences()
             if (expanded) updatePanelMetrics()
             mainHandler.postDelayed(this, 1200)
         }
     }
+    private val nativeListenerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            intent ?: return
+            when (intent.action) {
+                TikTokLiveListenerService.ACTION_STATUS -> {
+                    val state = intent.getStringExtra("state").orEmpty()
+                    val message = intent.getStringExtra("message").orEmpty()
+                    backendListenerState = state
+                    listenerLabel?.text = "TikTok listener: $state"
+                    if (message.isNotBlank()) latestEvent = message
+                    refreshPanel()
+                }
+            }
+        }
+    }
     private val prefs by lazy { getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE) }
+    private val uiPrefs by lazy { getSharedPreferences("geozen_monitor_ui", Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (nativeReceiverRegistered) runCatching { unregisterReceiver(nativeListenerReceiver) }
+        nativeReceiverRegistered = false
         removeViews()
         super.onDestroy()
     }
@@ -111,6 +135,14 @@ class FloatingMonitorService : Service() {
             if (relayConnected) sendRelayCommand("host_skip")
             else {
                 pendingHostSkip = true
+                connectEventRelay()
+            }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_HOST_CLEAR) {
+            if (relayConnected) sendRelayCommand("host_clear")
+            else {
+                pendingHostClear = true
                 connectEventRelay()
             }
             return START_NOT_STICKY
@@ -127,6 +159,23 @@ class FloatingMonitorService : Service() {
         }
         startMonitorForeground()
         if (bubble == null) showBubble()
+        val nativeFilter = IntentFilter().apply {
+            addAction(TikTokLiveListenerService.ACTION_STATUS)
+        }
+        if (!nativeReceiverRegistered) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(nativeListenerReceiver, nativeFilter, Context.RECEIVER_NOT_EXPORTED)
+                else registerReceiver(nativeListenerReceiver, nativeFilter)
+                nativeReceiverRegistered = true
+            }
+        }
+        val liveUsername = getSharedPreferences(TikTokLiveListenerService.PREFS, Context.MODE_PRIVATE)
+            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty().trim()
+        if (liveUsername.isNotBlank()) {
+            val listenerIntent = Intent(this, TikTokLiveListenerService::class.java)
+                .setAction(TikTokLiveListenerService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(listenerIntent) else startService(listenerIntent)
+        }
         connectEventRelay()
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
@@ -159,7 +208,8 @@ class FloatingMonitorService : Service() {
         val avatarUrl = getSharedPreferences("geozen_tiktok_auth", Context.MODE_PRIVATE)
             .getString("profile_avatar_url", "").orEmpty()
         loadAvatarIntoBubble(b, avatarUrl)
-        val bp = params(dp(54), dp(54))
+        val bubbleSize = uiPrefs.getInt("bubble_size_dp", 54).coerceIn(42, 82)
+        val bp = params(dp(bubbleSize), dp(bubbleSize))
         bubble = b
         bubbleParams = bp
         b.setOnTouchListener(object : View.OnTouchListener {
@@ -187,8 +237,9 @@ class FloatingMonitorService : Service() {
                         } else {
                             val screenWidth = resources.displayMetrics.widthPixels
                             val screenHeight = resources.displayMetrics.heightPixels
-                            bp.x = if (bp.x + dp(27) < screenWidth / 2) dp(8) else (screenWidth - dp(62)).coerceAtLeast(0)
-                            bp.y = bp.y.coerceIn(dp(8), (screenHeight - dp(62)).coerceAtLeast(dp(8)))
+                            val currentBubbleSize = bp.width
+                            bp.x = if (bp.x + currentBubbleSize / 2 < screenWidth / 2) dp(8) else (screenWidth - currentBubbleSize - dp(8)).coerceAtLeast(0)
+                            bp.y = bp.y.coerceIn(dp(8), (screenHeight - currentBubbleSize - dp(8)).coerceAtLeast(dp(8)))
                             runCatching { windowManager.updateViewLayout(b, bp) }
                         }
                         scheduleBubbleDim()
@@ -201,6 +252,46 @@ class FloatingMonitorService : Service() {
         windowManager.addView(b, bp)
         bubbleAttached = true
         scheduleBubbleDim()
+    }
+
+    private fun applyUiPreferences() {
+        val bubbleSize = dp(uiPrefs.getInt("bubble_size_dp", 54).coerceIn(42, 82))
+        bubbleParams?.let { lp ->
+            if (lp.width != bubbleSize || lp.height != bubbleSize) {
+                lp.width = bubbleSize
+                lp.height = bubbleSize
+                lp.x = lp.x.coerceIn(dp(8), (resources.displayMetrics.widthPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
+                lp.y = lp.y.coerceIn(dp(8), (resources.displayMetrics.heightPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
+                bubble?.let { view -> if (bubbleAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+            }
+        }
+        if (expanded) {
+            val screenWidth = resources.displayMetrics.widthPixels
+            val screenHeight = resources.displayMetrics.heightPixels
+            panelParams?.let { lp ->
+                val width = minOf(
+                    dp(uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)),
+                    (screenWidth - dp(16)).coerceAtLeast(dp(280))
+                )
+                val height = minOf(
+                    dp(uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)),
+                    (screenHeight - dp(16)).coerceAtLeast(dp(260))
+                )
+                if (lp.width != width || lp.height != height) {
+                    lp.width = width
+                    lp.height = height
+                    lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+                    lp.y = lp.y.coerceIn(dp(8), (screenHeight - height - dp(8)).coerceAtLeast(dp(8)))
+                    panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                }
+            }
+            val alpha = (255 * uiPrefs.getFloat("master_opacity", 1f).coerceIn(.55f, 1f)).toInt()
+            panel?.background = GradientDrawable().apply {
+                setColor(Color.argb(alpha, 20, 24, 33))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.argb((alpha * .9f).toInt(), 190, 150, 65))
+            }
+        }
     }
 
     private fun scheduleBubbleDim() {
@@ -292,9 +383,10 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 background = GradientDrawable().apply {
-                    setColor(Color.rgb(20, 24, 33))
+                    val alpha = (255 * uiPrefs.getFloat("master_opacity", 1f).coerceIn(.55f, 1f)).toInt()
+                    setColor(Color.argb(alpha, 20, 24, 33))
                     cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), Color.rgb(190, 150, 65))
+                    setStroke(dp(1), Color.argb((alpha * .9f).toInt(), 190, 150, 65))
                 }
                 elevation = dp(12).toFloat()
             }
@@ -302,8 +394,10 @@ class FloatingMonitorService : Service() {
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
-            val fixedWidth = minOf(dp(420), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
-            val fixedHeight = minOf(dp(390), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
+            val requestedWidth = uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)
+            val requestedHeight = uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)
+            val fixedWidth = minOf(dp(requestedWidth), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
+            val fixedHeight = minOf(dp(requestedHeight), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
                 x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
                     (screenWidth - fixedWidth).coerceAtLeast(0)
@@ -362,6 +456,7 @@ class FloatingMonitorService : Service() {
     }
 
     private fun refreshPanel() {
+        if (activeSubpage != null) return
         val p = panelContent ?: return
         val draft = composerInput?.text?.toString().orEmpty()
         val composerHadFocus = composerInput?.hasFocus() == true
@@ -412,7 +507,7 @@ class FloatingMonitorService : Service() {
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = rounded(Color.rgb(31, 37, 49), 10)
         }
-        val visibleEvents = eventHistory.toList().asReversed().take(12)
+        val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 18).coerceIn(5, 25))
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
                 text = "Menunggu komentar dan aktivitas LIVE…"
@@ -427,7 +522,7 @@ class FloatingMonitorService : Service() {
                 }
                 val item = TextView(this).apply {
                     text = event
-                    textSize = 10f
+                    textSize = uiPrefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)
                     setTextColor(if (index == 0) Color.WHITE else muted)
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -539,6 +634,8 @@ class FloatingMonitorService : Service() {
                             val maxHeight = (resources.displayMetrics.heightPixels - lp.y - dp(8)).coerceAtLeast(dp(260))
                             lp.width = (startWidth + (event.rawX - downX).toInt()).coerceIn(dp(280), maxWidth)
                             lp.height = (startHeight + (event.rawY - downY).toInt()).coerceIn(dp(260), maxHeight)
+                            uiPrefs.edit().putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt())
+                                .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt()).apply()
                             panel?.let { view -> runCatching { windowManager.updateViewLayout(view, lp) } }
                             return true
                         }
@@ -618,7 +715,16 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(12))
         }
-        build(body)
+        runCatching { build(body) }.onFailure { error ->
+            body.removeAllViews()
+            body.addView(TextView(this).apply {
+                text = "Panel gagal dibuka: ${error.message ?: "kesalahan tidak diketahui"}"
+                textSize = 11f
+                setTextColor(Color.rgb(240, 170, 110))
+                setPadding(0, dp(8), 0, dp(8))
+            })
+            Toast.makeText(this, "GEOZEN: panel ${title.lowercase(java.util.Locale.ROOT)} gagal dibuka.", Toast.LENGTH_LONG).show()
+        }
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -968,12 +1074,19 @@ class FloatingMonitorService : Service() {
             GeozenMusicAudio.setLevel(this, safeLevel)
             return
         }
-        startService(
-            Intent(this, LiveBroadcastService::class.java)
-                .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
-        )
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true)) {
+            runCatching {
+                startService(
+                    Intent(this, LiveBroadcastService::class.java)
+                        .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
+                )
+            }.onFailure {
+                Toast.makeText(this, "Gagal menerapkan volume: ${it.message ?: "error"}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun updatePanelMetrics() {
@@ -1039,6 +1152,10 @@ class FloatingMonitorService : Service() {
                         pendingHostSkip = false
                         sendRelayCommand("host_skip")
                     }
+                    if (pendingHostClear) {
+                        pendingHostClear = false
+                        sendRelayCommand("host_clear")
+                    }
                     refreshPanel()
                 }
             }
@@ -1089,6 +1206,7 @@ class FloatingMonitorService : Service() {
         val sent = relaySocket?.send(packet.toString()) == true
         if (!sent) {
             if (event == "host_skip") pendingHostSkip = true
+            if (event == "host_clear") pendingHostClear = true
             connectEventRelay()
         }
     }
@@ -1121,7 +1239,7 @@ class FloatingMonitorService : Service() {
                     }
                     eventHistory.addLast(formatLiveEvent(item))
                 }
-                while (eventHistory.size > 20) eventHistory.removeFirst()
+                while (eventHistory.size > 50) eventHistory.removeFirst()
                 latestEvent = eventHistory.lastOrNull() ?: "Belum ada event LIVE."
                 refreshPanel()
             }
@@ -1159,9 +1277,15 @@ class FloatingMonitorService : Service() {
                     if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
                 }
                 latestEvent = formatLiveEvent(data)
+                getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE).edit()
+                    .putString("latest_event", latestEvent)
+                    .putString("latest_event_type", type)
+                    .putString("latest_event_payload", data.toString())
+                    .putLong("updated_at", System.currentTimeMillis())
+                    .apply()
                 eventHistory.addLast(latestEvent)
-                while (eventHistory.size > 20) eventHistory.removeFirst()
-                showEventPopup(latestEvent)
+                while (eventHistory.size > 50) eventHistory.removeFirst()
+                showEventPopup(latestEvent, type)
                 refreshPanel()
             }
             "live_stats" -> {
@@ -1200,32 +1324,47 @@ class FloatingMonitorService : Service() {
      * Shows a short event toast beside the bubble even while the monitor panel
      * is collapsed. This is intentionally independent from the broadcast state.
      */
-    private fun showEventPopup(message: String) {
+    private fun showEventPopup(message: String, eventType: String) {
+        if (!uiPrefs.getBoolean("popup_enabled", true)) return
+        val categoryEnabled = when (eventType.lowercase()) {
+            "comment" -> uiPrefs.getBoolean("popup_comment_enabled", true)
+            "gift", "gift_combo" -> uiPrefs.getBoolean("popup_gift_enabled", true)
+            "follow" -> uiPrefs.getBoolean("popup_follow_enabled", true)
+            else -> true
+        }
+        if (!categoryEnabled) return
         val text = message.take(180)
+        val popupOpacity = uiPrefs.getFloat("popup_opacity", 1f).coerceIn(.35f, 1f)
+        val popupBgAlpha = (255 * uiPrefs.getFloat("popup_background_alpha", .94f).coerceIn(.35f, 1f)).toInt()
+        val popupWidth = uiPrefs.getInt("popup_width_dp", 230).coerceIn(160, 340)
+        val popupTextSize = uiPrefs.getFloat("popup_text_sp", 11f).coerceIn(9f, 18f)
         val current = eventPopup
         if (current == null) {
             val view = TextView(this).apply {
                 this.text = text
-                textSize = 11f
+                textSize = popupTextSize
                 setTextColor(Color.WHITE)
                 setPadding(dp(14), dp(11), dp(14), dp(11))
                 maxLines = 3
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(43, 50, 66), Color.rgb(20, 25, 36))
+                    intArrayOf(
+                        Color.argb(popupBgAlpha, 43, 50, 66),
+                        Color.argb(popupBgAlpha, 20, 25, 36)
+                    )
                 ).apply {
                     cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), Color.rgb(226, 190, 111))
+                    setStroke(dp(1), Color.argb(popupBgAlpha, 226, 190, 111))
                 }
                 elevation = dp(14).toFloat()
                 alpha = 0f
                 translationX = dp(16).toFloat()
             }
             val anchor = bubbleParams
-            val popupParams = params(dp(230), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            val popupParams = params(dp(popupWidth), WindowManager.LayoutParams.WRAP_CONTENT).apply {
                 x = ((anchor?.x ?: dp(18)) + dp(60)).coerceAtMost(
-                    (resources.displayMetrics.widthPixels - dp(240)).coerceAtLeast(0)
+                    (resources.displayMetrics.widthPixels - dp(popupWidth + 10)).coerceAtLeast(0)
                 )
                 y = (anchor?.y ?: dp(260)) + dp(4)
             }
@@ -1242,7 +1381,7 @@ class FloatingMonitorService : Service() {
             current.animate().scaleX(1.025f).scaleY(1.025f).setDuration(80)
                 .withEndAction { current.animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
         }
-        eventPopup?.animate()?.alpha(1f)?.translationX(0f)?.setDuration(220)
+        eventPopup?.animate()?.alpha(popupOpacity)?.translationX(0f)?.setDuration(220)
             ?.setInterpolator(android.view.animation.DecelerateInterpolator())?.start()
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = Runnable {
@@ -1252,7 +1391,7 @@ class FloatingMonitorService : Service() {
             }
             eventPopup = null
             popupDismissTask = null
-        }.also { mainHandler.postDelayed(it, 3500) }
+        }.also { mainHandler.postDelayed(it, uiPrefs.getInt("popup_duration_sec", 4).coerceIn(1, 12) * 1000L) }
     }
 
     private fun removeViews() {
@@ -1310,6 +1449,7 @@ class FloatingMonitorService : Service() {
     companion object {
         const val ACTION_HIDE = "com.geozen.live.action.HIDE_MONITOR"
         const val ACTION_HOST_SKIP = "com.geozen.live.action.HOST_SKIP"
+        const val ACTION_HOST_CLEAR = "com.geozen.live.action.HOST_CLEAR"
         const val ACTION_SHOW = "com.geozen.live.action.SHOW_MONITOR"
         private const val CHANNEL_ID = "geozen_floating_monitor"
         private const val NOTIFICATION_ID = 4203

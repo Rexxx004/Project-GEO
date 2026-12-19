@@ -2,9 +2,9 @@
 
 Node.js sidecar implementing the first backend slice of the proposed architecture:
 
-- TikTok LIVE chat listener (`tiktok-live-connector` 2.6.0)
+- Authenticated native TikTok LIVE event ingestion from the Android app using `jwdeveloper/TikTokLiveJava`
 - `!play` as the primary request command, with aliases `!req`, `!request`, `!lagu`, `!song`, and `!sr`
-- YouTube search metadata via `yt-search` 2.13.1
+- Audius track search and stream URLs for tracks marked streamable
 - FIFO queue, duplicate checks, and a 20-item limit
 - Socket.IO queue broadcasts and host controls
 - Realtime LIVE event relay: comments, gifts, follows, shares, joins, likes, viewer snapshots, questions, subscriptions, emotes, and social events
@@ -19,17 +19,31 @@ Requires Node.js 20+.
 cd backend/song-request
 npm install
 cp .env.example .env
-# Set TIKTOK_USERNAME, GEOZEN_SONG_REQUEST_TOKEN, and GEOZEN_OAUTH_BASE_URL in .env
+# Configure the required environment values below, then:
 npm start
 ```
+
+Required configuration:
+- `GEOZEN_SONG_REQUEST_TOKEN`: random secret of at least 32 characters. Keep it only in the backend environment.
+- `GEOZEN_OAUTH_BASE_URL`: GEOZEN Cloudflare Worker base URL.
+- `GEOZEN_CLOUDFLARE_RELAY_URL`: same Worker base URL; the backend appends `/v1/internal/live/event`.
+- `GEOZEN_CLOUDFLARE_RELAY_SECRET`: must match the Worker secret binding `RELAY_INGEST_SECRET`; do not put it in the Android app.
+- `GEOZEN_TIKTOK_OPEN_ID`: optional fallback Open ID; native event ingestion refreshes the active Open ID from the validated GEOZEN session.
+
+Optional configuration:
+- `GEOZEN_COMMAND_MODERATORS`: comma-separated TikTok usernames allowed to use host controls alongside the host and followers.
+- `AUDIOUS_API_KEY`: optional Audius API key.
+- `CORS_ORIGINS`: comma-separated browser origins, if a browser client is used.
+
+This service is a persistent Node.js sidecar. A Cloudflare Worker alone does not run this long-lived TikTok listener. Keep the backend environment variables private; never commit `.env` or paste secrets into chat.
 
 Use a random token of at least 32 characters. Do not commit `.env` or share the token in chat.
 
 ## HTTP API
 
-All routes except `GET /health` require `Authorization: Bearer <GEOZEN_SONG_REQUEST_TOKEN>`.
+Host-control routes require `Authorization: Bearer <GEOZEN_SONG_REQUEST_TOKEN>`. `POST /api/native-event` instead requires a valid GEOZEN TikTok session token, which the backend verifies against the OAuth Worker.
 
-- `GET /api/state` (includes latest event history and viewer/like stats)
+- `POST /api/native-event` (authenticated native TikTokLiveJava event ingestion)\n- `GET /api/state` (includes latest event history and viewer/like stats)
 - `GET /api/events?limit=50`
 - `GET /api/search?q=<query>`
 - `POST /api/request` with JSON `{"query":"song title","requester":"host"}`
@@ -39,14 +53,15 @@ All routes except `GET /health` require `Authorization: Bearer <GEOZEN_SONG_REQU
 
 Socket.IO clients authenticate with `auth: { token }`. The backend accepts the server host token for host tools, or a GEOZEN TikTok session token validated against `GEOZEN_OAUTH_BASE_URL` (`/v1/tiktok/session`) for Android clients. Set that URL to the Cloudflare Worker base URL. The OAuth session validation request is made server-to-server with a five-second timeout; invalid or expired sessions are rejected. The Android session token is never replaced by the server host token. Events: `queue_update`, `live_event`, `live_stats`, `song_request_accepted`, and `song_request_rejected`. Host events: `host_skip`, `host_delete`, and `host_clear`.
 
-## Playback boundary
+## Playback
 
-The LIVE event relay uses `tiktok-live-connector` to observe public LIVE room events for the configured `TIKTOK_USERNAME`; it does not yet derive that username from GEOZEN TikTok OAuth. Viewer counts come from room-user snapshots, not member-join counts. This unofficial connector is subject to protocol changes and events may be absent in some rooms. Sending chat messages is not implemented in this service.\n\nThis service returns YouTube search metadata and video IDs. It does not extract audio URLs, download tracks, bypass DRM, or hide an embedded YouTube player. YouTube's embedded player must comply with its display and playback policies. An Android audio-only full-track player is a separate integration and requires a source/API that expressly permits that playback. Until that is integrated, this backend handles search and queue only; it does not claim YouTube tracks are already playing inside GEOZEN.
+The backend searches Audius tracks through the Audius API, filters out tracks that are not streamable or exceed the configured ten-minute limit, and returns the track metadata plus the Audius stream URL. The Android app consumes that URL with its internal AndroidX Media3 ExoPlayer; playback does not rely on YouTube Music Web. Availability depends on Audius track rights, streamability, and network access. This does not download tracks or bypass DRM.
 
-## TikTok connector caveat
+The Android app runs TikTokLiveJava using the public LIVE username configured in GEOZEN Settings. It forwards normalized events to `POST /api/native-event` using its encrypted OAuth session token; the backend validates that session before publishing events, handling song commands, and relaying updates. The event listener is separate from the Android RTMP broadcast engine.
 
-`tiktok-live-connector` is an unofficial reverse-engineered client, not an official TikTok API. TikTok protocol changes can break it. The package is AGPL-3.0-only; review its license obligations before distributing a combined derivative service.
+## TikTokLiveJava caveat
 
+TikTokLiveJava is an MIT-licensed, unofficial reverse-engineered client for TikTok's internal Webcast service. It is not an official TikTok API; protocol changes may require library updates. The legacy Node.js TikTok connector is no longer used by this service.
 
 ## Server-side custom webhook delivery
 
