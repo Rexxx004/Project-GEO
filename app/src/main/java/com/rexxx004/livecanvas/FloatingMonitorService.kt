@@ -86,7 +86,6 @@ class FloatingMonitorService : Service() {
     private var bitrateLabel: TextView? = null
     private var relayLabel: TextView? = null
     private var listenerLabel: TextView? = null
-    private var monitorDialog: android.app.AlertDialog? = null
     private var monitorRefreshTask: Runnable? = null
     private var composerInput: EditText? = null
     private var lastPanelStatus: String? = null
@@ -177,13 +176,9 @@ class FloatingMonitorService : Service() {
                 nativeReceiverRegistered = true
             }
         }
-        val liveUsername = getSharedPreferences(TikTokLiveListenerService.PREFS, Context.MODE_PRIVATE)
-            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty().trim()
-        if (liveUsername.isNotBlank()) {
-            val listenerIntent = Intent(this, TikTokLiveListenerService::class.java)
-                .setAction(TikTokLiveListenerService.ACTION_START)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(listenerIntent) else startService(listenerIntent)
-        }
+        val listenerIntent = Intent(this, TikTokLiveListenerService::class.java)
+            .setAction(TikTokLiveListenerService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(listenerIntent) else startService(listenerIntent)
         connectEventRelay()
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
@@ -571,7 +566,7 @@ class FloatingMonitorService : Service() {
         }
         val input = EditText(this).apply {
             setText(draft)
-            hint = "Ketik komentar (pengiriman belum tersedia)…"
+            hint = "Draft komentar saja; belum bisa dikirim…"
             textSize = 10f
             setTextColor(Color.WHITE)
             setHintTextColor(muted)
@@ -583,19 +578,13 @@ class FloatingMonitorService : Service() {
         }
         composer.addView(input, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(7) })
         composer.addView(TextView(this).apply {
-            text = "KIRIM"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+            text = "SALIN"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(20, 24, 33))
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = rounded(gold, 18)
             setOnClickListener {
-                if (input.text.isNotBlank()) {
-                    android.app.AlertDialog.Builder(this@FloatingMonitorService)
-                        .setTitle("Pengiriman komentar belum tersedia")
-                        .setMessage("Relay GEOZEN saat ini hanya menerima event komentar dari TikTok. Belum ada endpoint resmi/terotorisasi untuk mengirim komentar sebagai host, jadi pesan tidak akan diklaim terkirim.")
-                        .setPositiveButton("OK", null)
-                        .show()
-                }
+                if (input.text.isNotBlank()) copyToClipboard(input.text.toString())
             }
         })
         composerInput = input
@@ -976,11 +965,15 @@ class FloatingMonitorService : Service() {
         panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
     }
     private fun showPauseNotice() {
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Jeda LIVE belum didukung")
-            .setMessage("Engine RTMP GEOZEN saat ini tidak menyediakan pause/resume untuk sesi siaran. Memutus lalu menyambungkan ulang berisiko mengakhiri sesi TikTok, jadi tombol ini tidak akan berpura-pura menjeda LIVE. Untuk jeda sementara, lu bisa mute kanal audio dari Mixer; video tetap berjalan.")
-            .setPositiveButton("Mengerti", null)
-            .show()
+        openSubpage("pause-unavailable", "JEDA LIVE") { body ->
+            body.addView(TextView(this).apply {
+                text = "Engine RTMP GEOZEN belum menyediakan pause/resume. Memutus lalu menyambungkan ulang berisiko mengakhiri sesi TikTok, jadi tombol ini tidak berpura-pura menjeda LIVE. Untuk jeda sementara, mute kanal audio dari Mixer; video tetap berjalan."
+                textSize = 12f
+                setTextColor(Color.LTGRAY)
+                setPadding(0, dp(8), 0, dp(12))
+            })
+            body.addView(subpageActionButton("Mengerti") { navigateBack() }, matchWrap())
+        }
     }
 
     private fun confirmEndLive() {
@@ -989,20 +982,25 @@ class FloatingMonitorService : Service() {
             Toast.makeText(this, "Tidak ada sesi LIVE aktif.", Toast.LENGTH_SHORT).show()
             return
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Akhiri LIVE?")
-            .setMessage("Siaran akan dihentikan dan koneksi output akan diputus.")
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Akhiri LIVE") { _, _ ->
+        openSubpage("confirm-end-live", "AKHIRI LIVE?") { body ->
+            body.addView(TextView(this).apply {
+                text = "Siaran akan dihentikan dan koneksi output akan diputus."
+                textSize = 12f
+                setTextColor(Color.LTGRAY)
+                setPadding(0, dp(8), 0, dp(12))
+            })
+            body.addView(subpageActionButton("Batal") { navigateBack() }, matchWrap())
+            body.addView(subpageActionButton("Akhiri LIVE", Color.rgb(235, 98, 98)) {
                 runCatching {
                     startService(Intent(this, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
                 }.onSuccess {
                     Toast.makeText(this, "Perintah akhiri LIVE dikirim.", Toast.LENGTH_SHORT).show()
+                    navigateBack()
                 }.onFailure { error ->
                     Toast.makeText(this, "Gagal mengakhiri LIVE: " + (error.message ?: "error"), Toast.LENGTH_LONG).show()
                 }
-            }
-            .show()
+            }, matchWrap())
+        }
     }
     private fun showMonitorDashboard() {
         openSubpage("monitor", "LIVE TECHNICAL MONITOR") { body ->
@@ -1054,6 +1052,18 @@ class FloatingMonitorService : Service() {
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+
+    private fun subpageActionButton(label: String, color: Int = Color.rgb(224, 177, 90), action: () -> Unit) =
+        TextView(this).apply {
+            text = label
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(20, 24, 33))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = rounded(color, 10)
+            setOnClickListener { action() }
+        }
 
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1537,8 +1547,6 @@ class FloatingMonitorService : Service() {
         popupDismissTask = null
         monitorRefreshTask?.let(mainHandler::removeCallbacks)
         monitorRefreshTask = null
-        monitorDialog?.dismiss()
-        monitorDialog = null
         eventPopup?.let { runCatching { windowManager.removeView(it) } }
         eventPopup = null
         panel?.let { runCatching { windowManager.removeView(it) } }

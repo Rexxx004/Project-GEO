@@ -62,18 +62,13 @@ internal class OverlayCanvasRenderer(
         val presetIndex = setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.length() - 1)
         val preset = presets.optJSONObject(presetIndex) ?: return
         val layers = preset.optJSONArray("layers") ?: return
-        val hasScreenCapture = (0 until layers.length()).any { index ->
-            val layer = layers.optJSONObject(index) ?: return@any false
-            layer.optBoolean("visible", true) &&
-                layer.optString("type") in listOf("Screen Capture", "Game Capture")
-        }
 
         for (index in 0 until layers.length()) {
             val layer = layers.optJSONObject(index) ?: continue
             if (!layer.optBoolean("visible", true)) continue
             val type = layer.optString("type", "Text")
             if (type == "Screen Capture" || type == "Game Capture") continue
-            if (type == "Background" && hasScreenCapture) continue
+            if (type == "Background") continue
 
             val x = layer.optDouble("x", 0.08).toFloat().coerceIn(0f, 1f)
             val y = layer.optDouble("y", 0.12).toFloat().coerceIn(0f, 1f)
@@ -138,7 +133,7 @@ internal class OverlayCanvasRenderer(
                 liveAlertViews.add(it to JSONObject(layer.toString()))
             }
             "Music Widget" -> createMusicWidget(layer)
-            "Camera" -> placeholder("CAMERA SOURCE")
+            "Camera" -> null
             "Background" -> View(context).apply {
                 background = layerBackground(layer)
             }
@@ -168,7 +163,9 @@ internal class OverlayCanvasRenderer(
                 marqueeRepeatLimit = -1
                 isSelected = true
             }
-            if (layer.optBoolean("textShadow", false)) {
+            if (layer.optBoolean("textOutline", false)) {
+                setShadowLayer(dp(1).toFloat(), 0f, 0f, Color.BLACK)
+            } else if (layer.optBoolean("textShadow", false)) {
                 setShadowLayer(dp(3).toFloat(), 1f, 1f, Color.BLACK)
             }
             applyLayerBackground(layer, this)

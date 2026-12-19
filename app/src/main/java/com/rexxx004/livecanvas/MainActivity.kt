@@ -171,7 +171,7 @@ private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private var Muted by mutableStateOf(Color(0xFF929DB0))
 private var UiText by mutableStateOf(Color.White)
-private val sourceTypes = listOf("Screen Capture", "Game Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
+private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -705,10 +705,6 @@ private fun GeoApp(
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    var liveUsername by remember {
-        mutableStateOf(context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty())
-    }
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
     var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
@@ -732,12 +728,7 @@ private fun GeoApp(
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1350); splashVisible = false }
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
-    val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        setupPrefs.edit()
-            .putBoolean("camera_granted", grants[android.Manifest.permission.CAMERA] == true)
-            .putBoolean("microphone_granted", grants[android.Manifest.permission.RECORD_AUDIO] == true)
-            .putBoolean("notifications_granted", Build.VERSION.SDK_INT < 33 || grants["android.permission.POST_NOTIFICATIONS"] == true)
-            .apply()
+    val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         permissionRefreshKey++
     }
     LaunchedEffect(splashVisible, setupComplete) {
@@ -1710,36 +1701,24 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(if (selectedLanguage == "en") "TikTok LIVE event listener" else "Listener event TikTok LIVE", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text(if (selectedLanguage == "en") "Enter the LIVE account handle that GEOZEN should listen to. This is the public @username, not the OAuth display name." else "Masukkan username akun TikTok yang sedang LIVE dan ingin dipantau. Gunakan username publik, bukan nama tampilan OAuth.", color = Muted, fontSize = 10.sp)
-                                OutlinedTextField(
-                                    value = liveUsername,
-                                    onValueChange = { liveUsername = it.trim().removePrefix("@") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    label = { Text(if (selectedLanguage == "en") "TikTok LIVE username" else "Username TikTok LIVE") },
-                                    placeholder = { Text("contoh: username_kamu") }
+                                Text(if (selectedLanguage == "en") "TikTok LIVE server listener" else "Listener TikTok LIVE di server", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (selectedLanguage == "en") "TikTokLiveJava runs on the GEOZEN backend. This device only checks its connection status; the target account is configured on the server. TikTok sandbox OAuth does not grant LIVE event access."
+                                    else "TikTokLiveJava berjalan di backend GEOZEN. Aplikasi ini hanya memeriksa status koneksi; akun target diatur pada server. OAuth TikTok mode sandbox tidak memberi akses ke event LIVE.",
+                                    color = Muted, fontSize = 10.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     Button(onClick = {
-                                        val handle = liveUsername.trim().removePrefix("@")
-                                        if (handle.isBlank()) {
-                                            Toast.makeText(context, "Isi username TikTok LIVE terlebih dahulu.", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
-                                                .edit().putString(TikTokLiveListenerService.KEY_USERNAME, handle).apply()
-                                            if (android.provider.Settings.canDrawOverlays(context)) {
-                                                val monitorIntent = Intent(context, FloatingMonitorService::class.java)
-                                                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(monitorIntent) else context.startService(monitorIntent)
-                                            }
-                                            val serviceIntent = Intent(context, TikTokLiveListenerService::class.java)
-                                                .setAction(TikTokLiveListenerService.ACTION_START)
-                                                .putExtra(TikTokLiveListenerService.EXTRA_USERNAME, handle)
-                                            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
-                                            Toast.makeText(context, "Listener TikTok LIVE dimulai untuk @$handle.", Toast.LENGTH_SHORT).show()
+                                        val serviceIntent = Intent(context, TikTokLiveListenerService::class.java)
+                                            .setAction(TikTokLiveListenerService.ACTION_START)
+                                        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
+                                        if (android.provider.Settings.canDrawOverlays(context)) {
+                                            val monitorIntent = Intent(context, FloatingMonitorService::class.java)
+                                            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(monitorIntent) else context.startService(monitorIntent)
                                         }
+                                        Toast.makeText(context, "Pemantauan status listener server dimulai.", Toast.LENGTH_SHORT).show()
                                     }, modifier = Modifier.weight(1f)) {
-                                        Text(if (selectedLanguage == "en") "Start listener" else "Mulai listener")
+                                        Text(if (selectedLanguage == "en") "Monitor status" else "Pantau status")
                                     }
                                     OutlinedButton(onClick = {
                                         context.startService(Intent(context, TikTokLiveListenerService::class.java).setAction(TikTokLiveListenerService.ACTION_STOP))
@@ -2616,8 +2595,12 @@ private fun Editor(
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
-                    layers.asReversed().forEach { layer -> if (layer.visible) {
+                    (layers.filter { it.type == "Background" || it.type == "Screen Capture" || it.type == "Game Capture" } +
+                        layers.filterNot { it.type == "Background" || it.type == "Screen Capture" || it.type == "Game Capture" })
+                        .forEach { layer -> if (layer.visible || layer.type == "Screen Capture" || layer.type == "Game Capture") {
                         val isBackground = layer.type == "Background"
+                        val isCaptureSource = layer.type == "Screen Capture" || layer.type == "Game Capture"
+                        val isCanvasBase = isBackground || isCaptureSource
                         val layerShape = when {
                             layer.type == "Camera" && layer.cameraShape == "Circle" -> androidx.compose.foundation.shape.CircleShape
                             layer.type == "Camera" && layer.cameraShape == "Rounded" -> RoundedCornerShape(18.dp)
@@ -2629,18 +2612,18 @@ private fun Editor(
                             color = if (isBackground) backgroundStart else Color.Transparent,
                             shape = layerShape,
                             modifier = Modifier
-                                .then(if (isBackground) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
+                                .then(if (isCanvasBase) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
                                     .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
-                                .then(if (!isBackground && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
+                                .then(if (!isCanvasBase && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
                                 .then(if (layer.type == "Image / Logo" && layer.borderWidth > 0f) Modifier.border(
                                     layer.borderWidth.coerceIn(0f, 12f).dp,
                                     runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
                                     layerShape
                                 ) else Modifier)
                                 .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
-                                .pointerInput(layer.id, cw, ch, layer.locked, layer.width, layer.height) {
-                                    if (!layer.locked && !isBackground) detectDragGestures(
+                                .pointerInput(layer.id, cw, ch, layer.locked) {
+                                    if (!layer.locked && !isCanvasBase) detectDragGestures(
                                         onDragStart = { checkpoint() },
                                         onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
                                         onDragCancel = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false }
@@ -2682,12 +2665,12 @@ private fun Editor(
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp), maxLines = 5)
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
                                 "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
-                                "Camera" -> SourcePlaceholder("CAMERA SOURCE", "Preview kamera belum tersambung.")
+                                "Camera" -> SourcePlaceholder("CAMERA UNAVAILABLE", "Camera source belum didukung pada output LIVE.")
                                 "Screen Capture", "Game Capture" -> {
                                     Image(
                                         painter = painterResource(R.drawable.game_capture_preview),
                                         contentDescription = "Ilustrasi 2D preview game untuk sumber capture",
-                                        contentScale = if (layer.captureFitMode == "Fill") ContentScale.Crop else ContentScale.Fit,
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -2703,11 +2686,11 @@ private fun Editor(
                                 }
                                 else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
                             }
-                            if (selected == layer.id && !layer.locked && !isBackground) {
+                            if (selected == layer.id && !layer.locked && !isCanvasBase) {
                                 Box(
                                     Modifier.align(Alignment.BottomEnd).padding(2.dp).size(22.dp)
                                         .background(Accent, RoundedCornerShape(3.dp))
-                                        .pointerInput(layer.id, cw, ch, layer.width, layer.height) {
+                                        .pointerInput(layer.id, cw, ch) {
                                             detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
                                                 change.consume()
                                                 val dx = drag.x / density / cw.value
@@ -2784,7 +2767,8 @@ private fun Editor(
                                         IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
                                         IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
                                         IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = i < layers.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }) { Icon(if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                                        val isCaptureSource = layer.type == "Screen Capture" || layer.type == "Game Capture"
+                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }, enabled = !isCaptureSource) { Icon(if (layer.visible || isCaptureSource) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
                                         IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
                                     }
                                 }
@@ -2871,41 +2855,22 @@ private fun Editor(
                                         OutlinedTextField(item.alertMessageTemplate, { item.alertMessageTemplate = it }, label = { Text("Template pesan alert") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                                         Text("Variabel template: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Isi variabel mengikuti data yang dikirim sumber event.", color = Muted, fontSize = 9.sp)
                                         SettingSlider("Minimum gift", item.minimumGiftValue, 1f, 10000f, { item.minimumGiftValue = it }, "coins", "Filter hanya berlaku bila nilai gift tersedia.")
-                                        EventSetting("Aktifkan suara alert", item.alertSoundEnabled, "Belum diputar sampai audio alert terhubung ke output LIVE.") { item.alertSoundEnabled = it }
-                                        SettingSlider("Volume alert", item.alertSoundVolume, 0f, 100f, { item.alertSoundVolume = it }, "%", "Level suara alert saat audio engine tersedia.")
+                                        Text("Alert suara belum didukung; GEOZEN hanya menampilkan alert visual.", color = Muted, fontSize = 9.sp)
                                         Text("Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Camera" -> {
-                                        OverlaySettingsGroup("Sumber Kamera", "Pilih kamera perangkat yang akan digunakan sebagai sumber.") {
-                                            ChoiceSetting("Kamera", item.cameraFacing, listOf("Front", "Back"), "Front memakai kamera depan; Back memakai kamera belakang.") { item.cameraFacing = it }
-                                            ChoiceSetting("Bentuk frame", item.cameraShape, listOf("Rectangle", "Circle", "Rounded"), "Pilih bentuk bingkai tampilan kamera.") { item.cameraShape = it }
-                                            ChoiceSetting("Frame rate target", item.cameraFps.toString(), listOf("15", "24", "30", "60"), "Pilihan akhir mengikuti kemampuan kamera dan encoder.") { item.cameraFps = it.toInt() }
-                                            EventSetting("Mirror kamera depan", item.cameraMirror, "Balik tampilan seperti cermin.") { item.cameraMirror = it }
-                                            SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
-                                            OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text("Warna border (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            Text("Izin kamera Android tetap diperlukan. Remote Camera dari HP kedua belum aktif dan membutuhkan pairing aman berbasis HTTPS/WebRTC.", color = Muted, fontSize = 9.sp)
-                                        }
+                                        Text("Camera source belum tersedia di engine siaran GEOZEN. Hapus layer ini atau gunakan Screen Capture untuk merekam gameplay.", color = Muted, fontSize = 10.sp)
                                     }
                                     "Browser Source" -> {
                                         OverlaySettingsGroup("Sumber Web", "Browser Source menampilkan halaman web atau widget pada canvas.") {
-                                            SettingSlider("Interval refresh", item.browserRefreshSeconds, 0f, 300f, { item.browserRefreshSeconds = it }, "s", "0 menonaktifkan refresh berkala; nilai lain memuat ulang halaman sesuai interval.")
-                                            EventSetting("Refresh saat diaktifkan", item.browserRefreshOnActivate, "Muat ulang saat layer kembali ditampilkan; perlu lifecycle WebView.") { item.browserRefreshOnActivate = it }
-                                            EventSetting("Hentikan saat disembunyikan", item.browserStopWhenHidden, "Menghemat resource; perlu lifecycle WebView.") { item.browserStopWhenHidden = it }
-                                            Text("Gunakan URL HTTPS. JavaScript dan DOM storage aktif pada WebView. Hindari memasukkan URL yang tidak dipercaya.", color = Muted, fontSize = 9.sp)
+                                            Text("Sumber web dimuat sebagai WebView selama siaran aktif. Gunakan hanya URL HTTPS tepercaya; JavaScript dan DOM storage aktif.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Screen Capture", "Game Capture" -> {
-                                        OverlaySettingsGroup("Posisi & Ukuran", "Gunakan tombol tengah untuk merapikan posisi layer.") {
-                                            SettingSlider("Lebar layer", item.width * 100f, 5f, 100f, { checkpoint(); item.width = it / 100f }, "%", "Lebar area sumber pada canvas.")
-                                            SettingSlider("Tinggi layer", item.height * 100f, 5f, 100f, { checkpoint(); item.height = it / 100f }, "%", "Tinggi area sumber pada canvas.")
-                                        }
-                                        OverlaySettingsGroup("Tampilan Capture", "Atur cara gambar layar mengisi area layer di canvas.") {
-                                            ChoiceSetting("Area tangkapan", item.captureArea, listOf("Seluruh layar"), "Tangkap seluruh tampilan perangkat, termasuk game dan elemen layar yang terlihat.") { checkpoint(); item.captureArea = it }
-                                            ChoiceSetting("Mode tampilan", item.captureFitMode, listOf("Fit", "Fill"), "Fit menampilkan seluruh gambar tanpa memotong. Fill memenuhi area layer tetapi sebagian tepi gambar bisa terpotong.") { checkpoint(); item.captureFitMode = it }
-                                            Text("Screen Capture dan Game Capture memakai sumber layar perangkat yang sama melalui izin MediaProjection Android. Area yang ditangkap adalah seluruh layar, bukan hanya satu aplikasi.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Sumber Capture", "Capture merupakan lapisan dasar output dan tidak bisa dipindah atau diubah ukurannya.") {
+                                            Text("Screen Capture dan Game Capture sama-sama mengambil seluruh layar perangkat melalui MediaProjection Android; tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung.", color = Muted, fontSize = 9.sp)
                                         }
                                         Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) { Text("Izinkan / perbarui izin capture") }
-                                        Text(if (item.type == "Game Capture") "Game Capture dibuat landscape 16:9, lebar dan rata tengah secara otomatis. Atur lebar/tinggi bila diperlukan." else "Screen Capture mengikuti seluruh layar perangkat. Preview ini hanya gambar contoh; capture asli berjalan saat LIVE.", color = Muted, fontSize = 9.sp)
                                     }
                                     "Image / Logo" -> {
                                         OverlaySettingsGroup("Gambar / Logo", "Pilih file gambar, lalu atur tampilannya.") {
@@ -2933,16 +2898,15 @@ private fun Editor(
                                         }
                                     }
                                     "Background" -> {
-                                        OverlaySettingsGroup("Background", "Atur warna atau gambar latar preset.") {
-                                            OutlinedTextField(item.backgroundColor, { item.backgroundColor = it }, label = { Text("Warna latar (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            OutlinedTextField(item.gradientEndColor, { item.gradientEndColor = it }, label = { Text("Warna gradasi akhir (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            ChoiceSetting("Gaya latar", item.imageFit, listOf("Solid", "Gradient"), "Solid memakai satu warna; Gradient memadukan dua warna.") { item.imageFit = it }
-                                            Text("Warna latar dan gradasi langsung terlihat di canvas preview.", color = Muted, fontSize = 9.sp)
-                                        }
+                                        Text("Background layer lama tidak dirender karena output GEOZEN selalu memakai capture layar sebagai dasar.", color = Muted, fontSize = 10.sp)
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
-                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Visible", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.visible, onCheckedChange = { checkpoint(); item.visible = it }) }
+                                val isCaptureSource = item.type == "Screen Capture" || item.type == "Game Capture"
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (isCaptureSource) "Capture selalu aktif" else "Visible", color = Color.White, modifier = Modifier.weight(1f))
+                                    Switch(checked = item.visible || isCaptureSource, enabled = !isCaptureSource, onCheckedChange = { checkpoint(); item.visible = it })
+                                }
                             }
                         }
                     }

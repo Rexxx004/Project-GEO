@@ -1,8 +1,8 @@
 # GEOZEN Song Request service
 
-Node.js sidecar implementing the first backend slice of the proposed architecture:
+Node.js relay and song-request service:
 
-- Authenticated native TikTok LIVE event ingestion from the Android app using `jwdeveloper/TikTokLiveJava`
+- Authenticated server-to-server TikTok LIVE event ingestion from the JVM TikTokLiveJava sidecar in `backend/tiktok-live-listener`
 - `!play` as the primary request command, with aliases `!req`, `!request`, `!lagu`, `!song`, and `!sr`
 - Audius track search and stream URLs for tracks marked streamable
 - FIFO queue, duplicate checks, and a 20-item limit
@@ -43,7 +43,10 @@ Use a random token of at least 32 characters. Do not commit `.env` or share the 
 
 Host-control routes require `Authorization: Bearer <GEOZEN_SONG_REQUEST_TOKEN>`. `POST /api/native-event` instead requires a valid GEOZEN TikTok session token, which the backend verifies against the OAuth Worker.
 
-- `POST /api/native-event` (authenticated native TikTokLiveJava event ingestion)\n- `GET /api/state` (includes latest event history and viewer/like stats)
+- `POST /internal/native-event` and `POST /internal/native-status` (private server-to-server TikTokLiveJava sidecar ingress; require the host token)
+- `POST /api/native-event` (optional event ingress authenticated with a valid GEOZEN TikTok session)
+- `GET /health` (listener and relay health)
+- `GET /api/state` (includes latest event history and viewer/like stats)
 - `GET /api/events?limit=50`
 - `GET /api/search?q=<query>`
 - `POST /api/request` with JSON `{"query":"song title","requester":"host"}`
@@ -57,7 +60,7 @@ Socket.IO clients authenticate with `auth: { token }`. The backend accepts the s
 
 The backend searches Audius tracks through the Audius API, filters out tracks that are not streamable or exceed the configured ten-minute limit, and returns the track metadata plus the Audius stream URL. The Android app consumes that URL with its internal AndroidX Media3 ExoPlayer; playback does not rely on YouTube Music Web. Availability depends on Audius track rights, streamability, and network access. This does not download tracks or bypass DRM.
 
-The Android app runs TikTokLiveJava using the public LIVE username configured in GEOZEN Settings. It forwards normalized events to `POST /api/native-event` using its encrypted OAuth session token; the backend validates that session before publishing events, handling song commands, and relaying updates. The event listener is separate from the Android RTMP broadcast engine.
+The JVM sidecar runs TikTokLiveJava using the backend's `TIKTOK_USERNAME` environment variable and forwards normalized events to the private `/internal/native-event` endpoint with the host token. The Android app does not open a TikTok Webcast connection; its listener service polls `/health` so the app and floating monitor can show backend listener status. This event listener remains separate from the Android RTMP broadcast engine.
 
 ## TikTokLiveJava caveat
 

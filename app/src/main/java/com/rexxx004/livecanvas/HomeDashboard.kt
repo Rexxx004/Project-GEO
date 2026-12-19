@@ -102,7 +102,7 @@ fun HomeDashboard(
                         if (outputPreview.none { it.visible }) {
                             Text(if (language == "en") "No visible overlay layers" else "Belum ada layer overlay yang terlihat", color = HomeMuted, fontSize = 8.sp, modifier = Modifier.align(Alignment.Center))
                         } else {
-                            outputPreview.filter { it.visible }.forEach { item ->
+                            outputPreview.filter { it.visible || it.type == "Screen Capture" || it.type == "Game Capture" }.forEach { item ->
                                 val left = (canvasWidth * item.x.coerceIn(0f, 1f)).coerceAtMost(canvasWidth - 2.dp)
                                 val top = (canvasHeight * item.y.coerceIn(0f, 1f)).coerceAtMost(canvasHeight - 2.dp)
                                 val itemWidth = (canvasWidth * item.width.coerceIn(.01f, 1f)).coerceAtLeast(5.dp).coerceAtMost(canvasWidth)
@@ -132,7 +132,7 @@ fun HomeDashboard(
                                                 "LIVE Alert" -> if (testEvent.isNotBlank() && !testEvent.startsWith("Belum")) testEvent else "LIVE ALERT • Preview"
                                                 "Image / Logo" -> if (language == "en") "IMAGE / LOGO" else "GAMBAR / LOGO"
                                                 "Browser Source" -> "WEB SOURCE"
-                                                "Camera" -> "CAMERA SOURCE"
+                                                "Camera" -> "CAMERA UNAVAILABLE"
                                                 else -> item.type.uppercase()
                                             }
                                             Text(
@@ -300,25 +300,6 @@ private fun StatusLine(label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = HomeMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Text(value, color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-fun FirstLaunchSetup(onGrant: (List<String>) -> Unit, onContinue: () -> Unit) {
-    val permissions = buildList {
-        add(android.Manifest.permission.RECORD_AUDIO)
-        add(android.Manifest.permission.CAMERA)
-        if (android.os.Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
-    }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0F16)).padding(22.dp), contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("GEOZEN", color = HomeAccent, fontSize = 27.sp, fontWeight = FontWeight.Black)
-            Text("Persiapan awal", color = HomeText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Text("Izin mikrofon, kamera, dan notifikasi digunakan oleh fitur terkait. Izin screen capture dan tampil di atas aplikasi lain akan diminta saat fitur tersebut digunakan.", color = HomeMuted, fontSize = 12.sp)
-            Button(onClick = { onGrant(permissions) }, modifier = Modifier.fillMaxWidth()) { Text("Minta izin yang diperlukan") }
-            OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Lanjutkan tanpa semua izin") }
-            Text("Izin yang ditolak bisa diminta lagi saat fitur terkait digunakan.", color = HomeMuted, fontSize = 10.sp)
-        }
     }
 }
 

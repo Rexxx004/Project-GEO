@@ -141,9 +141,6 @@ class TikTokLiveListenerService : Service() {
         const val ACTION_START = "com.geozen.live.TIKTOK_LISTENER_START"
         const val ACTION_STOP = "com.geozen.live.TIKTOK_LISTENER_STOP"
         const val ACTION_STATUS = "com.geozen.live.TIKTOK_LISTENER_STATUS"
-        const val EXTRA_USERNAME = "username"
-        const val PREFS = "geozen_tiktok_auth"
-        const val KEY_USERNAME = "live_username"
         private const val CHANNEL_ID = "geozen_tiktok_listener"
         private const val NOTIFICATION_ID = 4102
         private const val POLL_INTERVAL_MS = 5_000L

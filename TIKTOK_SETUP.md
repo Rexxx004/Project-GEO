@@ -1,7 +1,7 @@
 # GEOZEN — TikTok Login Kit setup
 
 ## Current state
-The Android project is prepared for the integration workflow, but TikTok sign-in is not active yet. The app must not display a connected state until the official SDK callback succeeds and the backend confirms the account session.
+The Android Login Kit flow and backend session integration are implemented in this repository. A connected state is shown only after the SDK callback succeeds and the backend confirms the account session. Deployment and TikTok Developer Portal status are managed outside this checkout.
 
 Android package: `com.geozen.live`  
 Minimum Android: API 26  
@@ -47,9 +47,9 @@ The login button stays disabled until all three public build settings are suppli
 
 Set these as GitHub repository **Actions Variables** (not secrets) under Settings → Secrets and variables → Actions → Variables. The workflow injects them into the APK. Do not place the TikTok Client Secret in GitHub Actions or Android; it belongs only in the Cloudflare Worker secret store.
 
-The Worker backend source is present but has **not been deployed**. The exact redirect URI cannot be finalized until a Cloudflare Worker hostname exists. Follow `backend/cloudflare-worker/README.md` to create D1, deploy the Worker, set its secrets, and configure Android App Links.
+The Worker source and Android integration are present. This checkout cannot establish whether a given Worker deployment, D1 database, or Developer Portal configuration is currently active; use the configured Cloudflare hostname and the account's deployment dashboard to verify those. Follow `backend/cloudflare-worker/README.md` for the expected bindings, secrets, redirect URI, and App Links configuration.
 
-Before TikTok login can be tested end-to-end, complete the Developer Portal app registration, Login Kit approval/configuration, redirect URI, and signing fingerprint registration. A green Android build alone does not mean TikTok OAuth is live.
+End-to-end TikTok login still depends on the Developer Portal app registration, Login Kit approval/configuration, redirect URI, signing fingerprint registration, and a reachable Worker deployment. A green Android build alone does not mean TikTok OAuth is live.
 
 These values are intentionally not fabricated or hardcoded. Login Kit only authenticates the account; starting a LIVE from GEOZEN still requires a separate official TikTok LIVE publishing capability and account/app approval.
 
@@ -103,7 +103,7 @@ It includes:
 - `POST /v1/tiktok/logout` to revoke a GEOZEN session.
 - Deployment and secret setup steps in the backend README.
 
-The Worker is source code only at this stage. It is **not deployed**, and GEOZEN Android is not yet wired to it. Deployment requires a Cloudflare account, a D1 database, a Worker URL/custom domain, TikTok Client Key/Secret, a registered HTTPS App Link, and Android signing fingerprints. Never commit the TikTok Client Secret or token-encryption key.
+The Android app is wired to this Worker API, but the live deployment state must be verified in the Cloudflare account. Deployment requires a Cloudflare Worker and D1 database, a Worker URL/custom domain, TikTok Client Key/Secret, a registered HTTPS App Link, and Android signing fingerprints. Never commit the TikTok Client Secret or token-encryption key.
 
 ## LIVE access routes — actual desktop application actions
 
