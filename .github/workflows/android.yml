@@ -65,11 +65,12 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+
+      - name: Verify Gradle Wrapper
+        run: ./gradlew --version
 
       - name: Run audio mixer unit tests
-        run: gradle testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
 
       - name: Build debug APK
         env:
@@ -78,14 +79,14 @@ jobs:
           GEOZEN_OAUTH_BASE_URL: ${{ vars.GEOZEN_OAUTH_BASE_URL }}
           GEOZEN_LIVE_RELAY_URL: ${{ vars.GEOZEN_LIVE_RELAY_URL }}
         run: |
-          gradle assembleDebug \
+          ./gradlew :app:assembleDebug \
             -PTIKTOK_CLIENT_KEY="$TIKTOK_CLIENT_KEY" \
             -PTIKTOK_REDIRECT_URI="$TIKTOK_REDIRECT_URI" \
             -PGEOZEN_OAUTH_BASE_URL="$GEOZEN_OAUTH_BASE_URL" \
             -PGEOZEN_LIVE_RELAY_URL="$GEOZEN_LIVE_RELAY_URL"
 
       - name: Print Android signing fingerprints
-        run: gradle signingReport
+        run: ./gradlew :app:signingReport
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
