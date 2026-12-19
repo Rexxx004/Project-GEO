@@ -107,6 +107,7 @@ class TikTokLiveListenerService : Service() {
             "TikTokLikeEvent" -> "like"
             "TikTokQuestionEvent" -> "question"
             "TikTokSubscribeEvent" -> "subscribe"
+            "TikTokEmoteEvent" -> "emote"
             "TikTokRoomInfoEvent" -> "viewer"
             "TikTokConnectedEvent" -> "connected"
             "TikTokConnectingEvent" -> "connecting"
@@ -129,9 +130,9 @@ class TikTokLiveListenerService : Service() {
             putInt("giftCount", readNumber(event, "getCombo", "getRepeatCount", "getCount").coerceAtLeast(1))
             putLong("diamondCount", readNumber(gift, "getDiamondCost").toLong())
             putLong("likeCount", readNumber(event, "getLikes", "getLikeCount", "getCount").toLong())
-            putLong("viewerCount", readNumber(room, "getViewersCount").toLong())
-            putLong("likeTotal", readNumber(room, "getLikesCount").takeIf { it > 0 }?.toLong()
-                ?: readNumber(event, "getTotalLikes").toLong())
+            putLong("viewerCount", readLong(room, "getViewersCount"))
+            putLong("likeTotal", readLong(room, "getLikesCount").takeIf { it > 0L }
+                ?: readLong(event, "getTotalLikes"))
             putBoolean("isFollower", readBoolean(user, "isFollower"))
             putBoolean("isModerator", readBoolean(user, "isModerator"))
             putBoolean("isLiveHost", readBoolean(user, "isLiveHost"))
@@ -207,6 +208,9 @@ class TikTokLiveListenerService : Service() {
     private fun readNumber(target: Any?, vararg methods: String): Int =
         read(target, *methods).toIntOrNull() ?: 0
 
+    private fun readLong(target: Any?, vararg methods: String): Long =
+        read(target, *methods).toLongOrNull() ?: 0L
+
     private fun readBoolean(target: Any?, method: String): Boolean {
         if (target == null) return false
         return runCatching {
@@ -251,6 +255,6 @@ class TikTokLiveListenerService : Service() {
         private const val CHANNEL_ID = "geozen_tiktok_listener"
         private const val NOTIFICATION_ID = 4102
         private const val TAG = "GeozenTikTokListener"
-        private val BACKEND_EVENT_TYPES = setOf("comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe")
+        private val BACKEND_EVENT_TYPES = setOf("comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe", "emote")
     }
 }
