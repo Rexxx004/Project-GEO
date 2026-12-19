@@ -138,7 +138,6 @@ class TikTokLiveListenerService : Service() {
             putBoolean("isAdmin", readBoolean(user, "isAdmin"))
             putString("message", if (type == "error") read(event, "getException") else "")
         }
-        sendBroadcast(Intent(ACTION_EVENT).setPackage(packageName).putExtras(data))
         if (type in BACKEND_EVENT_TYPES) forwardEventToBackend(data)
         if (type == "connected") publishStatus("connected", "Listener terhubung ke @$username")
         if (type == "reconnecting") publishStatus("reconnecting", "Mencoba menyambungkan ulang")
@@ -245,7 +244,6 @@ class TikTokLiveListenerService : Service() {
     companion object {
         const val ACTION_START = "com.geozen.live.TIKTOK_LISTENER_START"
         const val ACTION_STOP = "com.geozen.live.TIKTOK_LISTENER_STOP"
-        const val ACTION_EVENT = "com.geozen.live.TIKTOK_LISTENER_EVENT"
         const val ACTION_STATUS = "com.geozen.live.TIKTOK_LISTENER_STATUS"
         const val EXTRA_USERNAME = "username"
         const val PREFS = "geozen_tiktok_auth"
