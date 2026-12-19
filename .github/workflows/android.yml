@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "geozen/complete-integration", "geozen/stability-and-quality-2026-12-18", "geozen/audio-mixer-test" ]
   pull_request:
-    branches: [ "geozen/complete-integration" ]
+    branches: [ "geozen/complete-integration", "geozen/tiktoklivejava-migration" ]
   workflow_dispatch:
 
 concurrency:
