@@ -323,7 +323,7 @@ async function processNativeComment(data) {
 
 // Private server-to-server ingress for the JVM TikTokLiveJava worker.
 app.post("/internal/native-status", (req, res) => {
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
   const state = String(req.body?.state || "");
   const allowed = new Set(["connecting", "connected", "reconnecting", "stopped", "error"]);
@@ -336,7 +336,7 @@ app.post("/internal/native-status", (req, res) => {
 });
 
 app.post("/internal/native-event", async (req, res) => {
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
   const body = req.body || {};
   const type = String(body.type || "");
