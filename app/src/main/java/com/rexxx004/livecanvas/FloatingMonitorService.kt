@@ -834,44 +834,67 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showQueuePage() {
-        openSubpage("queue", "SONG REQUEST · QUEUE") { body ->
+        openSubpage("queue", "MUSIC PLAYER · QUEUE") { body ->
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
-            val snapshot = runCatching {
-                JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
-            }.getOrDefault(JSONObject())
-            val current = snapshot.optJSONObject("current")
-            val queue = snapshot.optJSONArray("queue") ?: JSONArray()
-            body.addView(TextView(this).apply {
-                text = "NOW PLAYING"
-                textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(224, 177, 90))
-            })
-            body.addView(TextView(this).apply {
-                text = current?.let { it.optString("title", "Unknown track") + " • " + it.optString("artist", "Unknown artist") }
-                    ?: "Belum ada lagu aktif"
+            val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
+            val nowPlayingLabel = TextView(this).apply {
                 textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-                setPadding(0, dp(5), 0, dp(12))
-            })
-            body.addView(TextView(this).apply {
-                text = "UP NEXT · ${queue.length()} lagu"
+                setPadding(0, dp(5), 0, dp(4))
+            }
+            val playbackStateLabel = TextView(this).apply {
+                textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, 0, 0, dp(12))
+            }
+            val queueTitle = TextView(this).apply {
                 textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(174, 132, 245))
                 setPadding(0, 0, 0, dp(6))
-            })
-            if (queue.length() == 0) {
-                body.addView(TextView(this).apply {
-                    text = "Belum ada request di antrean."
-                    textSize = 11f; setTextColor(Color.rgb(166, 174, 188))
-                    setPadding(0, dp(4), 0, dp(10))
-                })
-            } else {
-                for (index in 0 until minOf(queue.length(), 12)) {
-                    val item = queue.optJSONObject(index) ?: continue
-                    body.addView(TextView(this).apply {
-                        text = "${index + 1}. ${item.optString("title", "Unknown track")}\n   ${item.optString("artist", "Unknown artist")} • request ${item.optString("requester", "viewer")}"
-                        textSize = 11f; setTextColor(Color.WHITE)
-                        setPadding(dp(5), dp(7), dp(5), dp(7))
-                    })
+            }
+            val queueList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(sectionTitle("NOW PLAYING · PEMUTAR AKTUAL"))
+            body.addView(nowPlayingLabel)
+            body.addView(playbackStateLabel)
+            body.addView(queueTitle)
+            body.addView(queueList)
+            var lastQueueUpdatedAt = Long.MIN_VALUE
+            fun renderQueue() {
+                val snapshot = runCatching {
+                    JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
+                }.getOrDefault(JSONObject())
+                val current = snapshot.optJSONObject("current")
+                val title = playbackPrefs.getString("title", "").orEmpty().ifBlank { current?.optString("title", "").orEmpty() }
+                val artist = playbackPrefs.getString("artist", "").orEmpty().ifBlank { current?.optString("artist", "").orEmpty() }
+                val playing = playbackPrefs.getBoolean("playing", false)
+                val position = playbackPrefs.getLong("position_ms", 0L).coerceAtLeast(0L) / 1000L
+                val duration = playbackPrefs.getLong("duration_ms", 0L).coerceAtLeast(0L) / 1000L
+                fun clock(seconds: Long): String = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+                nowPlayingLabel.text = if (title.isBlank()) "Belum ada lagu yang diputar" else "$title\\n$artist"
+                playbackStateLabel.text = when {
+                    title.isBlank() -> "PLAYER IDLE"
+                    playing -> "● PLAYING  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
+                    else -> "Ⅱ PAUSED  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
+                }
+                val updatedAt = remotePrefs.getLong("updated_at", 0L)
+                if (updatedAt != lastQueueUpdatedAt) {
+                    lastQueueUpdatedAt = updatedAt
+                    val queue = snapshot.optJSONArray("queue") ?: JSONArray()
+                    queueTitle.text = "UP NEXT · ${queue.length()} lagu di relay"
+                    queueList.removeAllViews()
+                    if (queue.length() == 0) {
+                        queueList.addView(TextView(this).apply {
+                            text = "Belum ada request di antrean relay."
+                            textSize = 11f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(4), 0, dp(10))
+                        })
+                    } else {
+                        for (index in 0 until minOf(queue.length(), 20)) {
+                            val item = queue.optJSONObject(index) ?: continue
+                            queueList.addView(TextView(this).apply {
+                                text = "${index + 1}. ${item.optString("title", "Unknown track")}\\n   ${item.optString("artist", "Unknown artist")} • request ${item.optString("requester", "viewer")}"
+                                textSize = 11f; setTextColor(Color.WHITE); setPadding(dp(5), dp(7), dp(5), dp(7))
+                            })
+                        }
+                    }
                 }
             }
+            renderQueue()
             val controls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -895,12 +918,20 @@ class FloatingMonitorService : Service() {
             controls.addView(actionButton("CLEAR QUEUE", "host_clear"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
             body.addView(controls)
             body.addView(TextView(this).apply {
-                text = "Queue LIVE disinkronkan dengan katalog Audius. Lagu yang tersedia akan diputar otomatis melalui player internal GEOZEN."
+                text = "Status judul dan play/pause dibaca dari pemutar GEOZEN; daftar UP NEXT dibaca dari relay. Data diperbarui otomatis."
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
             })
+            val refresh = object : Runnable {
+                override fun run() {
+                    if (!expanded || activeSubpage != "queue") return
+                    renderQueue()
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+            monitorRefreshTask = refresh
+            refresh.run()
         }
     }
-
     private fun showPauseNotice() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Jeda LIVE belum didukung")
