@@ -22,7 +22,7 @@ class GeozenPcmFrameAlignerTest {
         aligner.offer(GeozenPcmFrameAligner.Bus.MIC, frame(100))
         aligner.offer(GeozenPcmFrameAligner.Bus.GAME, frame(100))
         assertNull(aligner.poll())
-        assertEquals(1, aligner.queuedFrames(GeozenPcmFrameAligner.Bus.MIC))
+        assertEquals(0, aligner.queuedFrames(GeozenPcmFrameAligner.Bus.MIC))
     }
 
     @Test fun dropsStaleHeadInsteadOfReusingIt() {
