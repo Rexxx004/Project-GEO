@@ -866,7 +866,7 @@ class FloatingMonitorService : Service() {
                 val position = playbackPrefs.getLong("position_ms", 0L).coerceAtLeast(0L) / 1000L
                 val duration = playbackPrefs.getLong("duration_ms", 0L).coerceAtLeast(0L) / 1000L
                 fun clock(seconds: Long): String = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
-                nowPlayingLabel.text = if (title.isBlank()) "Belum ada lagu yang diputar" else "$title\\n$artist"
+                nowPlayingLabel.text = if (title.isBlank()) "Belum ada lagu yang diputar" else "$title\n$artist"
                 playbackStateLabel.text = when {
                     title.isBlank() -> "PLAYER IDLE"
                     playing -> "● PLAYING  ·  ${clock(position)} / ${if (duration > 0L) clock(duration) else "--:--"}"
@@ -887,7 +887,7 @@ class FloatingMonitorService : Service() {
                         for (index in 0 until minOf(queue.length(), 20)) {
                             val item = queue.optJSONObject(index) ?: continue
                             queueList.addView(TextView(this).apply {
-                                text = "${index + 1}. ${item.optString("title", "Unknown track")}\\n   ${item.optString("artist", "Unknown artist")} • request ${item.optString("requester", "viewer")}"
+                                text = "${index + 1}. ${item.optString("title", "Unknown track")}\n   ${item.optString("artist", "Unknown artist")} • request ${item.optString("requester", "viewer")}"
                                 textSize = 11f; setTextColor(Color.WHITE); setPadding(dp(5), dp(7), dp(5), dp(7))
                             })
                         }
