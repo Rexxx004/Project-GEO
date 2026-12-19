@@ -55,6 +55,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Run audio mixer unit tests
+        run: gradle testDebugUnitTest
+
       - name: Build debug APK
         env:
           TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
