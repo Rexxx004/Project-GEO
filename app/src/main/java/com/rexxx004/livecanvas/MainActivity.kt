@@ -898,6 +898,7 @@ private fun GeoApp(
     fun stopSongPlayer() {
         songPlayer?.let { player ->
             GeozenMusicAudio.detach(player)
+            GeozenMusicPcmBus.clear()
             runCatching { player.stop() }
             runCatching { player.release() }
         }
