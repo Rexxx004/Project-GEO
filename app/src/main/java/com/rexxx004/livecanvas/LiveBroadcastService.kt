@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
@@ -69,6 +71,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
     private var overlayCanvas: OverlayCanvasRenderer? = null
+    private val overlayMainHandler = Handler(Looper.getMainLooper())
+    private var overlayAttachTask: Runnable? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -194,10 +198,36 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val canvasFilter = ViewSurfaceFilterRender().apply {
                 setScale(1f, 1f)
                 setPosition(0f, 0f)
-                setView(outputCanvas)
             }
-            candidate.getGlInterface().addFilter(canvasFilter)
             overlayCanvas = outputCanvas
+            candidate.getGlInterface().addFilter(canvasFilter)
+
+            // RootEncoder 2.7.0 creates the VirtualDisplay/Presentation inside
+            // ViewSurfaceFilterRender.initGlFilter(). Calling setView() before that
+            // point is a no-op because its internal Context and VirtualDisplay are null.
+            // Wait until GL initialization exposes the SurfaceTexture, then attach the
+            // already-built overlay view on the main thread.
+            overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
+            var attachAttempts = 0
+            val attachTask = object : Runnable {
+                override fun run() {
+                    if (stream !== candidate || overlayCanvas !== outputCanvas) return
+                    if (canvasFilter.getSurfaceTexture() != null) {
+                        canvasFilter.setView(outputCanvas)
+                        overlayAttachTask = null
+                        return
+                    }
+                    attachAttempts++
+                    if (attachAttempts < 100) {
+                        overlayMainHandler.postDelayed(this, 50L)
+                    } else {
+                        android.util.Log.e(TAG, "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")
+                        overlayAttachTask = null
+                    }
+                }
+            }
+            overlayAttachTask = attachTask
+            overlayMainHandler.post(attachTask)
 
             val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
             GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
@@ -225,6 +255,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private fun stopBroadcast() {
         // Detach references before stopping RootEncoder: stopStream() may synchronously
         // invoke onDisconnect(), and the callback must not recursively stop the same stream.
+        overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
+        overlayAttachTask = null
         val activeStream = stream
         val activeCanvas = overlayCanvas
         val activeProjection = projection
