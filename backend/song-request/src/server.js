@@ -321,6 +321,53 @@ async function processNativeComment(data) {
   }
 }
 
+// Private server-to-server ingress for the JVM TikTokLiveJava worker.
+app.post("/internal/native-status", (req, res) => {
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
+  const state = String(req.body?.state || "");
+  const allowed = new Set(["connecting", "connected", "reconnecting", "stopped", "error"]);
+  if (!allowed.has(state)) return res.status(400).json({ error: "unsupported_listener_state" });
+  listenerState = state;
+  lastError = state === "error" ? String(req.body?.message || "TikTok listener error").slice(0, 500) : "";
+  const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState };
+  io.emit("live_stats", stats);
+  res.json({ ok: true, listener: listenerState });
+});
+
+app.post("/internal/native-event", async (req, res) => {
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
+  const body = req.body || {};
+  const type = String(body.type || "");
+  const allowed = new Set(["comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe", "emote"]);
+  if (!allowed.has(type)) return res.status(400).json({ error: "unsupported_event" });
+  const data = {
+    username: String(body.username || "unknown").slice(0, 80),
+    nickname: String(body.nickname || body.username || "Penonton").slice(0, 120),
+    text: String(body.text || "").slice(0, 2000),
+    giftName: String(body.giftName || "").slice(0, 120),
+    giftCount: Math.max(0, Math.min(100000, Number(body.giftCount || 0))),
+    diamondCount: Math.max(0, Math.min(10000000, Number(body.diamondCount || 0))),
+    likeCount: Math.max(0, Math.min(10000000, Number(body.likeCount || 0))),
+    likeTotal: Math.max(0, Math.min(100000000000, Number(body.likeTotal || 0))),
+    viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0))),
+    hostUsername: String(body.hostUsername || process.env.TIKTOK_USERNAME || "").replace(/^@/, "").slice(0, 80)
+  };
+  activeTikTokOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || activeTikTokOpenId || "");
+  listenerState = "connected";
+  lastError = "";
+  publishLiveEvent(type, data);
+  if (type === "comment") {
+    await processNativeComment({ ...data, user: {
+      displayId: data.username, uniqueId: data.username, nickname: data.nickname,
+      isFollower: body.isFollower === true, isModerator: body.isModerator === true,
+      isAdmin: body.isAdmin === true, isLiveHost: body.isLiveHost === true
+    }});
+  }
+  res.json({ ok: true });
+});
+
 app.post("/api/native-event", async (req, res) => {
   const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\/+$/, "");
