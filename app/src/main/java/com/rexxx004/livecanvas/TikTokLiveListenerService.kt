@@ -28,6 +28,7 @@ import java.util.logging.Level
 class TikTokLiveListenerService : Service() {
     @Volatile private var liveClient: LiveClient? = null
     @Volatile private var stopping = false
+    @Volatile private var activeHostUsername = ""
     private val backendClient by lazy { OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build() }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -62,6 +63,7 @@ class TikTokLiveListenerService : Service() {
     }
 
     private fun connect(username: String) {
+        activeHostUsername = username
         stopping = false
         publishStatus("connecting", "Menghubungkan ke @$username")
         try {
@@ -119,6 +121,7 @@ class TikTokLiveListenerService : Service() {
         if (eventName == "TikTokGiftComboEvent" && read(event, "getComboState") != "Finished") return
         val data = android.os.Bundle().apply {
             putString("type", type)
+            putString("hostUsername", activeHostUsername)
             putString("username", username.ifBlank { "unknown" })
             putString("nickname", nickname.ifBlank { username.ifBlank { "Penonton" } })
             putString("text", read(event, "getText", "getComment"))
