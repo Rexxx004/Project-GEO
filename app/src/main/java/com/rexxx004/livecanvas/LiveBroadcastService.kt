@@ -107,25 +107,6 @@ class LiveBroadcastService : Service(), ConnectChecker {
             return START_STICKY
         }
 
-        createNotificationChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-
         if (stream != null) return START_STICKY
         val endpoint = intent?.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         val videoWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
@@ -145,12 +126,37 @@ class LiveBroadcastService : Service(), ConnectChecker {
         if (!(endpoint.startsWith("rtmp://") || endpoint.startsWith("rtmps://")) ||
             resultCode != android.app.Activity.RESULT_OK || data == null
         ) {
-            setStatus("error", "Endpoint atau izin tangkap layar tidak valid.")
+            setStatus("error", "Endpoint atau izin tangkap layar belum siap. Periksa pengaturan RTMP dan izin capture di Editor.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            setStatus("permission_required", "Izin mikrofon belum aktif. Aktifkan izin mikrofon di Android lalu coba lagi.")
             stopSelf()
             return START_NOT_STICKY
         }
 
         return try {
+            createNotificationChannel()
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, data)
                 ?: throw IllegalStateException("MediaProjection tidak tersedia")
