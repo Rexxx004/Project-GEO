@@ -101,14 +101,14 @@ class TikTokLiveListenerService : Service() {
             "TikTokErrorEvent" -> "error"
             else -> return
         }
-        val gift = read(event, "getGift")
+        val gift = readObject(event, "getGift")
         val room = read(event, "getRoomInfo")
         val data = android.os.Bundle().apply {
             putString("type", type)
             putString("username", username.ifBlank { "unknown" })
             putString("nickname", nickname.ifBlank { username.ifBlank { "Penonton" } })
             putString("text", read(event, "getText", "getComment"))
-            putString("giftName", gift.ifBlank { read(event, "getGiftName") })
+            putString("giftName", read(gift, "getName").ifBlank { read(event, "getGiftName") })
             putInt("giftCount", readNumber(event, "getRepeatCount", "getCount", "getCombo").coerceAtLeast(1))
             putLong("diamondCount", readNumber(event, "getDiamondCount", "getGiftValue").toLong())
             putLong("likeCount", readNumber(event, "getLikeCount", "getCount").toLong())
@@ -122,6 +122,15 @@ class TikTokLiveListenerService : Service() {
         if (type == "disconnected") publishStatus("disconnected", "Koneksi listener terputus")
         if (type == "error") publishStatus("failed", data.getString("message").orEmpty())
         if (type == "live_ended") publishStatus("stopped", "LIVE TikTok telah berakhir")
+    }
+
+    private fun readObject(target: Any?, vararg methods: String): Any? {
+        if (target == null) return null
+        for (method in methods) {
+            val value = runCatching { target.javaClass.methods.firstOrNull { it.name == method && it.parameterCount == 0 }?.invoke(target) }.getOrNull()
+            if (value != null) return value
+        }
+        return null
     }
 
     private fun read(target: Any?, vararg methods: String): String {
