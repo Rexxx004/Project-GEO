@@ -20,6 +20,7 @@ import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRende
 import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.utils.CodecUtil
+import com.geozen.live.audio.GeozenMusicPcmBus
 
 import androidx.media3.common.Player
 
@@ -82,11 +83,21 @@ class LiveBroadcastService : Service(), ConnectChecker {
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
             val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
             val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 1f)
-            val key = when (target) { "microphone" -> KEY_MIC_VOLUME; "game" -> KEY_GAME_VOLUME; else -> null }
+            val key = when (target) {
+                "microphone" -> KEY_MIC_VOLUME
+                "game" -> KEY_GAME_VOLUME
+                "music" -> KEY_MUSIC_LIVE_VOLUME
+                else -> null
+            }
             if (key != null) {
                 prefs.edit().putFloat(key, level).apply()
-                (stream?.audioSource as? MixAudioSource)?.let { source ->
-                    if (target == "microphone") source.microphoneVolume = level else source.internalVolume = level
+                when (target) {
+                    "microphone" -> (stream?.audioSource as? MixAudioSource)?.microphoneVolume = level
+                    "game" -> (stream?.audioSource as? MixAudioSource)?.internalVolume = level
+                    "music" -> {
+                        GeozenMusicPcmBus.setLiveGain(level)
+                        GeozenMusicPcmBus.setLiveMuted(level <= 0f)
+                    }
                 }
             }
             return START_STICKY
@@ -188,11 +199,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.getGlInterface().addFilter(canvasFilter)
             overlayCanvas = outputCanvas
 
+            val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, 0.75f).coerceIn(0f, 1f)
+            GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
+            GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(activeProjection)
-            mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
-            mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
-            candidate.changeAudioSource(mixSource)
+                mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
+                mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
+                mixSource.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
+                candidate.changeAudioSource(mixSource)
+            } else {
+                (candidate.audioSource as? MicrophoneSource)?.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
             }
             setStatus("connecting", "Menghubungkan ke server siaran…")
             candidate.startStream(endpoint)
@@ -218,6 +235,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         runCatching { activeStream?.stopStream() }
         runCatching { activeStream?.release() }
         runCatching { activeCanvas?.release() }
+        GeozenMusicPcmBus.clear()
         prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { activeProjection?.stop() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -320,6 +338,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MIC_VOLUME = "broadcast_mic_volume"
         const val KEY_GAME_VOLUME = "broadcast_game_volume"
         const val KEY_MUSIC_VOLUME = "broadcast_music_volume"
+        const val KEY_MUSIC_LIVE_VOLUME = "broadcast_music_live_volume"
         const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
         const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
