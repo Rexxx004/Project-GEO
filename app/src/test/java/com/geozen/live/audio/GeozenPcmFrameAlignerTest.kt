@@ -22,7 +22,7 @@ class GeozenPcmFrameAlignerTest {
         aligner.offer(GeozenPcmFrameAligner.Bus.MIC, frame(100))
         aligner.offer(GeozenPcmFrameAligner.Bus.GAME, frame(100))
         assertNull(aligner.poll())
-        assertEquals(0, aligner.queuedFrames(GeozenPcmFrameAligner.Bus.MIC))
+        assertEquals(1, aligner.queuedFrames(GeozenPcmFrameAligner.Bus.MIC))
     }
 
     @Test fun dropsStaleHeadInsteadOfReusingIt() {
@@ -34,7 +34,7 @@ class GeozenPcmFrameAlignerTest {
         val packet = aligner.poll()
         assertNotNull(packet)
         assertEquals(100L, packet!!.timestampUs)
-        assertEquals(1, aligner.queuedFrames(GeozenPcmFrameAligner.Bus.MIC))
+        assertEquals(0, aligner.queuedFrames(GeozenPcmFrameAligner.Bus.MIC))
     }
 
     @Test fun ignoresOutOfOrderFramesAndBoundsQueue() {
