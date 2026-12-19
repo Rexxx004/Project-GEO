@@ -221,7 +221,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     if (attachAttempts < 100) {
                         overlayMainHandler.postDelayed(this, 50L)
                     } else {
-                        android.util.Log.e(TAG, "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")
+                        android.util.Log.e("LiveBroadcastService", "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")
                         overlayAttachTask = null
                     }
                 }
