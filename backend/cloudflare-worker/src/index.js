@@ -160,7 +160,7 @@ export default {
       const timestamp = parts.t || "";
       const receivedSignature = (parts.s || "").toLowerCase();
 
-      if (!/^\\d+$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(receivedSignature)) {
+      if (!/^\d+$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(receivedSignature)) {
         return json({ error: "invalid_webhook_signature" }, 401);
       }
       const timestampSeconds = Number(timestamp);

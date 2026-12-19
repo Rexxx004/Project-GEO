@@ -25,8 +25,12 @@ import android.webkit.WebView
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
-import android.media.MediaPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import android.os.Build
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import androidx.activity.ComponentActivity
@@ -97,27 +101,70 @@ private fun scanDeviceCapabilities(): List<String> {
         val sizes = matches.mapNotNull { info ->
             try {
                 val caps = info.getCapabilitiesForType(mime).videoCapabilities
-                val supports720 = caps?.areSizeAndRateSupported(1280, 720, 30.0) == true
-                val supports1080 = caps?.areSizeAndRateSupported(1920, 1080, 30.0) == true
-                "${info.name}: 720p30=${if (supports720) "yes" else "no"}, 1080p30=${if (supports1080) "yes" else "no"}"
+                val supports480 = caps?.let { it.areSizeAndRateSupported(854, 480, 30.0) || it.areSizeAndRateSupported(480, 854, 30.0) } == true
+                val supports720 = caps?.let { it.areSizeAndRateSupported(1280, 720, 30.0) || it.areSizeAndRateSupported(720, 1280, 30.0) } == true
+                val supports1080 = caps?.let { it.areSizeAndRateSupported(1920, 1080, 30.0) || it.areSizeAndRateSupported(1080, 1920, 30.0) } == true
+                val supports72060 = caps?.let { it.areSizeAndRateSupported(1280, 720, 60.0) || it.areSizeAndRateSupported(720, 1280, 60.0) } == true
+                val supports108060 = caps?.let { it.areSizeAndRateSupported(1920, 1080, 60.0) || it.areSizeAndRateSupported(1080, 1920, 60.0) } == true
+                "${info.name}: 480p30=${if (supports480) "yes" else "no"}, 720p30=${if (supports720) "yes" else "no"}, 1080p30=${if (supports1080) "yes" else "no"}, 720p60=${if (supports72060) "yes" else "no"}, 1080p60=${if (supports108060) "yes" else "no"}"
             } catch (_: Exception) { null }
         }
         lines += "$label: tersedia"
         lines += "  Hardware/vendor encoder: ${if (hardware.isNotEmpty()) "ada" else "tidak terdeteksi"}"
-        lines += sizes.take(3).map { "  $it" }
+        lines += sizes.take(6).map { "  $it" }
     }
     inspect(MediaFormat.MIMETYPE_VIDEO_AVC, "H.264")
     inspect(MediaFormat.MIMETYPE_VIDEO_HEVC, "H.265")
     val aac = codecs.any { info -> info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_AUDIO_AAC, true) } }
     lines += "AAC audio encoder: ${if (aac) "tersedia" else "tidak ditemukan"}"
-    lines += "Catatan: hasil ini memeriksa dukungan codec, bukan uji performa atau suhu saat LIVE."
+
+    val h264Candidates = codecs.filter { info ->
+        info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) }
+    }.sortedBy { info ->
+        if (info.name.startsWith("OMX.google.", true) || info.name.startsWith("c2.android.", true)) 1 else 0
+    }
+    val smokeResult = h264Candidates.firstNotNullOfOrNull { info ->
+        val codecCapabilities = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC) }.getOrNull()
+            ?: return@firstNotNullOfOrNull null
+        val caps = codecCapabilities.videoCapabilities ?: return@firstNotNullOfOrNull null
+        val dimensions = listOf(720 to 1280, 1280 to 720).firstOrNull { (width, height) ->
+            runCatching { caps.areSizeAndRateSupported(width, height, 30.0) }.getOrDefault(false) &&
+                codecCapabilities.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        } ?: return@firstNotNullOfOrNull null
+        val result = runCatching {
+            val codec = MediaCodec.createByCodecName(info.name)
+            var inputSurface: android.view.Surface? = null
+            var started = false
+            try {
+                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, dimensions.first, dimensions.second).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                }
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                inputSurface = codec.createInputSurface()
+                codec.start()
+                started = true
+                "berhasil • ${dimensions.first}×${dimensions.second} @30 FPS • ${info.name}"
+            } finally {
+                if (started) runCatching { codec.stop() }
+                runCatching { inputSurface?.release() }
+                runCatching { codec.release() }
+            }
+        }.getOrElse { "gagal • ${info.name}: ${it.message ?: "konfigurasi ditolak"}" }
+        return@firstNotNullOfOrNull result
+    }
+    lines += "Uji encoder H.264 configure/start: ${smokeResult ?: "tidak ada encoder surface 720p30 yang cocok"}"
+    lines += "Catatan: uji encoder ini hanya smoke test konfigurasi/start tanpa frame nyata; bukan benchmark FPS, panas, atau kestabilan LIVE jangka panjang."
     return lines
 }
 
-private val Bg = Color(0xFF0B0F16)
-private val Panel = Color(0xFF171E2A)
-private val Accent = Color(0xFFE0B15A)
-private val Muted = Color(0xFF929DB0)
+private var Bg by mutableStateOf(Color(0xFF0B0F16))
+private var Panel by mutableStateOf(Color(0xFF171E2A))
+private var Accent by mutableStateOf(Color(0xFFE0B15A))
+private var Muted by mutableStateOf(Color(0xFF929DB0))
+private var UiText by mutableStateOf(Color.White)
 private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Background")
 
 private class Layer(val id: Int, val type: String) {
@@ -126,7 +173,7 @@ private class Layer(val id: Int, val type: String) {
         "Text" -> "Your text"
         "Screen Capture", "Game Capture" -> "$type • MediaProjection permission required"
         "Browser Source" -> if (detail.isBlank()) "BROWSER • URL belum diatur" else detail
-        "Camera" -> "CAMERA • permission required"
+        "Camera" -> "CAMERA • sumber kamera belum tersedia di engine saat ini"
         "Image / Logo" -> "IMAGE • choose file next"
         "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share / Comment / Join / Subscribe / Goal / PK"
         "Running Text" -> if (detail.isBlank()) "GEOZEN • Running Text" else detail
@@ -567,6 +614,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearTikTokSession() {
+        // Stop the authenticated relay before removing the session used by its WebSocket.
+        runCatching {
+            startService(Intent(this, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HIDE))
+        }
         authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").remove("pending_state")
             .remove("profile_display_name").remove("profile_avatar_url").apply()
         tiktokConnectedState.value = false
@@ -600,17 +651,36 @@ private fun GeoApp(
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
+    var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
+    LaunchedEffect(darkThemeEnabled) {
+        Bg = if (darkThemeEnabled) Color(0xFF0B0F16) else Color(0xFFF4F6FA)
+        Panel = if (darkThemeEnabled) Color(0xFF171E2A) else Color(0xFFFFFFFF)
+        Muted = if (darkThemeEnabled) Color(0xFF929DB0) else Color(0xFF586477)
+        UiText = if (darkThemeEnabled) Color.White else Color(0xFF18202C)
+    }
+    var accentColorName by remember { mutableStateOf(setupPrefs.getString("accent_color", "Amber") ?: "Amber") }
+    LaunchedEffect(accentColorName) {
+        Accent = when (accentColorName) {
+            "Blue" -> Color(0xFF64B5F6)
+            "Violet" -> Color(0xFFB39DDB)
+            "Emerald" -> Color(0xFF66BB6A)
+            else -> Color(0xFFE0B15A)
+        }
+    }
     var languageMenuExpanded by remember { mutableStateOf(false) }
     var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
-    val setupPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+    var splashVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(1350); splashVisible = false }
+    var permissionRefreshKey by remember { mutableIntStateOf(0) }
+    val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         setupPrefs.edit()
             .putBoolean("camera_granted", grants[android.Manifest.permission.CAMERA] == true)
             .putBoolean("microphone_granted", grants[android.Manifest.permission.RECORD_AUDIO] == true)
             .putBoolean("notifications_granted", Build.VERSION.SDK_INT < 33 || grants["android.permission.POST_NOTIFICATIONS"] == true)
-            .putBoolean("complete", true)
             .apply()
-        setupComplete = true
+        permissionRefreshKey++
     }
+    val overlaySettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionRefreshKey++ }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
     var resolutionDialog by remember { mutableStateOf(false) }
@@ -632,11 +702,24 @@ private fun GeoApp(
     var streamKey by remember { mutableStateOf(setupPrefs.getString("rtmp_key", "") ?: "") }
     var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
     var revealKey by remember { mutableStateOf(false) }
-    var outputResolution by remember { mutableStateOf("720p") }
-    var fps by remember { mutableStateOf("30") }
-    var bitrate by remember { mutableStateOf("4500") }
-    var codec by remember { mutableStateOf("H.264") }
-    var encoder by remember { mutableStateOf("Auto") }
+    var outputResolution by remember { mutableStateOf(setupPrefs.getString("output_resolution", "720p") ?: "720p") }
+    var outputOrientation by remember { mutableStateOf(setupPrefs.getString("output_orientation", "Portrait") ?: "Portrait") }
+    var fps by remember { mutableStateOf(setupPrefs.getString("output_fps", "30") ?: "30") }
+    var bitrate by remember { mutableStateOf(setupPrefs.getString("output_bitrate", "4500") ?: "4500") }
+    var codec by remember { mutableStateOf(setupPrefs.getString("output_codec", "H.264") ?: "H.264") }
+    var encoder by remember { mutableStateOf(setupPrefs.getString("output_encoder", "Auto") ?: "Auto") }
+    var qualityMode by remember { mutableStateOf(setupPrefs.getString("quality_mode", "Automatic") ?: "Automatic") }
+    LaunchedEffect(outputResolution, outputOrientation, fps, bitrate, codec, encoder, qualityMode) {
+        setupPrefs.edit()
+            .putString("output_resolution", outputResolution)
+            .putString("output_orientation", outputOrientation)
+            .putString("output_fps", fps)
+            .putString("output_bitrate", bitrate)
+            .putString("output_codec", codec)
+            .putString("output_encoder", encoder)
+            .putString("quality_mode", qualityMode)
+            .apply()
+    }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
         capturePermissionGranted = approved
@@ -647,10 +730,22 @@ private fun GeoApp(
                 .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(LiveBroadcastService.EXTRA_DATA, result.data)
                 .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
-                .putExtra(LiveBroadcastService.EXTRA_WIDTH, when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 })
-                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 })
+                .putExtra(LiveBroadcastService.EXTRA_WIDTH, run {
+                    val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+                    val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+                    val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+                    if (landscape) longSide else shortSide
+                })
+                .putExtra(LiveBroadcastService.EXTRA_HEIGHT, run {
+                    val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+                    val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+                    val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+                    if (landscape) shortSide else longSide
+                })
                 .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
                 .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
+                .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
+                .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
             try {
                 context.startForegroundService(serviceIntent)
                 if (android.provider.Settings.canDrawOverlays(context)) {
@@ -672,13 +767,6 @@ private fun GeoApp(
         val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         captureLauncher.launch(manager.createScreenCaptureIntent())
     }
-    val overlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (android.provider.Settings.canDrawOverlays(context)) {
-            requestScreenCapture()
-        } else {
-            Toast.makeText(context, "Izin tampil di atas aplikasi lain diperlukan untuk bubble LIVE.", Toast.LENGTH_LONG).show()
-        }
-    }
     fun startLiveFlow() {
         if (streamMode != "Custom RTMP (fallback)") {
             Toast.makeText(context, "Login TikTok belum memberikan izin publikasi LIVE. Jalur akun langsung belum tersedia; jangan anggap screen capture sebagai LIVE.", Toast.LENGTH_LONG).show()
@@ -691,14 +779,7 @@ private fun GeoApp(
             Toast.makeText(context, "Simpan URL RTMP dan stream key fallback di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
-        if (!android.provider.Settings.canDrawOverlays(context)) {
-            val settingsIntent = Intent(
-                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            overlayPermissionLauncher.launch(settingsIntent)
-            return
-        }
+        // Floating monitor permission is optional; it must not block the actual screen broadcast.
         requestScreenCapture()
     }
     fun stopLiveFlow() {
@@ -725,6 +806,8 @@ private fun GeoApp(
     var micVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)) }
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
+    var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
+    var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
@@ -733,12 +816,19 @@ private fun GeoApp(
         val safeLevel = level.coerceIn(0f, 1f)
         val key = if (target == "microphone") LiveBroadcastService.KEY_MIC_VOLUME else LiveBroadcastService.KEY_GAME_VOLUME
         mixerPrefs.edit().putFloat(key, safeLevel).apply()
-        context.startService(
-            Intent(context, LiveBroadcastService::class.java)
-                .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
-                .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
-        )
+        val status = mixerPrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true)) {
+            runCatching {
+                context.startService(
+                    Intent(context, LiveBroadcastService::class.java)
+                        .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
+                )
+            }.onFailure {
+                Toast.makeText(context, "Gagal menerapkan volume: ${it.message ?: "error"}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
     fun applyMusicVolume(level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
@@ -760,11 +850,6 @@ private fun GeoApp(
         }
     }
     var audioMixerExpanded by remember { mutableStateOf(false) }
-    var micFiltersExpanded by remember { mutableStateOf(false) }
-    var noiseReductionMode by remember { mutableStateOf("Medium") }
-    var noiseGateMode by remember { mutableStateOf("Off") }
-    var compressorMode by remember { mutableStateOf("Off") }
-    var micAmplifierMode by remember { mutableStateOf("Off") }
     val songQueue = remember { mutableStateListOf<SongRequest>() }
     var songNowPlaying by remember { mutableStateOf<SongRequest?>(null) }
     var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
@@ -777,7 +862,8 @@ private fun GeoApp(
     var liveDescription by remember { mutableStateOf(setupPrefs.getString("live_description", "") ?: "") }
     var liveGame by remember { mutableStateOf(setupPrefs.getString("live_game", "") ?: "") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
-    var songPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    val musicScope = rememberCoroutineScope()
+    var songPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     fun stopSongPlayer() {
         songPlayer?.let { player ->
             GeozenMusicAudio.detach(player)
@@ -790,19 +876,60 @@ private fun GeoApp(
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
         if (track.sourceUri.isBlank()) { songCommandResult = "Sumber audio tidak tersedia."; return }
-        val player = MediaPlayer()
+        val player = ExoPlayer.Builder(context).build()
         songPlayer = player
         try {
-            GeozenMusicAudio.configureCapture(player)
+            player.setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                false
+            )
             GeozenMusicAudio.attach(context, player)
-            if (track.sourceUri.startsWith("local:")) player.setDataSource(context, Uri.parse(track.sourceUri.removePrefix("local:")))
-            else player.setDataSource(track.sourceUri)
-            player.setOnPreparedListener { if (songPlayer === player) { player.start(); songPlaying = true; songCommandResult = "Sedang memutar: " + track.title } }
-            player.setOnCompletionListener { if (songPlayer === player) { songHistory.add(track); if (track.trackId.isNotBlank()) { stopSongPlayer(); songCommandResult = "Lagu selesai. Meminta relay melanjutkan antrean…"; context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) } else { songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null; songNowPlaying?.let { startSongPlayback(it) } ?: run { stopSongPlayer(); songCommandResult = "Antrean kosong." } } } }
-            player.setOnErrorListener { _, what, extra -> if (songPlayer === player) { val remoteTrack = track.trackId.isNotBlank(); stopSongPlayer(); songCommandResult = if (remoteTrack) "Stream gagal diputar; mencoba lagu berikutnya…" else "Gagal memutar file audio (kode $what/$extra)."; if (remoteTrack) context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP)) }; true }
-            player.prepareAsync()
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (songPlayer !== player) return
+                    when (playbackState) {
+                        Player.STATE_READY -> {
+                            if (player.playWhenReady) {
+                                songPlaying = true
+                                songCommandResult = "Sedang memutar: " + track.title
+                            }
+                        }
+                        Player.STATE_ENDED -> {
+                            songHistory.add(track)
+                            if (track.trackId.isNotBlank()) {
+                                stopSongPlayer()
+                                songCommandResult = "Lagu selesai. Meminta relay melanjutkan antrean…"
+                                context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                            } else {
+                                songNowPlaying = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null
+                                songNowPlaying?.let { startSongPlayback(it) } ?: run {
+                                    stopSongPlayer()
+                                    songCommandResult = "Antrean kosong."
+                                }
+                            }
+                        }
+                    }
+                }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    if (songPlayer !== player) return
+                    val remoteTrack = track.trackId.isNotBlank()
+                    stopSongPlayer()
+                    songCommandResult = if (remoteTrack) "Stream gagal diputar; mencoba lagu berikutnya…" else "Gagal memutar audio: " + (error.message ?: "error")
+                    if (remoteTrack) context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                }
+            })
+            val source = if (track.sourceUri.startsWith("local:")) track.sourceUri.removePrefix("local:") else track.sourceUri
+            player.setMediaItem(MediaItem.fromUri(Uri.parse(source)))
+            player.prepare()
+            player.playWhenReady = true
             songCommandResult = "Menyiapkan preview audio…"
-        } catch (e: Exception) { stopSongPlayer(); songCommandResult = "Tidak bisa memutar preview: " + (e.message ?: "error") }
+        } catch (e: Exception) {
+            stopSongPlayer()
+            songCommandResult = "Tidak bisa memutar preview: " + (e.message ?: "error")
+        }
     }
     fun playNextSong() {
         val next = if (songQueue.isNotEmpty()) songQueue.removeAt(0) else null
@@ -842,7 +969,7 @@ private fun GeoApp(
                         songCommandResult = "Command LIVE: pemutaran dijeda."
                     }
                     "resume" -> {
-                        runCatching { songPlayer?.start() }
+                        runCatching { songPlayer?.play() }
                         songPlaying = songPlayer != null
                         songCommandResult = if (songPlaying) "Command LIVE: pemutaran dilanjutkan." else "Tidak ada audio lokal untuk dilanjutkan."
                     }
@@ -854,6 +981,28 @@ private fun GeoApp(
                 }
             }
             delay(250)
+        }
+    }
+    LaunchedEffect(Unit) {
+        val playbackPrefs = context.getSharedPreferences("geozen_music_playback", android.content.Context.MODE_PRIVATE)
+        while (true) {
+            val player = songPlayer
+            val track = songNowPlaying
+            if (player != null && track != null) {
+                val positionMs = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
+                val durationMs = runCatching { player.duration.toLong() }.getOrDefault(0L)
+                playbackPrefs.edit()
+                    .putString("title", track.title)
+                    .putString("artist", track.artist)
+                    .putString("requester", track.requester)
+                    .putLong("position_ms", positionMs)
+                    .putLong("duration_ms", durationMs)
+                    .putBoolean("playing", songPlaying)
+                    .apply()
+            } else {
+                playbackPrefs.edit().clear().apply()
+            }
+            delay(500)
         }
     }
     LaunchedEffect(Unit) {
@@ -927,11 +1076,23 @@ private fun GeoApp(
             songPlayer = null
         }
     }
-    var songRequestsEnabled by remember { mutableStateOf(true) }
-    var songMaxQueue by remember { mutableIntStateOf(10) }
-    var songCooldown by remember { mutableIntStateOf(30) }
-    var songRejectDuplicates by remember { mutableStateOf(true) }
+    var songRequestsEnabled by remember { mutableStateOf(setupPrefs.getBoolean("song_requests_enabled", true)) }
+    var songMaxQueue by remember { mutableIntStateOf(setupPrefs.getInt("song_max_queue", 10).coerceIn(1, 20)) }
+    var songCooldown by remember { mutableIntStateOf(setupPrefs.getInt("song_cooldown", 30).coerceIn(0, 120)) }
+    var songRejectDuplicates by remember { mutableStateOf(setupPrefs.getBoolean("song_reject_duplicates", true)) }
+    LaunchedEffect(songRequestsEnabled, songMaxQueue, songCooldown, songRejectDuplicates) {
+        setupPrefs.edit()
+            .putBoolean("song_requests_enabled", songRequestsEnabled)
+            .putInt("song_max_queue", songMaxQueue)
+            .putInt("song_cooldown", songCooldown)
+            .putBoolean("song_reject_duplicates", songRejectDuplicates)
+            .apply()
+    }
 
+    if (splashVisible) {
+        GeozenSplashScreen()
+        return
+    }
     if (!setupComplete) {
         GeozenFirstLaunchSetup(
             language = selectedLanguage,
@@ -940,22 +1101,9 @@ private fun GeoApp(
                 setupPrefs.edit().putString("language", code).apply()
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
-            onTikTokLogin = { onTikTokLogin() },
             onContinue = {
-                val permissions = buildList {
-                    add(android.Manifest.permission.CAMERA)
-                    add(android.Manifest.permission.RECORD_AUDIO)
-                    if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
-                }.filter { permission ->
-                    androidx.core.content.ContextCompat.checkSelfPermission(context, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                }
-                setupPrefs.edit().putString("language", selectedLanguage).apply()
-                if (permissions.isEmpty()) {
-                    setupPrefs.edit().putBoolean("complete", true).apply()
-                    setupComplete = true
-                } else {
-                    setupPermissionLauncher.launch(permissions.toTypedArray())
-                }
+                setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).apply()
+                setupComplete = true
             }
         )
         return
@@ -972,7 +1120,9 @@ private fun GeoApp(
                 android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         } else 0
     }
-    MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
+    MaterialTheme(colorScheme = if (darkThemeEnabled) darkColorScheme(background = Bg, surface = Panel, primary = Accent) else lightColorScheme(
+        background = Bg, surface = Panel, primary = Accent, onBackground = Color(0xFF18202C), onSurface = Color(0xFF18202C)
+    )) {
         Scaffold(containerColor = Bg, bottomBar = {
             if (!immersiveEditor) Surface(color = Panel, shadowElevation = 8.dp) {
                 Row(Modifier.fillMaxWidth().height(62.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -995,10 +1145,10 @@ private fun GeoApp(
                 }
             }
         }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).then(if (tab == "Editor" && immersiveEditor) Modifier else Modifier.padding(horizontal = 15.dp, vertical = 10.dp))) {
+            Column(Modifier.fillMaxSize().padding(pad).then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
                 if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("GEOZEN STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Text("GEOZEN STUDIO", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 19.sp, fontWeight = FontWeight.Black)
                         Text(if (selectedLanguage == "en") "Mobile live streaming studio" else "Studio siaran langsung seluler", color = Muted, fontSize = 11.sp)
                     }
                     Text("BETA", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -1012,6 +1162,7 @@ private fun GeoApp(
                         outputPreview = outputPreset.layers.filter { it.visible }.map { layer ->
                             OverlayPreviewItem(layer.type, layer.x, layer.y, layer.width, layer.height, layer.detail, layer.textColor, layer.textSize, layer.textBold, layer.visible)
                         },
+                        darkTheme = darkThemeEnabled,
                         language = selectedLanguage,
                         testEvent = homeTestEvent,
                         onTestEvent = { homeTestEvent = it },
@@ -1026,8 +1177,6 @@ private fun GeoApp(
                         onGoLive = { startLiveFlow() },
                         onStopLive = { stopLiveFlow() },
                         onOpenEditor = { tab = "Editor" },
-                        onOpenPerformance = { tab = "Settings" },
-                        onOpenIntegrations = { tab = "Stream" },
                     )
                     "Editor" -> Editor(
                         w, h, layers, selected, homeTestEvent, presets.toList(), activePresetIndex, outputPresetIndex,
@@ -1094,7 +1243,7 @@ private fun GeoApp(
                                     when (type) {
                                         "Screen Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
                                         "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
-                                        "Music Widget" -> { layer.x = .04f; layer.y = .82f; layer.width = .68f; layer.height = .12f }
+                                        "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
                                         "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
                                         else -> { layer.x = .06f; layer.y = .12f; layer.width = .55f; layer.height = .1f }
                                     }
@@ -1110,6 +1259,10 @@ private fun GeoApp(
                                 it.detail = source.substringAfter("|", "")
                                 if (type == "Screen Capture") {
                                     it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
+                                } else if (type == "Music Widget") {
+                                    it.x = .04f; it.y = .78f; it.width = .82f; it.height = .18f
+                                } else if (type == "LIVE Alert") {
+                                    it.x = .04f; it.y = .12f; it.width = .62f; it.height = .16f
                                 }
                                 selected = it.id
                             })
@@ -1135,15 +1288,31 @@ private fun GeoApp(
                         onTogglePlaying = {
                             val current = songNowPlaying
                             songPlayer?.let { player ->
-                                runCatching { if (player.isPlaying) { player.pause(); songPlaying = false } else { player.start(); songPlaying = true } }
+                                runCatching { if (player.isPlaying) { player.pause(); songPlaying = false } else { player.play(); songPlaying = true } }
                                     .onFailure { songCommandResult = "Kontrol pemutar gagal: ${it.message ?: "error"}" }
                             } ?: run { songCommandResult = "Belum ada lagu yang bisa diputar." }
                         },
                         enabled = songRequestsEnabled, onEnabled = { songRequestsEnabled = it },
-                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it.coerceIn(1, 30) },
+                        maxQueue = songMaxQueue, onMaxQueue = { songMaxQueue = it.coerceIn(1, 20) },
                         cooldown = songCooldown, onCooldown = { songCooldown = it.coerceIn(0, 120) },
                         rejectDuplicates = songRejectDuplicates, onRejectDuplicates = { songRejectDuplicates = it },
-                        onPrevious = { playPreviousSong() }, onNext = { playNextSong() }, searching = songSearchBusy,
+                        onPrevious = { playPreviousSong() },
+                        onNext = {
+                            if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                            } else playNextSong()
+                        },
+                        onClear = {
+                            if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_CLEAR))
+                            } else {
+                                songQueue.clear()
+                                stopSongPlayer()
+                                songNowPlaying = null
+                                songCommandResult = "Antrean lokal dikosongkan."
+                            }
+                        },
+                        searching = songSearchBusy,
                         onPickLocal = { localAudioPicker.launch(arrayOf("audio/*")) },
                         onRunCommand = {
                             val raw = songCommandInput.trim()
@@ -1159,41 +1328,113 @@ private fun GeoApp(
                                         (songQueue.size + (if (songNowPlaying == null) 0 else 1)) >= songMaxQueue -> songCommandResult = "Antrean sudah mencapai batas."
                                         songRejectDuplicates && (songNowPlaying?.title.equals(command.query, true) || songQueue.any { it.title.equals(command.query, true) }) -> songCommandResult = "Lagu tersebut sudah ada di antrean."
                                         else -> {
-                                            songCommandResult = "Simulasi command tidak mencari katalog. Untuk uji stream, kirim !play judul lagu dari komentar LIVE atau pilih file audio lokal."
+                                            songSearchBusy = true
+                                            songCommandResult = "Mencari lagu di katalog Audius…"
+                                            musicScope.launch {
+                                                try {
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        val query = URLEncoder.encode(command.query, "UTF-8")
+                                                        val endpoint = URL("https://api.audius.co/v1/tracks/search?query=$query&limit=8&sort_method=relevant")
+                                                        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                                                            requestMethod = "GET"
+                                                            connectTimeout = 10_000
+                                                            readTimeout = 10_000
+                                                            setRequestProperty("Accept", "application/json")
+                                                        }
+                                                        try {
+                                                            if (connection.responseCode !in 200..299) {
+                                                                throw IllegalStateException("Katalog Audius merespons HTTP ${connection.responseCode}.")
+                                                            }
+                                                            val payload = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                                                            val tracks = payload.optJSONArray("data") ?: org.json.JSONArray()
+                                                            (0 until tracks.length()).asSequence()
+                                                                .mapNotNull { tracks.optJSONObject(it) }
+                                                                .firstOrNull { item ->
+                                                                    item.optString("id").isNotBlank() &&
+                                                                        item.optBoolean("is_streamable", true) &&
+                                                                        item.optInt("duration", 0) in 1..600
+                                                                }?.let { item ->
+                                                                    val id = item.optString("id")
+                                                                    SongRequest(
+                                                                        item.optString("title", command.query),
+                                                                        item.optJSONObject("user")?.optString("name", "Audius artist") ?: "Audius artist",
+                                                                        "GEOZEN",
+                                                                        "https://api.audius.co/v1/tracks/${URLEncoder.encode(id, "UTF-8")}/stream"
+                                                                    )
+                                                                }
+                                                        } finally {
+                                                            connection.disconnect()
+                                                        }
+                                                    }
+                                                    if (result == null) {
+                                                        songCommandResult = "Lagu tidak ditemukan, tidak streamable, atau durasinya melebihi 10 menit."
+                                                    } else {
+                                                        val duplicate = songNowPlaying?.let { it.title.equals(result.title, true) && it.artist.equals(result.artist, true) } == true ||
+                                                            songQueue.any { it.title.equals(result.title, true) && it.artist.equals(result.artist, true) }
+                                                        if (duplicate && songRejectDuplicates) {
+                                                            songCommandResult = "Lagu tersebut sudah ada di antrean."
+                                                        } else if (songQueue.size + (if (songNowPlaying == null) 0 else 1) >= songMaxQueue) {
+                                                            songCommandResult = "Antrean sudah mencapai batas."
+                                                        } else if (songNowPlaying == null) {
+                                                            songNowPlaying = result
+                                                            startSongPlayback(result)
+                                                        } else {
+                                                            songQueue.add(result)
+                                                            songCommandResult = "Lagu ditambahkan ke antrean: ${result.title}"
+                                                        }
+                                                    }
+                                                } catch (error: Exception) {
+                                                    songCommandResult = "Pencarian lagu gagal: ${error.message ?: "koneksi bermasalah"}"
+                                                } finally {
+                                                    songSearchBusy = false
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                                command == LiveChatCommand.Skip -> if (privileged) playNextSong() else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
+                                command == LiveChatCommand.Skip -> if (privileged) {
+                                    if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_SKIP))
+                                        songCommandResult = "Perintah next dikirim ke antrean LIVE."
+                                    } else playNextSong()
+                                } else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
                                 command == LiveChatCommand.Pause -> if (privileged && songPlayer != null) {
                                     runCatching { songPlayer?.pause() }
                                     songPlaying = false
                                     songCommandResult = "Pemutaran file lokal dijeda."
                                 } else songCommandResult = "Pause hanya mengontrol audio lokal GEOZEN pada mode demo."
                                 command == LiveChatCommand.Resume -> if (privileged && songPlayer != null) {
-                                    runCatching { songPlayer?.start() }
+                                    runCatching { songPlayer?.play() }
                                     songPlaying = true
                                     songCommandResult = "Pemutaran file lokal dilanjutkan."
                                 } else songCommandResult = "Tidak ada pemutar audio lokal yang bisa dilanjutkan."
                                 command == LiveChatCommand.ShowQueue -> songCommandResult = "Antrean: ${songQueue.size} lagu."
                                 command == LiveChatCommand.NowPlaying -> songCommandResult = songNowPlaying?.let { "Sedang dipilih: ${it.title} — ${it.artist}" } ?: "Belum ada lagu aktif."
                                 command == LiveChatCommand.ClearQueue -> if (privileged) {
-                                    songQueue.clear()
-                                    songCommandResult = "Antrean request dikosongkan."
+                                    if (songNowPlaying?.trackId?.isNotBlank() == true || songQueue.any { it.trackId.isNotBlank() }) {
+                                        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HOST_CLEAR))
+                                        songCommandResult = "Perintah kosongkan antrean dikirim ke LIVE."
+                                    } else {
+                                        songQueue.clear()
+                                        stopSongPlayer()
+                                        songNowPlaying = null
+                                        songCommandResult = "Antrean lokal dikosongkan."
+                                    }
                                 } else songCommandResult = "Command ini hanya untuk host, moderator, atau viewer yang follow."
                                 command == LiveChatCommand.Help -> songCommandResult = "!play Judul Lagu • !req Judul Lagu • !skip • !pause • !resume • !queue • !np • !clear"
                             }
                         }
                     )
-                    "Stream" -> IntegrationCenter(language = selectedLanguage)
+                    "Stream" -> IntegrationCenter(language = selectedLanguage, darkTheme = darkThemeEnabled)
                     "Account Management" -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(if (tiktokConnected) "TERHUBUNG" else "BELUM TERHUBUNG", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
                                 if (tiktokConnected) {
                                     OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text("Putuskan akun") }
@@ -1205,7 +1446,7 @@ private fun GeoApp(
                         Text(if (selectedLanguage == "en") "STREAMING METHOD" else "METODE SIARAN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Text(if (selectedLanguage == "en") "Choose output method" else "Pilih metode output", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Choose output method" else "Pilih metode output", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     FilterChip(
                                         selected = streamMode == "TikTok account",
@@ -1288,28 +1529,116 @@ private fun GeoApp(
                     }
                     "Settings" -> Column(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                            Text(if (selectedLanguage == "en") "Settings & Performance" else "Pengaturan & Performa", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(if (selectedLanguage == "en") "Settings & Performance" else "Pengaturan & Performa", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(if (selectedLanguage == "en") "Manage your TikTok account, streaming method, and LIVE access information in one place." else "Kelola akun TikTok, metode siaran, dan informasi akses LIVE dalam satu tempat.", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { if (selectedLanguage == "en") "Connected account" else "Akun terhubung" } else if (selectedLanguage == "en") "Not connected" else "Belum terhubung", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tiktokStatus.ifBlank { if (selectedLanguage == "en") "Profile details are shown only when returned by TikTok authorization." else "Detail profil hanya ditampilkan jika dikembalikan oleh otorisasi TikTok." }, color = Muted, fontSize = 10.sp)
+                                if (!tiktokConnected) OutlinedButton(onClick = onTikTokLogin, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (selectedLanguage == "en") "Connect TikTok" else "Hubungkan TikTok")
+                                }
+                                Text(if (selectedLanguage == "en") "Follower statistics are not shown because the current authorization does not provide a verified follower count." else "Jumlah follower belum ditampilkan karena otorisasi saat ini belum menyediakan data follower yang terverifikasi.", color = Muted, fontSize = 9.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "App language" else "Bahasa aplikasi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Choose the language used by the app. Your choice is saved on this device." else "Pilih bahasa yang digunakan aplikasi. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = selectedLanguage == "id", onClick = {
+                                        selectedLanguage = "id"
+                                        setupPrefs.edit().putString("language", "id").apply()
+                                        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("id"))
+                                    }, label = { Text("Bahasa Indonesia") })
+                                    FilterChip(selected = selectedLanguage == "en", onClick = {
+                                        selectedLanguage = "en"
+                                        setupPrefs.edit().putString("language", "en").apply()
+                                        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
+                                    }, label = { Text("English") })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "Accent color" else "Warna aksen", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Changes the highlight color used across GEOZEN. Your choice is saved on this device." else "Mengubah warna sorotan di seluruh GEOZEN. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf("Amber", "Blue", "Violet", "Emerald").forEach { colorName ->
+                                        FilterChip(
+                                            selected = accentColorName == colorName,
+                                            onClick = {
+                                                accentColorName = colorName
+                                                setupPrefs.edit().putString("accent_color", colorName).apply()
+                                            },
+                                            label = { Text(if (selectedLanguage == "en") colorName else when (colorName) { "Amber" -> "Emas"; "Blue" -> "Biru"; "Violet" -> "Ungu"; else -> "Hijau" }) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "Appearance" else "Tampilan", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
+                                Text(if (selectedLanguage == "en") "Choose dark or light appearance. The setting is saved on this device." else "Pilih tampilan gelap atau terang. Pengaturan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = darkThemeEnabled, onClick = {
+                                        darkThemeEnabled = true
+                                        setupPrefs.edit().putBoolean("dark_theme", true).apply()
+                                    }, label = { Text(if (selectedLanguage == "en") "Dark" else "Gelap") })
+                                    FilterChip(selected = !darkThemeEnabled, onClick = {
+                                        darkThemeEnabled = false
+                                        setupPrefs.edit().putBoolean("dark_theme", false).apply()
+                                    }, label = { Text(if (selectedLanguage == "en") "Light" else "Terang") })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        AppPermissionSettingsCard(
+                            language = selectedLanguage,
+                            refreshKey = permissionRefreshKey,
+                            onRequestRuntimePermissions = {
+                                val required = buildList {
+                                    add(android.Manifest.permission.RECORD_AUDIO)
+                                    if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+                                if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray()) else permissionRefreshKey++
+                            },
+                            onOpenOverlaySettings = {
+                                val intent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                overlaySettingsLauncher.launch(intent)
+                            }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "Default canvas" else "Kanvas default", color = Color.White); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
+                                Column(Modifier.weight(1f)) { Text(if (selectedLanguage == "en") "Default canvas" else "Kanvas default", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C)); Text("$w × $h px", color = Muted, fontSize = 11.sp) }
                                 TextButton(onClick = { resolutionDialog = true }) { Text(if (selectedLanguage == "en") "Change" else "Ubah") }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        NetworkSpeedTest(onDeviceTest = { scanDeviceCapabilities() }) { recResolution, recFps, recBitrate ->
+                        NetworkSpeedTest(
+                            onDeviceTest = { scanDeviceCapabilities() },
+                            onDeviceReport = { deviceReport = it }
+                        ) { recResolution, recFps, recBitrate ->
                             recommendedResolution = recResolution
                             recommendedFps = recFps
                             recommendedBitrate = recBitrate
                             hasNetworkRecommendation = true
                         }
+                        Spacer(Modifier.height(10.dp))
+                        FloatingMonitorSettingsCard()
                         if (hasNetworkRecommendation) {
                             Surface(color = Color(0xFF30291D), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text("REKOMENDASI JARINGAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                    Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("Rekomendasi berdasarkan hasil upload speed saja. Kemampuan encoder HP tetap harus diperiksa terpisah.", color = Muted, fontSize = 10.sp)
+                                    Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
+                                    Text("Rekomendasi menggabungkan hasil kompatibilitas encoder dan cadangan upload speed. Tetap uji LIVE singkat untuk memeriksa suhu dan frame drop.", color = Muted, fontSize = 10.sp)
                                     Button(onClick = {
                                         outputResolution = recommendedResolution
                                         fps = recommendedFps
@@ -1324,27 +1653,34 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Analisis kemampuan HP", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("Periksa dukungan encoder H.264/H.265 dan ukuran video yang didukung sistem.", color = Muted, fontSize = 10.sp)
-                                    }
-                                    Button(onClick = { deviceReport = scanDeviceCapabilities(); deviceTestExpanded = true }) { Text("Pindai") }
-                                }
-                                if (deviceReport.isNotEmpty()) {
-                                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(9.dp)) {
-                                            Text(deviceReport.firstOrNull().orEmpty(), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            deviceReport.drop(1).take(8).forEach { Text(it, color = Muted, fontSize = 9.sp) }
-                                            Text("Hasil ini membaca dukungan codec sistem, bukan benchmark FPS, suhu, atau jaminan stabil saat LIVE.", color = Muted, fontSize = 9.sp)
-                                        }
-                                    }
-                                }
                                 DeviceRuntimePanel()
-                                Text("Resolusi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Orientasi output", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Menentukan bentuk video yang dikirim ke encoder. Follow preset mengikuti orientasi preset output yang sedang dipilih.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    listOf("Portrait", "Landscape", "Follow preset").forEach { option ->
+                                        FilterChip(selected = outputOrientation == option, onClick = { outputOrientation = option }, label = { Text(when(option) { "Portrait" -> "Vertikal"; "Landscape" -> "Horizontal"; else -> "Ikuti preset" }) })
+                                    }
+                                }
+                                Divider(color = Color(0xFF30394A))
+                                Text("Mode kualitas", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Mode ini langsung mengubah resolusi, FPS, dan bitrate output. Automatic memakai rekomendasi tes jaringan jika tersedia; jika belum, memakai profil konservatif 720p30.", color = Muted, fontSize = 10.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    listOf("Automatic", "Light", "Heavy").forEach { mode ->
+                                        FilterChip(selected = qualityMode == mode, onClick = {
+                                            qualityMode = mode
+                                            when (mode) {
+                                                "Automatic" -> { outputResolution = if (hasNetworkRecommendation) recommendedResolution else "720p"; fps = if (hasNetworkRecommendation) recommendedFps else "30"; bitrate = if (hasNetworkRecommendation) recommendedBitrate else "2500" }
+                                                "Light" -> { outputResolution = "480p"; fps = "30"; bitrate = "1200" }
+                                                "Heavy" -> { outputResolution = "1080p"; fps = "30"; bitrate = "4500" }
+                                            }
+                                        }, label = { Text(mode) })
+                                    }
+                                }
+                                Divider(color = Color(0xFF30394A))
+                                Text("Resolusi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Menentukan detail gambar dan beban pemrosesan. Resolusi lebih tinggi memakai lebih banyak sumber daya dan bitrate.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("480p", "720p", "1080p").forEach { option ->
-                                    FilterChip(outputResolution == option, { outputResolution = option }, label = { Text(option) })
+                                    FilterChip(outputResolution == option, { outputResolution = option; qualityMode = "Custom" }, label = { Text(option) })
                                 } }
                                 Text(when (outputResolution) {
                                     "480p" -> "480p • Paling ringan; cocok untuk perangkat terbatas atau jaringan kurang stabil."
@@ -1352,29 +1688,31 @@ private fun GeoApp(
                                     else -> "1080p • Detail lebih tinggi; beban encoder, panas, baterai, dan kebutuhan upload lebih besar."
                                 }, color = Muted, fontSize = 10.sp)
                                 Divider(color = Color(0xFF30394A))
-                                Text("Frame rate (FPS)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Frame rate (FPS)", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Jumlah frame per detik. FPS tinggi membuat gerakan lebih halus, tetapi encoder bekerja lebih berat.", color = Muted, fontSize = 10.sp)
                                 Row { listOf("30", "60").forEach { option ->
-                                    FilterChip(fps == option, { fps = option }, label = { Text("$option FPS") })
+                                    FilterChip(fps == option, { fps = option; qualityMode = "Custom" }, label = { Text("$option FPS") })
                                 } }
                                 Text(if (fps == "30") "30 FPS • Pilihan aman untuk mayoritas live dan lebih hemat sumber daya." else "60 FPS • Gerakan lebih halus untuk game cepat, tetapi beban pemrosesan dan bitrate meningkat.", color = Muted, fontSize = 10.sp)
-                                Text("Bitrate (kbps)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Bitrate (kbps)", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("Data video per detik. Terlalu rendah membuat gambar pecah; terlalu tinggi bisa membebani upload dan menyebabkan buffering.", color = Muted, fontSize = 10.sp)
-                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5) }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Contoh awal: 2500–4500 kbps untuk 720p30. Sesuaikan dengan upload stabil dan batas platform.") })
+                                OutlinedTextField(bitrate, { bitrate = it.filter(Char::isDigit).take(5); qualityMode = "Custom" }, label = { Text("Bitrate (kbps)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("Contoh awal: 2500–4500 kbps untuk 720p30. Sesuaikan dengan upload stabil dan batas platform.") })
                                 Divider(color = Color(0xFF30394A))
-                                Text("Codec", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Codec", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("H.264", "H.265").forEach { option -> FilterChip(codec == option, { codec = option }, label = { Text(option) }) } }
                                 Text(if (codec == "H.264") "H.264 • Kompatibilitas luas dan pilihan awal paling aman untuk LIVE." else "H.265/HEVC • Kompresi lebih efisien, tetapi dukungan platform dan perangkat harus dipastikan.", color = Muted, fontSize = 10.sp)
                                 Divider(color = Color(0xFF30394A))
-                                Text("Metode encoder", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Metode encoder", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Row { listOf("Auto", "Hardware", "Software").forEach { option -> FilterChip(encoder == option, { encoder = option }, label = { Text(option) }) } }
                                 Text(when (encoder) {
                                     "Auto" -> "Auto • GEOZEN memilih encoder yang tersedia; pilihan ini paling sesuai untuk penggunaan umum."
                                     "Hardware" -> "Hardware • Memakai encoder khusus perangkat; biasanya lebih hemat CPU, jika tersedia dan kompatibel."
                                     else -> "Software • Encoding lewat CPU; lebih fleksibel tetapi berpotensi sangat berat dan panas pada HP."
                                 }, color = Muted, fontSize = 10.sp)
-                                val hasHardware = deviceReport.any { it.contains("Hardware/vendor encoder: ada") }
-                                val has1080p = deviceReport.any { it.contains("1080p30=yes") }
+                                val selectedCodecLines = deviceReport.dropWhile { !it.startsWith("$codec:") }.drop(1)
+                                    .takeWhile { !it.startsWith("AAC audio encoder:") }
+                                val hasHardware = selectedCodecLines.any { it.contains("Hardware/vendor encoder: ada") }
+                                val has1080p = selectedCodecLines.any { it.contains("1080p30=yes") }
                                 val hasHevc = deviceReport.any { it.startsWith("H.265: tersedia") }
                                 val bitrateValue = bitrate.toIntOrNull() ?: 0
                                 val warnings = buildList {
@@ -1392,7 +1730,7 @@ private fun GeoApp(
                                     Surface(color = Color(0xFF3A3020), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(10.dp)) {
                                             Text("PERINGATAN SETELAN", color = Color(0xFFFFC16B), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                            warnings.forEach { Text("• $it", color = Color.White, fontSize = 10.sp) }
+                                            warnings.forEach { Text("• $it", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 10.sp) }
                                         }
                                     }
                                 } else {
@@ -1407,7 +1745,7 @@ private fun GeoApp(
                             Column(Modifier.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("Audio Mixer", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Audio Mixer", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                         Text("Microphone, game audio, music", color = Muted, fontSize = 10.sp)
                                     }
                                     TextButton(onClick = { audioMixerExpanded = !audioMixerExpanded }) {
@@ -1421,7 +1759,7 @@ private fun GeoApp(
                                     fun mixerChannel(label: String, value: Float, muted: Boolean, onValue: (Float) -> Unit, onCommit: (Float) -> Unit, onMute: () -> Unit) {
                                         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(label, color = Color.White, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                                Text(label, color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                                                 Text("${(value * 100).toInt()}%", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                 TextButton(onClick = onMute) { Text(if (muted) "UNMUTE" else "MUTE") }
                                             }
@@ -1441,39 +1779,16 @@ private fun GeoApp(
                                         micVolume = level
                                         applyMixerLevel("microphone", level)
                                     })
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Microphone filters", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                        TextButton(onClick = { micFiltersExpanded = !micFiltersExpanded }) {
-                                            Text(if (micFiltersExpanded) "Tutup" else "Atur")
-                                            Icon(if (micFiltersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
-                                        }
+                                    Text("FILTER MIKROFON • DITERAPKAN SAAT SIARAN DIMULAI", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                    EventSetting("Echo cancellation", echoCancellation, "Mengurangi gema/feedback akustik yang tertangkap mikrofon. Perubahan berlaku pada sesi LIVE berikutnya.") {
+                                        echoCancellation = it
+                                        mixerPrefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
                                     }
-                                    if (micFiltersExpanded) {
-                                        @Composable
-                                        fun filterMode(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
-                                            var expanded by remember(label) { mutableStateOf(false) }
-                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                                Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                                Box {
-                                                    OutlinedButton(onClick = { expanded = true }) {
-                                                        Text(value, fontSize = 11.sp)
-                                                        Icon(Icons.Default.ArrowDropDown, null)
-                                                    }
-                                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                        options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        filterMode("Noise Reduction", noiseReductionMode, listOf("Automatic", "Low", "Medium", "High", "Off")) { noiseReductionMode = it }
-                                        Divider(color = Color(0xFF30394A))
-                                        filterMode("Noise Gate", noiseGateMode, listOf("Automatic", "Low", "Medium", "High", "Off")) { noiseGateMode = it }
-                                        Divider(color = Color(0xFF30394A))
-                                        filterMode("Compressor", compressorMode, listOf("Light", "Medium", "Strong", "Off")) { compressorMode = it }
-                                        Divider(color = Color(0xFF30394A))
-                                        filterMode("Microphone Amplifier", micAmplifierMode, listOf("Off", "Low", "Medium", "High")) { micAmplifierMode = it }
-                                        Text("Pilihan filter tersimpan sebagai pengaturan UI. DSP audio nyata belum aktif.", color = Muted, fontSize = 10.sp)
+                                    EventSetting("Noise suppression", noiseSuppression, "Mengurangi suara latar melalui pemrosesan audio bawaan Android/encoder. Perubahan berlaku pada sesi LIVE berikutnya.") {
+                                        noiseSuppression = it
+                                        mixerPrefs.edit().putBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, it).apply()
                                     }
+                                    Text("Noise gate, compressor, dan amplifier dengan parameter manual belum disediakan oleh engine saat ini; kontrol tersebut tidak ditampilkan sebagai fitur aktif.", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 3.dp))
                                     Divider(color = Color(0xFF30394A), modifier = Modifier.padding(vertical = 8.dp))
                                     mixerChannel("Game audio", gameVolume, gameMuted, { gameVolume = it; mixerDragging = true }, { mixerDragging = false; applyMixerLevel("game", it) }, {
                                         val nextMuted = !gameMuted
@@ -1495,9 +1810,11 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Text("Mic, audio game, dan musik menggunakan rentang 0–100%. Volume musik mengatur player GEOZEN yang sama dan audio playback diizinkan untuk ditangkap oleh mixer LIVE Android.", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("GEOZEN • 0.3.0-dev", color = Muted, fontSize = 11.sp)
+                        Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
                         SupportDeveloperSection()
+                        Spacer(Modifier.height(12.dp))
+                        AppUpdateCard()
                     }
                 }
             }
@@ -1522,6 +1839,241 @@ private fun GeoApp(
 }
 }
 
+
+@Composable
+private fun AppUpdateCard() {
+    val context = LocalContext.current
+    var checking by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Belum diperiksa.") }
+    var latestVersion by remember { mutableStateOf<String?>(null) }
+    var releaseUrl by remember { mutableStateOf<String?>(null) }
+    var apkUrl by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun checkUpdate() {
+        if (checking) return
+        checking = true
+        status = "Memeriksa rilis GEOZEN di GitHub…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("https://api.github.com/repos/Rexxx004/Project-GEO/releases/latest").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "GEOZEN-Android")
+                    }
+                    val code = connection.responseCode
+                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    if (code == 404) return@runCatching null
+                    if (code !in 200..299) error("GitHub HTTP $code")
+                    val json = JSONObject(body)
+                    val assets = json.optJSONArray("assets")
+                    var download: String? = null
+                    if (assets != null) for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        if (asset.optString("name").endsWith(".apk", true)) {
+                            download = asset.optString("browser_download_url").takeIf { it.startsWith("https://") }
+                            break
+                        }
+                    }
+                    Triple(json.optString("tag_name"), json.optString("html_url"), download)
+                }
+            }
+            checking = false
+            if (result.isSuccess) {
+                val release = result.getOrNull()
+                if (release == null) {
+                    latestVersion = null
+                    releaseUrl = null
+                    apkUrl = null
+                    status = "Belum ada rilis publik GEOZEN. Versi ini: " + BuildConfig.VERSION_NAME
+                } else {
+                    latestVersion = release.first
+                    releaseUrl = release.second.takeIf { it.startsWith("https://") }
+                    apkUrl = release.third
+                    status = if (release.first.trimStart('v') == BuildConfig.VERSION_NAME) "Aplikasi sudah memakai versi rilis terbaru." else "Rilis tersedia: " + release.first
+                }
+            } else {
+                status = "Pemeriksaan gagal: " + (result.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
+            }
+        }
+    }
+    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("VERSI & PEMBARUAN", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = UiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(status, color = Muted, fontSize = 10.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { checkUpdate() }, enabled = !checking, modifier = Modifier.weight(1f)) {
+                    Text(if (checking) "Memeriksa…" else "Periksa update")
+                }
+                if (apkUrl != null) {
+                    Button(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) }
+                            .onFailure { Toast.makeText(context, "Tidak bisa membuka unduhan APK.", Toast.LENGTH_SHORT).show() }
+                    }, modifier = Modifier.weight(1f)) { Text("Unduh APK") }
+                } else if (releaseUrl != null) {
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl))) }
+                    }, modifier = Modifier.weight(1f)) { Text("Lihat rilis") }
+                }
+            }
+            Text("Pembaruan hanya ditawarkan jika ada rilis GitHub resmi. GEOZEN tidak memasang APK secara otomatis.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun FloatingMonitorSettingsCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE) }
+    var bubbleSize by remember { mutableFloatStateOf(prefs.getInt("bubble_size_dp", 54).toFloat()) }
+    var bubbleIdleAlpha by remember { mutableFloatStateOf(prefs.getFloat("bubble_idle_alpha", .38f)) }
+    var popupEnabled by remember { mutableStateOf(prefs.getBoolean("popup_enabled", true)) }
+    var popupComments by remember { mutableStateOf(prefs.getBoolean("popup_comment_enabled", true)) }
+    var popupGifts by remember { mutableStateOf(prefs.getBoolean("popup_gift_enabled", true)) }
+    var popupFollows by remember { mutableStateOf(prefs.getBoolean("popup_follow_enabled", true)) }
+    var popupDuration by remember { mutableFloatStateOf(prefs.getInt("popup_duration_sec", 4).toFloat()) }
+    var popupWidth by remember { mutableFloatStateOf(prefs.getInt("popup_width_dp", 230).toFloat()) }
+    var popupTextSize by remember { mutableFloatStateOf(prefs.getFloat("popup_text_sp", 11f)) }
+    var popupOpacity by remember { mutableFloatStateOf(prefs.getFloat("popup_opacity", 1f)) }
+    var popupBackground by remember { mutableFloatStateOf(prefs.getFloat("popup_background_alpha", .94f)) }
+    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 420).toFloat()) }
+    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).toFloat()) }
+    var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
+    var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f)) }
+    var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 18).toFloat()) }
+    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("FLOATING MONITOR & LIVE BUBBLE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali.", color = Muted, fontSize = 10.sp)
+            Surface(color = Color(0xFF101722), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("LIVE PREVIEW • SIMULASI", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(bubbleSize.dp).background(Color(0xFFE0B15A).copy(alpha = bubbleIdleAlpha), RoundedCornerShape(50)).border(1.dp, Accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.GraphicEq, "Live bubble preview", tint = Color(0xFF151923), modifier = Modifier.size((bubbleSize * .48f).dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Surface(color = Color(0xEE171E2A).copy(alpha = popupBackground), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(.96f)) {
+                                Column(Modifier.padding(8.dp)) {
+                                    if (popupEnabled && popupComments) Text("Komentar • @viewer: Halo bre!", color = Color.White.copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (popupEnabled && popupGifts) Text("Gift • @viewer mengirim Rose", color = Color(0xFFFFD27A).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (popupEnabled && popupFollows) Text("Follow • @viewer mengikuti", color = Color(0xFF80D6A2).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (!popupEnabled || (!popupComments && !popupGifts && !popupFollows)) Text("Popup event disembunyikan", color = Muted, fontSize = 9.sp)
+                                }
+                            }
+                            Text("Durasi ${popupDuration.toInt()} dtk • lebar ${popupWidth.toInt()} dp", color = Muted, fontSize = 8.sp)
+                        }
+                    }
+                    Surface(color = Color(0xEE171E2A).copy(alpha = masterOpacity), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("GEOZEN • LIVE MONITOR", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("Komentar masuk: Halo, suaranya jelas!", color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
+                            Text("Gift: Rose  •  Follow: @viewer", color = Color.White.copy(alpha = .85f), fontSize = masterTextSize.sp, maxLines = 1)
+                            Text("Preview ${maxEvents.toInt()} event • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp", color = Muted, fontSize = 8.sp)
+                        }
+                    }
+                    Text("Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan.", color = Muted, fontSize = 8.sp)
+                }
+            }
+            MonitorSettingsGroup("Gelembung LIVE", "Ukuran dan keterlihatan ikon GEOZEN yang mengambang.") {
+                SettingSlider("Ukuran gelembung", bubbleSize, 42f, 82f, {
+                    bubbleSize = it
+                    prefs.edit().putInt("bubble_size_dp", it.toInt()).apply()
+                }, " dp", "Atur besar kecil ikon LIVE.")
+                SettingSlider("Opacity saat diam", bubbleIdleAlpha, .15f, 1f, {
+                    bubbleIdleAlpha = it
+                    prefs.edit().putFloat("bubble_idle_alpha", it).apply()
+                }, "%", "Saat tidak disentuh, gelembung meredup sesuai nilai ini.")
+            }
+            MonitorSettingsGroup("Notifikasi komentar, gift & follow", "Popup singkat yang muncul dekat gelembung saat event diterima.") {
+                EventSetting("Tampilkan popup event", popupEnabled, "Matikan jika tidak ingin notifikasi kecil muncul di layar.") {
+                    popupEnabled = it
+                    prefs.edit().putBoolean("popup_enabled", it).apply()
+                }
+                EventSetting("Popup komentar", popupComments, "Tampilkan pemberitahuan saat komentar masuk.") {
+                    popupComments = it
+                    prefs.edit().putBoolean("popup_comment_enabled", it).apply()
+                }
+                EventSetting("Popup gift", popupGifts, "Tampilkan pemberitahuan saat penonton mengirim gift.") {
+                    popupGifts = it
+                    prefs.edit().putBoolean("popup_gift_enabled", it).apply()
+                }
+                EventSetting("Popup follow", popupFollows, "Tampilkan pemberitahuan saat ada follower baru.") {
+                    popupFollows = it
+                    prefs.edit().putBoolean("popup_follow_enabled", it).apply()
+                }
+                SettingSlider("Lama tampil", popupDuration, 1f, 12f, {
+                    popupDuration = it
+                    prefs.edit().putInt("popup_duration_sec", it.toInt()).apply()
+                }, " dtk", "Berapa lama popup bertahan sebelum menghilang.", percentageIsFraction = false)
+                SettingSlider("Lebar popup", popupWidth, 160f, 340f, {
+                    popupWidth = it
+                    prefs.edit().putInt("popup_width_dp", it.toInt()).apply()
+                }, " dp", "Lebar lebih besar menampilkan teks event lebih banyak.", percentageIsFraction = false)
+                SettingSlider("Ukuran teks popup", popupTextSize, 9f, 18f, {
+                    popupTextSize = it
+                    prefs.edit().putFloat("popup_text_sp", it).apply()
+                }, " sp", "Besarkan teks agar komentar dan detail gift lebih mudah dibaca.", percentageIsFraction = false)
+                SettingSlider("Kejelasan popup", popupOpacity, .35f, 1f, {
+                    popupOpacity = it
+                    prefs.edit().putFloat("popup_opacity", it).apply()
+                }, "%", "Mengatur transparansi keseluruhan popup.")
+                SettingSlider("Kekuatan latar popup", popupBackground, .35f, 1f, {
+                    popupBackground = it
+                    prefs.edit().putFloat("popup_background_alpha", it).apply()
+                }, "%", "Latar lebih pekat membuat tulisan lebih kontras.")
+            }
+            MonitorSettingsGroup("Panel master LIVE", "Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama.") {
+                SettingSlider("Lebar panel", masterWidth, 280f, 520f, {
+                    masterWidth = it
+                    prefs.edit().putInt("master_width_dp", it.toInt()).apply()
+                }, " dp", "Ukuran awal panel; tetap bisa diubah manual dengan pegangan sudut.", percentageIsFraction = false)
+                SettingSlider("Tinggi panel", masterHeight, 320f, 720f, {
+                    masterHeight = it
+                    prefs.edit().putInt("master_height_dp", it.toInt()).apply()
+                }, " dp", "Ukuran awal panel master.", percentageIsFraction = false)
+                SettingSlider("Opacity panel", masterOpacity, .55f, 1f, {
+                    masterOpacity = it
+                    prefs.edit().putFloat("master_opacity", it).apply()
+                }, "%", "Mengatur kekuatan latar panel.")
+                SettingSlider("Ukuran teks panel", masterTextSize, 9f, 16f, {
+                    masterTextSize = it
+                    prefs.edit().putFloat("master_text_sp", it).apply()
+                }, " sp", "Mengatur ukuran teks komentar dan informasi panel.", percentageIsFraction = false)
+                SettingSlider("Jumlah event terlihat", maxEvents, 5f, 25f, {
+                    maxEvents = it
+                    prefs.edit().putInt("master_max_events", it.toInt()).apply()
+                }, " event", "Jumlah baris aktivitas yang ditampilkan sekaligus.", percentageIsFraction = false)
+            }
+            Text("Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun MonitorSettingsGroup(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by remember(title) { mutableStateOf(false) }
+    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.padding(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = UiText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(description, color = Muted, fontSize = 11.sp)
+                }
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
+            }
+            if (expanded) {
+                Spacer(Modifier.height(7.dp))
+                content()
+            }
+        }
+    }
+}
+
 @Composable
 private fun SongRequestScreen(
     queue: List<SongRequest>, nowPlaying: SongRequest?,
@@ -1529,83 +2081,192 @@ private fun SongRequestScreen(
     role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
     enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
     cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
-    onPrevious: () -> Unit, onNext: () -> Unit, searching: Boolean,
+    onPrevious: () -> Unit, onNext: () -> Unit, onClear: () -> Unit, searching: Boolean,
     onPickLocal: () -> Unit, onRunCommand: () -> Unit
 ) {
     var roleMenu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp)) {
-        Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Command penonton dan antrean lagu.", color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.height(12.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold); Text(if (enabled) "Aktif (demo lokal)" else "Nonaktif", color = Muted, fontSize = 10.sp) }
-                    Switch(checked = enabled, onCheckedChange = onEnabled)
-                }
-                Text("Hak akses command", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                Text("Host dan moderator: full akses. Viewer yang follow: full akses. Viewer belum follow: hanya !play.", color = Muted, fontSize = 10.sp)
-                Box {
-                    OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Simulasi role: " + role, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null) }
-                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
-                        listOf("Host", "Moderator", "Viewer sudah follow", "Viewer belum follow").forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { onRole(item); roleMenu = false }) }
-                    }
-                }
-                OutlinedTextField(commandInput, onCommandInput, label = { Text("Tes command LIVE") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Button(onClick = onRunCommand, modifier = Modifier.fillMaxWidth()) { Text("Jalankan simulasi command") }
-                Text(commandResult, color = Accent, fontSize = 10.sp)
-                Text(if (searching) "Menyiapkan request…" else "Request LIVE mencari katalog Audius dan diputar oleh player internal GEOZEN. File audio lokal juga bisa diputar.", color = Muted, fontSize = 10.sp)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(10.dp).size(23.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Music player & queue", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(nowPlaying?.let { "NOW PLAYING • " + it.title + " — " + it.artist } ?: "Belum ada lagu aktif", color = Color.White, fontSize = 12.sp)
-                Text(when {
-                    nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> "Streaming dari katalog Audius"
-                    nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> "File audio lokal sedang diputar"
-                    nowPlaying != null -> "Menyiapkan sumber audio…"
-                    else -> "Tidak ada lagu yang sedang diputar"
-                }, color = Muted, fontSize = 10.sp)
-                OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text("Putar file musik lokal • Full track") }
-                Text("Request LIVE menggunakan katalog Audius. Ketersediaan lagu bergantung pada katalog dan izin stream masing-masing track.", color = Muted, fontSize = 10.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
-                    FilledTonalIconButton(onClick = onTogglePlaying) {
-                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Resume")
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (enabled) "Fitur aktif" else "Fitur nonaktif", color = Muted, fontSize = 10.sp)
                     }
-                    FilledTonalIconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next") }
+                    Switch(checked = enabled, onCheckedChange = onEnabled)
                 }
                 Divider(color = Color(0xFF30394A))
-                Text("UP NEXT • " + queue.size, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                if (queue.isEmpty()) Text("Belum ada request.", color = Muted, fontSize = 11.sp)
-                queue.forEachIndexed { index, item ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text((index + 1).toString() + ".", color = Muted, fontSize = 11.sp)
-                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                            Text(item.title, color = Color.White, fontSize = 12.sp)
-                            Text(item.artist + " • " + item.requester, color = Muted, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AdminPanelSettings, null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Hak akses command (simulasi)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+                Text("Pemilih role ini hanya untuk simulasi di aplikasi, bukan verifikasi akun penonton LIVE. Backend memeriksa host, moderator yang dikonfigurasi, dan status follow yang diterima dari listener.", color = Muted, fontSize = 10.sp)
+                Box {
+                    OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Role uji: $role", modifier = Modifier.weight(1f), maxLines = 1)
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                        listOf("Host", "Moderator", "Viewer sudah follow", "Viewer belum follow").forEach { item ->
+                            DropdownMenuItem(text = { Text(item) }, onClick = { onRole(item); roleMenu = false })
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = commandInput,
+                    onValueChange = onCommandInput,
+                    label = { Text("Uji command LIVE") },
+                    placeholder = { Text("Contoh: !play judul lagu") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = onRunCommand, enabled = enabled && !searching && commandInput.isNotBlank()) {
+                            Icon(Icons.Default.Send, contentDescription = "Jalankan command", tint = Accent)
+                        }
+                    }
+                )
+                Button(onClick = onRunCommand, enabled = enabled && !searching && commandInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (searching) "Mencari lagu…" else "Cari & putar / uji command")
+                }
+                if (commandResult.isNotBlank()) {
+                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(commandResult, color = Accent, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
+                    }
+                }
+                Text(if (searching) "Sedang mencari lagu di katalog Audius…" else "Command uji akan mencari dan memutar lagu di GEOZEN. Command dari komentar LIVE diproses oleh backend saat listener aktif.", color = Muted, fontSize = 10.sp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Request rules", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Maksimal antrean: " + maxQueue, color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..30f, modifier = Modifier.weight(1f)) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Cooldown: " + cooldown + " detik", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp); Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, modifier = Modifier.weight(1f)) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text("Tolak lagu duplikat", color = Color.White, modifier = Modifier.weight(1f), fontSize = 11.sp); Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates) }
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.GraphicEq, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Pemutar musik", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (playing) "PLAYING" else "PAUSED", color = if (playing) Color(0xFF80D6A2) else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(color = Accent.copy(alpha = .15f), shape = RoundedCornerShape(9.dp)) {
+                            Icon(Icons.Default.Album, null, tint = Accent, modifier = Modifier.padding(11.dp).size(27.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(nowPlaying?.title ?: "Belum ada lagu aktif", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
+                            Text(nowPlaying?.let { it.artist + " • " + it.requester } ?: "Pilih file lokal atau kirim request dari LIVE", color = Muted, fontSize = 10.sp, maxLines = 2)
+                            Text(when {
+                                nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> "Streaming dari katalog Audius"
+                                nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> "File audio lokal sedang diputar"
+                                nowPlaying != null -> "Sumber audio sedang disiapkan"
+                                else -> "Menunggu request"
+                            }, color = Accent, fontSize = 9.sp)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FolderOpen, null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("Pilih file musik dari perangkat")
+                }
+                Text("Request lagu memakai katalog Audius. Pengaturan batas, cooldown, dan duplikat di layar ini tersimpan di perangkat untuk simulasi; belum tersinkron ke listener backend.", color = Muted, fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipPrevious, "Sebelumnya") }
+                    Spacer(Modifier.width(18.dp))
+                    FilledIconButton(onClick = onTogglePlaying, modifier = Modifier.size(54.dp), enabled = nowPlaying != null) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Jeda" else "Putar")
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipNext, "Berikutnya") }
+                }
+                Divider(color = Color(0xFF30394A))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.QueueMusic, null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("ANTREAN BERIKUTNYA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onClear, enabled = queue.isNotEmpty() || nowPlaying != null, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.DeleteSweep, null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Kosongkan", fontSize = 9.sp)
+                    }
+                    Surface(color = Accent.copy(alpha = .14f), shape = RoundedCornerShape(20.dp)) {
+                        Text("${queue.size}", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
+                }
+                if (queue.isEmpty()) {
+                    Text("Belum ada request di antrean.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+                } else {
+                    queue.forEachIndexed { index, item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text((index + 1).toString().padStart(2, '0'), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                                Text(item.artist + " • diminta " + item.requester, color = Muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                            Icon(Icons.Default.DragHandle, null, tint = Muted, modifier = Modifier.size(17.dp))
+                        }
+                        if (index != queue.lastIndex) Divider(color = Color(0xFF30394A).copy(alpha = .6f))
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text("Commands", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("!play Judul Lagu - Penyanyi  •  !play Judul Lagu\n!skip  •  !queue  •  !np  •  !remove\n!clear  •  !pause  •  !resume  •  !help", color = Muted, fontSize = 11.sp)
-                Text("Selain !play, command memerlukan role host, moderator, atau viewer yang sudah follow.", color = Muted, fontSize = 10.sp)
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Tune, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Aturan request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Maksimal antrean", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text("$maxQueue lagu", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..20f, steps = 18)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Cooldown per viewer (lokal)", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text("$cooldown detik", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, steps = 23)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
+                        Text("Berlaku pada uji lokal; belum dikirim ke konfigurasi backend.", color = Muted, fontSize = 9.sp)
+                    }
+                    Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates)
+                }
+                Text("Batas antrean, cooldown, dan duplikat disimpan di perangkat untuk simulasi. Backend LIVE saat ini memakai batas server sendiri dan belum menerima pengaturan ini dari aplikasi.", color = Muted, fontSize = 9.sp)
+            }
+        }
+
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Terminal, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Daftar command", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                Text("!play judul lagu • !queue • !np\n!skip • !pause • !resume • !clear • !help", color = Color.White, fontSize = 11.sp)
+                Text("Selain !play, command kontrol memerlukan role host, moderator, atau viewer yang sudah follow.", color = Muted, fontSize = 10.sp)
             }
         }
     }
@@ -1640,6 +2301,11 @@ private fun Editor(
     var renameIndex by remember { mutableIntStateOf(-1) }
     var renameText by remember { mutableStateOf("") }
     var menuIndex by remember { mutableIntStateOf(-1) }
+    var topBarOffsetX by remember { mutableFloatStateOf(0f) }
+    var topBarOffsetY by remember { mutableFloatStateOf(0f) }
+    var layerPanelOffsetX by remember { mutableFloatStateOf(0f) }
+    var layerPanelOffsetY by remember { mutableFloatStateOf(0f) }
+    var layerPanelMinimized by remember { mutableStateOf(false) }
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
     var heightText by remember(height) { mutableStateOf(height.toString()) }
@@ -1741,8 +2407,13 @@ private fun Editor(
     } else {
         Box(Modifier.fillMaxSize().background(Color(0xFF070A10))) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val ch = maxHeight
-                val cw = maxWidth
+                val availableHeight = maxHeight
+                val availableWidth = maxWidth
+                val outputRatio = width.toFloat() / height.toFloat().coerceAtLeast(1f)
+                val canvasWidth = if (availableWidth.value / availableHeight.value.coerceAtLeast(1f) > outputRatio) availableHeight * outputRatio else availableWidth
+                val canvasHeight = canvasWidth / outputRatio
+                val ch = canvasHeight
+                val cw = canvasWidth
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
@@ -1762,7 +2433,7 @@ private fun Editor(
                                 .then(if (isBackground) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
                                     .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
-                                .then(if (isBackground) Modifier else Modifier.border(1.dp, if (selected == layer.id) Accent else Color.White.copy(alpha = .65f), layerShape))
+                                .then(if (!isBackground && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
                                 .then(if (layer.type == "Image / Logo" && layer.borderWidth > 0f) Modifier.border(
                                     layer.borderWidth.coerceIn(0f, 12f).dp,
                                     runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
@@ -1791,6 +2462,7 @@ private fun Editor(
                                     }
                                 }
                         ) {
+                            Box(Modifier.fillMaxSize()) {
                             when (layer.type) {
                                 "Browser Source" -> if (layer.detail.startsWith("https://")) AndroidView(
                                     factory = { ctx -> WebView(ctx).apply { setBackgroundColor(android.graphics.Color.TRANSPARENT); overScrollMode = android.view.View.OVER_SCROLL_NEVER; settings.javaScriptEnabled = true; settings.domStorageEnabled = true; loadUrl(layer.detail) } },
@@ -1832,6 +2504,22 @@ private fun Editor(
                                 }
                                 else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
                             }
+                            if (selected == layer.id && !layer.locked && !isBackground) {
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(22.dp)
+                                        .background(Accent, RoundedCornerShape(3.dp))
+                                        .pointerInput(layer.id, cw, ch, layer.width, layer.height) {
+                                            detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
+                                                change.consume()
+                                                val dx = drag.x / density / cw.value
+                                                val dy = drag.y / density / ch.value
+                                                layer.width = (layer.width + dx).coerceIn(.05f, (1f - layer.x).coerceAtLeast(.05f))
+                                                layer.height = (layer.height + dy).coerceIn(.03f, (1f - layer.y).coerceAtLeast(.03f))
+                                            }
+                                        }
+                                )
+                            }
+                            }
                         }
                     } }
                     if (showVerticalCenterGuide) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp).background(Color(0xFFFFC857)))
@@ -1840,8 +2528,18 @@ private fun Editor(
                 }
             }
 
-            Surface(color = Panel.copy(alpha = .97f), modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            Surface(color = Panel.copy(alpha = .97f), modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().offset(x = topBarOffsetX.dp, y = topBarOffsetY.dp)) {
                 Row(Modifier.padding(horizontal = 3.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(30.dp).pointerInput(Unit) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                topBarOffsetX = (topBarOffsetX + drag.x / density).coerceIn(-90f, 90f)
+                                topBarOffsetY = (topBarOffsetY + drag.y / density).coerceIn(-45f, 90f)
+                            }
+                        },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Default.DragHandle, "Pindahkan toolbar", tint = Muted) }
                     IconButton(onClick = { editing = false }) { Icon(Icons.Default.Close, "Exit editor", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -1857,13 +2555,27 @@ private fun Editor(
 
             if (editorTab != "Canvas") {
                 Surface(color = Panel.copy(alpha = .98f), shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 290.dp).padding(bottom = 54.dp)) {
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = if (layerPanelMinimized) 54.dp else 290.dp)
+                        .offset(x = layerPanelOffsetX.dp, y = layerPanelOffsetY.dp).padding(bottom = 54.dp)) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(30.dp).pointerInput(Unit) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        layerPanelOffsetX = (layerPanelOffsetX + drag.x / density).coerceIn(-100f, 100f)
+                                        layerPanelOffsetY = (layerPanelOffsetY + drag.y / density).coerceIn(-180f, 100f)
+                                    }
+                                },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.DragHandle, "Pindahkan panel", tint = Muted) }
                             Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { editorTab = "Canvas" }) { Text("Tutup") }
+                            IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
+                                Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
+                            }
+                            TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text("Tutup") }
                         }
-                        if (editorTab == "Layers") {
+                        if (!layerPanelMinimized && editorTab == "Layers") {
                             layers.forEachIndexed { i, layer ->
                                 Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }) {
@@ -1879,7 +2591,7 @@ private fun Editor(
                                 }
                             }
                             if (layers.isEmpty()) Text("Belum ada layer. Tekan + untuk menambahkan.", color = Muted, fontSize = 10.sp)
-                        } else {
+                        } else if (!layerPanelMinimized) {
                             val item = layers.firstOrNull { it.id == selected }
                             if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
                             else {
@@ -2013,10 +2725,10 @@ private fun Editor(
                                             EventSetting("Tampilkan judul", item.musicShowTitle, "Judul lagu yang sedang diputar.") { item.musicShowTitle = it }
                                             EventSetting("Tampilkan artis", item.musicShowArtist, "Nama artis lagu.") { item.musicShowArtist = it }
                                             EventSetting("Tampilkan peminta", item.musicShowRequester, "Nama viewer yang meminta lagu jika tersedia.") { item.musicShowRequester = it }
-                                            ChoiceSetting("Desain player", item.musicStyle, listOf("Spotify", "Minimal", "Neon", "Compact"), "Pilih gaya tampilan pemutar musik.") { item.musicStyle = it }
+                                            ChoiceSetting("Desain player", item.musicStyle, listOf("Spotify", "Minimal", "Neon", "Compact", "Glass", "Ticker", "Cover Only", "Vinyl", "Waveform"), "Pilih gaya tampilan pemutar musik.") { item.musicStyle = it }
                                             ColorPaletteSetting("Warna aksen player", item.musicAccentColor) { item.musicAccentColor = it }
                                             EventSetting("Tampilkan progres", item.musicShowProgress, "Bar progres visual; posisi aktual memerlukan data pemutar.") { item.musicShowProgress = it }
-                                            SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 1f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Jumlah lagu berikutnya yang ditampilkan.")
+                                            SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 0f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean.")
                                             Text("Informasi lagu diambil dari tab Songs. Tampilan preview editor belum terhubung ke pemutar LIVE.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
@@ -2188,7 +2900,7 @@ private fun OverlaySettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(description, color = Muted, fontSize = 9.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
@@ -2251,6 +2963,7 @@ private fun LiveAlertPreview(layer: Layer, testEvent: String) {
         else -> false
     }
     val hasSimulation = testEvent.isNotBlank() && testEvent != "Belum ada event uji."
+    if (!hasSimulation || !simulatedEnabled) return
     val previewMessage = when {
         hasSimulation && simulatedEnabled -> testEvent
         hasSimulation && simulatedType.isNotBlank() && simulatedType != "BELUM ADA EVENT UJI." -> "$simulatedType • event dimatikan di pengaturan"
@@ -2292,13 +3005,24 @@ private fun ColorPaletteSetting(title: String, selected: String, onSelect: (Stri
 @Composable
 private fun MusicWidgetPreview(detail: String, style: String, accentHex: String, showCover: Boolean, showTitle: Boolean, showArtist: Boolean, showRequester: Boolean, showProgress: Boolean) {
     val accent = runCatching { Color(android.graphics.Color.parseColor(accentHex)) }.getOrDefault(Color(0xFF1DB954))
-    Surface(color = Color(0xF012171F), shape = RoundedCornerShape(if (style == "Compact") 8.dp else 16.dp),
-        modifier = Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp))) {
+    val cardColor = when (style) {
+        "Minimal", "Ticker", "Cover Only" -> Color.Transparent
+        "Glass" -> Color(0x9912171F)
+        "Neon" -> Color(0xE60A0E18)
+        else -> Color(0xF012171F)
+    }
+    val cardShape = RoundedCornerShape(if (style == "Compact") 8.dp else 16.dp)
+    val cardModifier = Modifier.fillMaxSize().then(if (style == "Neon") Modifier.border(1.dp, accent, cardShape) else Modifier)
+    Surface(color = cardColor, shape = cardShape, modifier = cardModifier) {
         Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showCover) {
                 Box(Modifier.size(if (style == "Compact") 38.dp else 54.dp).background(
                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color(0xFF26364D))), RoundedCornerShape(9.dp)),
-                    contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(27.dp)) }
+                    contentAlignment = Alignment.Center) {
+                    if (style == "Vinyl") Text("◉", color = Color.White, fontSize = 30.sp)
+                    else if (style == "Waveform") Text("▥", color = Color.White, fontSize = 26.sp)
+                    else Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                }
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -2347,10 +3071,71 @@ private fun RunningTextPreview(text: String, textSize: Float, textColor: String,
 
 
 @Composable
+private fun GeozenSplashScreen() {
+    val transition = rememberInfiniteTransition(label = "geozenSplash")
+    val rotation by transition.animateFloat(initialValue = 0f, targetValue = 360f, animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "rotation")
+    val pulse by transition.animateFloat(initialValue = .92f, targetValue = 1.04f, animationSpec = infiniteRepeatable(tween(700), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse), label = "pulse")
+    MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent)) {
+        Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box(Modifier.size(94.dp).graphicsLayer { rotationZ = rotation; scaleX = pulse; scaleY = pulse }.border(2.dp, Accent, RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
+                    Text("G", color = Accent, fontSize = 48.sp, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.height(18.dp))
+                Text("GEOZEN", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                Text("MOBILE LIVE STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppPermissionSettingsCard(language: String, refreshKey: Int, onRequestRuntimePermissions: () -> Unit, onOpenOverlaySettings: () -> Unit) {
+    val context = LocalContext.current
+    @Suppress("UNUSED_VARIABLE") val permissionRefresh = refreshKey
+    val isEnglish = language == "en"
+    val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val notificationsGranted = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val overlayGranted = android.provider.Settings.canDrawOverlays(context)
+    @Composable
+    fun permissionRow(title: String, description: String, granted: Boolean) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(description, color = Muted, fontSize = 10.sp)
+            }
+            Text(if (granted) (if (isEnglish) "Allowed" else "Diizinkan") else (if (isEnglish) "Not allowed" else "Belum diizinkan"),
+                color = if (granted) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text(if (isEnglish) "App permissions" else "Izin Aplikasi", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(if (isEnglish) "Only permissions used by GEOZEN are listed here." else "Hanya izin yang dipakai GEOZEN yang ditampilkan di sini.", color = Muted, fontSize = 10.sp)
+            Spacer(Modifier.height(5.dp))
+            Text(if (isEnglish) "Camera source is not available in this build yet; no camera permission is requested." else "Sumber kamera belum tersedia pada build ini; GEOZEN tidak meminta izin kamera.", color = Muted, fontSize = 10.sp)
+            permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu saat siaran.", micGranted)
+            if (Build.VERSION.SDK_INT >= 33) permissionRow(if (isEnglish) "Notifications" else "Notifikasi", if (isEnglish) "Shows foreground LIVE/capture service status." else "Menampilkan status layanan LIVE dan capture.", notificationsGranted)
+            permissionRow(if (isEnglish) "Display over other apps" else "Tampil di atas aplikasi lain", if (isEnglish) "Needed for the floating LIVE monitor." else "Diperlukan untuk monitor LIVE mengambang.", overlayGranted)
+            if (!micGranted || !notificationsGranted) {
+                Button(onClick = onRequestRuntimePermissions, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Request app permissions" else "Minta izin aplikasi")
+                }
+            }
+            if (!overlayGranted) {
+                OutlinedButton(onClick = onOpenOverlaySettings, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Open overlay permission settings" else "Buka pengaturan izin overlay")
+                }
+            }
+            Text(if (isEnglish) "Screen capture is a temporary Android system approval and will be requested only when you start LIVE." else "Izin perekaman layar bersifat sementara dari Android dan hanya diminta saat lu mulai LIVE.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
 private fun GeozenFirstLaunchSetup(
     language: String,
     onLanguageChange: (String) -> Unit,
-    onTikTokLogin: () -> Unit,
     onContinue: () -> Unit
 ) {
     val isEnglish = language == "en"
@@ -2372,8 +3157,8 @@ private fun GeozenFirstLaunchSetup(
                     color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (isEnglish) "Choose your language, then connect your TikTok account to prepare your LIVE workspace."
-                    else "Pilih bahasa, lalu hubungkan akun TikTok untuk menyiapkan ruang kerja LIVE.",
+                    if (isEnglish) "Choose your language and finish the initial app setup. Account connection and permissions can be managed later."
+                    else "Pilih bahasa dan selesaikan pengaturan awal. Akun dan izin aplikasi bisa diatur nanti.",
                     color = Muted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(18.dp))
@@ -2382,58 +3167,15 @@ private fun GeozenFirstLaunchSetup(
                     FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
                 }
                 Spacer(Modifier.height(18.dp))
-                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text(
-                            if (isEnglish) "TikTok account" else "Akun TikTok",
-                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
-                        )
-                        Text(
-                            if (isEnglish) "Connect your TikTok account securely in your browser. GEOZEN never asks for or stores your TikTok password."
-                            else "Hubungkan akun TikTok dengan aman melalui browser. GEOZEN tidak meminta atau menyimpan password TikTok.",
-                            color = Muted, fontSize = 11.sp
-                        )
-                        OutlinedButton(
-                            onClick = onTikTokLogin,
-                            enabled = true,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Language, null)
-                            Spacer(Modifier.width(7.dp))
-                            Text(if (isEnglish) "Continue with TikTok in browser" else "Lanjutkan dengan TikTok di browser")
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(if (isEnglish) "Android permissions" else "Izin Android", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(
-                            if (isEnglish) "Camera: use a camera overlay. Microphone: capture your voice during LIVE. Notifications: show LIVE and capture service status on Android 13+."
-                            else "Kamera: untuk overlay kamera. Mikrofon: menangkap suara lu saat LIVE. Notifikasi: menampilkan status LIVE dan layanan capture di Android 13+.",
-                            color = Muted, fontSize = 11.sp
-                        )
-                        Text(
-                            if (isEnglish) "You can continue if you deny an optional permission; the related feature will stay unavailable until you allow it in Android Settings."
-                            else "Lu tetap bisa lanjut kalau menolak izin opsional; fitur terkait belum bisa dipakai sampai izinnya diaktifkan lewat Pengaturan Android.",
-                            color = Muted, fontSize = 10.sp
-                        )
-                        Text(
-                            if (isEnglish) "Screen recording permission is requested separately when you press Go LIVE."
-                            else "Izin perekaman layar diminta terpisah saat lu menekan Go LIVE.",
-                            color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isEnglish) "Continue and review permissions" else "Lanjutkan & atur izin")
-                }
                 Text(
-                    if (isEnglish) "TikTok login and official LIVE authorization are not configured yet. GEOZEN can be explored in limited mode."
-                    else "Login TikTok dibuka melalui browser. Akses publikasi dan fitur LIVE tetap mengikuti izin resmi TikTok.",
+                    if (isEnglish) "You can connect TikTok and manage app permissions later from Settings."
+                    else "Lu bisa menghubungkan TikTok dan mengatur izin aplikasi nanti melalui Pengaturan.",
                     color = Muted, fontSize = 10.sp
                 )
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isEnglish) "Finish setup" else "Selesaikan setup")
+                }
             }
         }
     }

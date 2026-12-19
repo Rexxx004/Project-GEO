@@ -16,18 +16,18 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRender
 import com.pedro.library.generic.GenericStream
+import com.pedro.common.VideoCodec
+import com.pedro.encoder.utils.CodecUtil
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import androidx.media3.common.Player
 
 /**
- * Shared music output gain used by the Music tab and floating mixer.
- * The same MediaPlayer instance remains owned by MainActivity; this object
- * only applies/persists its output level.
+ * Shared music output gain used by the Media3 ExoPlayer instance owned by MainActivity.
  */
 object GeozenMusicAudio {
-    @Volatile private var activePlayer: MediaPlayer? = null
+    @Volatile private var activePlayer: Player? = null
 
     fun currentLevel(context: Context): Float =
         context.getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE)
@@ -35,14 +35,14 @@ object GeozenMusicAudio {
             .coerceIn(0f, 1f)
 
     @Synchronized
-    fun attach(context: Context, player: MediaPlayer) {
+    fun attach(context: Context, player: Player) {
         activePlayer = player
         val level = currentLevel(context)
-        runCatching { player.setVolume(level, level) }
+        runCatching { player.volume = level }
     }
 
     @Synchronized
-    fun detach(player: MediaPlayer) {
+    fun detach(player: Player) {
         if (activePlayer === player) activePlayer = null
     }
 
@@ -51,22 +51,9 @@ object GeozenMusicAudio {
         val level = value.coerceIn(0f, 1f)
         context.getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE)
             .edit().putFloat(LiveBroadcastService.KEY_MUSIC_VOLUME, level).apply()
-        runCatching { activePlayer?.setVolume(level, level) }
+        runCatching { activePlayer?.let { it.volume = level } }
     }
 
-    fun configureCapture(player: MediaPlayer) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL)
-                    .build()
-            )
-        } else {
-            player.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC)
-        }
-    }
 }
 
 /**
@@ -80,6 +67,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
+    private var overlayCanvas: OverlayCanvasRenderer? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -129,6 +117,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         val videoHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
         val targetFps = intent?.getIntExtra(EXTRA_FPS, DEFAULT_FPS) ?: DEFAULT_FPS
+        val requestedCodec = intent?.getStringExtra(EXTRA_VIDEO_CODEC).orEmpty().ifBlank { "H.264" }
+        val requestedEncoder = intent?.getStringExtra(EXTRA_ENCODER_TYPE).orEmpty().ifBlank { "Auto" }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
@@ -158,6 +148,13 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 MicrophoneSource()
             )
             candidate.getGlInterface().setForceRender(true, targetFps)
+            candidate.setVideoCodec(if (requestedCodec.equals("H.265", true)) VideoCodec.H265 else VideoCodec.H264)
+            val codecType = when (requestedEncoder) {
+                "Hardware" -> CodecUtil.CodecType.HARDWARE
+                "Software" -> CodecUtil.CodecType.SOFTWARE
+                else -> CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND
+            }
+            candidate.forceCodecType(codecType, CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND)
 
             val prepared = candidate.prepareVideo(
                 videoWidth,
@@ -168,8 +165,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 AUDIO_SAMPLE_RATE,
                 true,
                 AUDIO_BITRATE,
-                echoCanceler = true,
-                noiseSuppressor = true
+                echoCanceler = prefs.getBoolean(KEY_ECHO_CANCELLATION, true),
+                noiseSuppressor = prefs.getBoolean(KEY_NOISE_SUPPRESSION, true)
             )
 
             if (!prepared) {
@@ -177,14 +174,26 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 throw IllegalStateException("Encoder audio/video gagal disiapkan")
             }
 
+            // Keep the candidate reachable by stopBroadcast before configuring optional sources.
+            stream = candidate
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
+
+            // Composite the selected preset as a separate GL view layer over screen capture.
+            val outputCanvas = OverlayCanvasRenderer(applicationContext, videoWidth, videoHeight)
+            val canvasFilter = ViewSurfaceFilterRender().apply {
+                setScale(1f, 1f)
+                setPosition(0f, 0f)
+                setView(outputCanvas)
+            }
+            candidate.getGlInterface().addFilter(canvasFilter)
+            overlayCanvas = outputCanvas
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mixSource = MixAudioSource(activeProjection)
             mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 1f).coerceIn(0f, 1f)
             mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 1f).coerceIn(0f, 1f)
             candidate.changeAudioSource(mixSource)
             }
-            stream = candidate
             setStatus("connecting", "Menghubungkan ke server siaran…")
             candidate.startStream(endpoint)
             START_STICKY
@@ -197,12 +206,20 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     private fun stopBroadcast() {
-        runCatching { stream?.stopStream() }
-        runCatching { stream?.release() }
+        // Detach references before stopping RootEncoder: stopStream() may synchronously
+        // invoke onDisconnect(), and the callback must not recursively stop the same stream.
+        val activeStream = stream
+        val activeCanvas = overlayCanvas
+        val activeProjection = projection
         stream = null
-        prefs.edit().remove(KEY_STARTED_AT).apply()
-        runCatching { projection?.stop() }
+        overlayCanvas = null
         projection = null
+
+        runCatching { activeStream?.stopStream() }
+        runCatching { activeStream?.release() }
+        runCatching { activeCanvas?.release() }
+        prefs.edit().remove(KEY_STARTED_AT).apply()
+        runCatching { activeProjection?.stop() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -264,7 +281,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     }
 
     override fun onDisconnect() {
-        setStatus("offline", "Koneksi siaran terputus.")
+        stopBroadcast()
+        setStatus("offline", "Koneksi siaran terputus. Sumber dan encoder sudah dilepas; siaran bisa dicoba ulang.")
     }
 
     override fun onAuthError() {
@@ -292,6 +310,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val EXTRA_HEIGHT = "broadcast_height"
         const val EXTRA_VIDEO_BITRATE = "broadcast_video_bitrate"
         const val EXTRA_FPS = "broadcast_fps"
+        const val EXTRA_VIDEO_CODEC = "broadcast_video_codec"
+        const val EXTRA_ENCODER_TYPE = "broadcast_encoder_type"
         const val PREFS = "geozen_broadcast"
         const val KEY_STATUS = "broadcast_status"
         const val KEY_MESSAGE = "broadcast_message"
@@ -300,6 +320,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MIC_VOLUME = "broadcast_mic_volume"
         const val KEY_GAME_VOLUME = "broadcast_game_volume"
         const val KEY_MUSIC_VOLUME = "broadcast_music_volume"
+        const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
+        const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
         const val EXTRA_AUDIO_TARGET = "audio_target"
         const val EXTRA_AUDIO_LEVEL = "audio_level"

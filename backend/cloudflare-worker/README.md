@@ -8,6 +8,7 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 - `POST /v1/tiktok/oauth/exchange` — accepts `{ "code": "...", "codeVerifier": "..." }`, exchanges the authorization code with TikTok, retrieves the basic profile, encrypts the TikTok token payload, and returns a random GEOZEN session token.
 - `GET /v1/tiktok/session` — validates the GEOZEN session, refreshes TikTok access tokens when near expiry, and returns the basic profile.
 - `POST /v1/tiktok/logout` — revokes the GEOZEN session stored in D1.
+- `POST /webhooks/tiktok` — validates TikTok's signed webhook delivery and records it in D1. This endpoint is not a TikTok LIVE chat/gift listener and does not by itself publish events to the GEOZEN floating monitor.
 
 ## Deploy
 
