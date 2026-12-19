@@ -82,7 +82,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         }
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
             val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
-            val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 1f)
+            val maxLevel = if (intent.getStringExtra(EXTRA_AUDIO_TARGET) == "music") 2f else 1f
+            val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, maxLevel)
             val key = when (target) {
                 "microphone" -> KEY_MIC_VOLUME
                 "game" -> KEY_GAME_VOLUME
@@ -199,7 +200,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.getGlInterface().addFilter(canvasFilter)
             overlayCanvas = outputCanvas
 
-            val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, 0.75f).coerceIn(0f, 1f)
+            val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, 1.5f).coerceIn(0f, 2f)
             GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
             GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
