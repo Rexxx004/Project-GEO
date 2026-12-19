@@ -487,6 +487,7 @@ class FloatingMonitorService : Service() {
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(actionText("Ⅱ", gold) { showPauseNotice() })
         header.addView(actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() })
+        header.addView(actionText("⛶", gold) { maximizePanel() })
         header.addView(actionText("⚙", gold) { showMonitorDashboard() })
         header.addView(actionText("×", muted) { togglePanel() })
         p.addView(header)
@@ -931,6 +932,20 @@ class FloatingMonitorService : Service() {
             monitorRefreshTask = refresh
             refresh.run()
         }
+    }
+    private fun maximizePanel() {
+        val lp = panelParams ?: return
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        lp.width = (screenWidth - dp(16)).coerceAtLeast(dp(280))
+        lp.height = (screenHeight - dp(16)).coerceAtLeast(dp(260))
+        lp.x = 0
+        lp.y = dp(8)
+        uiPrefs.edit()
+            .putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt().coerceIn(280, 800))
+            .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt().coerceIn(320, 1000))
+            .apply()
+        panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
     }
     private fun showPauseNotice() {
         android.app.AlertDialog.Builder(this)
