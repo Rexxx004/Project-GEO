@@ -2,7 +2,7 @@
 
 Node.js sidecar implementing the first backend slice of the proposed architecture:
 
-- TikTok LIVE chat listener (`tiktok-live-connector` 2.6.0)
+- Authenticated native TikTok LIVE event ingestion from the Android app using `jwdeveloper/TikTokLiveJava`
 - `!play` as the primary request command, with aliases `!req`, `!request`, `!lagu`, `!song`, and `!sr`
 - Audius track search and stream URLs for tracks marked streamable
 - FIFO queue, duplicate checks, and a 20-item limit
@@ -24,12 +24,11 @@ npm start
 ```
 
 Required configuration:
-- `TIKTOK_USERNAME`: public username of the TikTok creator whose LIVE chat should be observed.
 - `GEOZEN_SONG_REQUEST_TOKEN`: random secret of at least 32 characters. Keep it only in the backend environment.
 - `GEOZEN_OAUTH_BASE_URL`: GEOZEN Cloudflare Worker base URL.
 - `GEOZEN_CLOUDFLARE_RELAY_URL`: same Worker base URL; the backend appends `/v1/internal/live/event`.
 - `GEOZEN_CLOUDFLARE_RELAY_SECRET`: must match the Worker secret binding `RELAY_INGEST_SECRET`; do not put it in the Android app.
-- `GEOZEN_TIKTOK_OPEN_ID`: Open ID of the TikTok account connected in GEOZEN; the relay uses it to route events to that account's Durable Object.
+- `GEOZEN_TIKTOK_OPEN_ID`: optional fallback Open ID; native event ingestion refreshes the active Open ID from the validated GEOZEN session.
 
 Optional configuration:
 - `GEOZEN_COMMAND_MODERATORS`: comma-separated TikTok usernames allowed to use host controls alongside the host and followers.
@@ -42,9 +41,9 @@ Use a random token of at least 32 characters. Do not commit `.env` or share the 
 
 ## HTTP API
 
-All routes except `GET /health` require `Authorization: Bearer <GEOZEN_SONG_REQUEST_TOKEN>`.
+Host-control routes require `Authorization: Bearer <GEOZEN_SONG_REQUEST_TOKEN>`. `POST /api/native-event` instead requires a valid GEOZEN TikTok session token, which the backend verifies against the OAuth Worker.
 
-- `GET /api/state` (includes latest event history and viewer/like stats)
+- `POST /api/native-event` (authenticated native TikTokLiveJava event ingestion)\n- `GET /api/state` (includes latest event history and viewer/like stats)
 - `GET /api/events?limit=50`
 - `GET /api/search?q=<query>`
 - `POST /api/request` with JSON `{"query":"song title","requester":"host"}`
@@ -56,14 +55,13 @@ Socket.IO clients authenticate with `auth: { token }`. The backend accepts the s
 
 ## Playback
 
-The backend searches Audius tracks through the Audius API, filters out tracks that are not streamable or exceed the configured ten-minute limit, and returns the track metadata plus the Audius stream URL. The Android app consumes that URL with its internal `MediaPlayer`; playback does not rely on YouTube Music Web. Availability depends on Audius track rights, streamability, and network access. This does not download tracks or bypass DRM.
+The backend searches Audius tracks through the Audius API, filters out tracks that are not streamable or exceed the configured ten-minute limit, and returns the track metadata plus the Audius stream URL. The Android app consumes that URL with its internal AndroidX Media3 ExoPlayer; playback does not rely on YouTube Music Web. Availability depends on Audius track rights, streamability, and network access. This does not download tracks or bypass DRM.
 
-The TikTok LIVE listener currently observes the public room for the configured `TIKTOK_USERNAME`; it does not automatically derive that username from GEOZEN OAuth. The `GEOZEN_TIKTOK_OPEN_ID` value must match the account connected in GEOZEN so Cloudflare routes queue and event updates to the correct account. The listener and relay are separate from the Android RTMP broadcast engine.
+The Android app runs TikTokLiveJava using the public LIVE username configured in GEOZEN Settings. It forwards normalized events to `POST /api/native-event` using its encrypted OAuth session token; the backend validates that session before publishing events, handling song commands, and relaying updates. The event listener is separate from the Android RTMP broadcast engine.
 
-## TikTok connector caveat
+## TikTokLiveJava caveat
 
-`tiktok-live-connector` is an unofficial reverse-engineered client, not an official TikTok API. TikTok protocol changes can break it. The package is AGPL-3.0-only; review its license obligations before distributing a combined derivative service.
-
+TikTokLiveJava is an MIT-licensed, unofficial reverse-engineered client for TikTok's internal Webcast service. It is not an official TikTok API; protocol changes may require library updates. The legacy Node.js TikTok connector is no longer used by this service.
 
 ## Server-side custom webhook delivery
 
