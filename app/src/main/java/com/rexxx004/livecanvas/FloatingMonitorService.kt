@@ -20,6 +20,8 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -100,12 +102,36 @@ class FloatingMonitorService : Service() {
             mainHandler.postDelayed(this, 1200)
         }
     }
+    private val nativeListenerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            intent ?: return
+            when (intent.action) {
+                TikTokLiveListenerService.ACTION_EVENT -> {
+                    val data = JSONObject()
+                    intent.extras?.keySet()?.forEach { key ->
+                        val value = intent.extras?.get(key)
+                        if (value != null) data.put(key, value)
+                    }
+                    handleRelayPacket(JSONObject().put("event", "live_event").put("data", data))
+                }
+                TikTokLiveListenerService.ACTION_STATUS -> {
+                    val state = intent.getStringExtra("state").orEmpty()
+                    val message = intent.getStringExtra("message").orEmpty()
+                    backendListenerState = state
+                    listenerLabel?.text = "TikTok listener: $state"
+                    if (message.isNotBlank()) latestEvent = message
+                    refreshPanel()
+                }
+            }
+        }
+    }
     private val prefs by lazy { getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE) }
     private val uiPrefs by lazy { getSharedPreferences("geozen_monitor_ui", Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(nativeListenerReceiver) }
         removeViews()
         super.onDestroy()
     }
@@ -139,6 +165,21 @@ class FloatingMonitorService : Service() {
         }
         startMonitorForeground()
         if (bubble == null) showBubble()
+        val nativeFilter = IntentFilter().apply {
+            addAction(TikTokLiveListenerService.ACTION_EVENT)
+            addAction(TikTokLiveListenerService.ACTION_STATUS)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(nativeListenerReceiver, nativeFilter, Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") registerReceiver(nativeListenerReceiver, nativeFilter)
+        }
+        val liveUsername = getSharedPreferences(TikTokLiveListenerService.PREFS, Context.MODE_PRIVATE)
+            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty().trim()
+        if (liveUsername.isNotBlank()) {
+            val listenerIntent = Intent(this, TikTokLiveListenerService::class.java)
+                .setAction(TikTokLiveListenerService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(listenerIntent) else startService(listenerIntent)
+        }
         connectEventRelay()
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
