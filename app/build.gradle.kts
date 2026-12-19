@@ -69,5 +69,5 @@ dependencies {
     implementation("org.slf4j:slf4j-nop:2.0.7")
     // RootEncoder remains the single screen/audio encoding and RTMP transport engine.
     implementation("com.github.pedroSG94.RootEncoder:library:2.7.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")\n    debugImplementation("androidx.compose.ui:ui-tooling")
 }
