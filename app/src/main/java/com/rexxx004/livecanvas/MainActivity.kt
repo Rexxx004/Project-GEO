@@ -438,6 +438,7 @@ private fun HomeAccentOrAccent() = Accent
 class MainActivity : ComponentActivity() {
     private val tiktokConnectedState = mutableStateOf(false)
     private val tiktokDisplayNameState = mutableStateOf("")
+    private val tiktokUsernameState = mutableStateOf("")
     private val tiktokStatusState = mutableStateOf("")
     private val requestedTabState = mutableStateOf<String?>(null)
     private val authPrefs by lazy { getSharedPreferences("geozen_tiktok_auth", MODE_PRIVATE) }
@@ -450,7 +451,10 @@ class MainActivity : ComponentActivity() {
                 onTikTokLogin = { startTikTokLogin() },
                 tiktokConnected = tiktokConnectedState.value,
                 tiktokDisplayName = tiktokDisplayNameState.value,
+                tiktokUsername = tiktokUsernameState.value,
                 tiktokStatus = tiktokStatusState.value,
+                onTikTokLiveConnect = { username -> controlTikTokListener(username, true) },
+                onTikTokLiveDisconnect = { controlTikTokListener("", false) },
                 onTikTokLogout = { logoutTikTok() },
                 requestedTab = requestedTabState.value,
                 onRequestedTabHandled = { requestedTabState.value = null }
@@ -524,9 +528,11 @@ class MainActivity : ComponentActivity() {
                 authPrefs.edit()
                     .putString("profile_display_name", connectedProfile.optString("displayName"))
                     .putString("profile_avatar_url", connectedProfile.optString("avatarUrl"))
+                    .putString("profile_tiktok_username", connectedProfile.optString("username"))
                     .apply()
                 tiktokConnectedState.value = true
                 tiktokDisplayNameState.value = connectedProfile.optString("displayName")
+                tiktokUsernameState.value = connectedProfile.optString("username")
                 tiktokStatusState.value = "Akun TikTok berhasil dihubungkan."
                 Toast.makeText(this@MainActivity, "TikTok berhasil terhubung.", Toast.LENGTH_SHORT).show()
             } catch (error: Exception) {
@@ -591,9 +597,11 @@ class MainActivity : ComponentActivity() {
                 authPrefs.edit()
                     .putString("profile_display_name", profile.optString("displayName"))
                     .putString("profile_avatar_url", profile.optString("avatarUrl"))
+                    .putString("profile_tiktok_username", profile.optString("username"))
                     .apply()
                 tiktokConnectedState.value = true
                 tiktokDisplayNameState.value = profile.optString("displayName")
+                tiktokUsernameState.value = profile.optString("username")
             } catch (_: Exception) {
                 clearTikTokSession()
             }
@@ -621,15 +629,56 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun controlTikTokListener(username: String, connect: Boolean) {
+        val token = readEncryptedSessionToken()
+        if (token.isNullOrBlank()) {
+            Toast.makeText(this, "Hubungkan akun TikTok terlebih dahulu.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://")) {
+            Toast.makeText(this, "URL backend HTTPS GEOZEN belum dikonfigurasi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val endpoint = base + if (connect) "/api/live/connect" else "/api/live/disconnect"
+                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 10000
+                        readTimeout = 10000
+                        doOutput = true
+                        setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    val body = if (connect) JSONObject().put("username", username.trim().removePrefix("@")) else JSONObject()
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    val message = runCatching { JSONObject(response).optString("error") }.getOrNull().orEmpty()
+                    if (status !in 200..299) throw IllegalStateException(message.ifBlank { "HTTP $status" })
+                    if (connect) "Listener menghubungkan ke @${username.trim().removePrefix("@")}." else "Listener LIVE dihentikan."
+                }
+            }
+            Toast.makeText(this@MainActivity, result.getOrElse {
+                "Kontrol listener gagal: ${it.message ?: "kesalahan jaringan"}"
+            }, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun clearTikTokSession() {
         // Stop the authenticated relay before removing the session used by its WebSocket.
         runCatching {
             startService(Intent(this, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HIDE))
         }
         authPrefs.edit().remove("encrypted_session_token").remove("pending_code_verifier").remove("pending_state")
-            .remove("profile_display_name").remove("profile_avatar_url").apply()
+            .remove("profile_display_name").remove("profile_avatar_url").remove("profile_tiktok_username").apply()
         tiktokConnectedState.value = false
         tiktokDisplayNameState.value = ""
+        tiktokUsernameState.value = ""
         tiktokStatusState.value = ""
     }
 }
@@ -684,7 +733,10 @@ private fun GeoApp(
     onTikTokLogin: () -> Unit,
     tiktokConnected: Boolean,
     tiktokDisplayName: String,
+    tiktokUsername: String,
     tiktokStatus: String,
+    onTikTokLiveConnect: (String) -> Unit,
+    onTikTokLiveDisconnect: () -> Unit,
     onTikTokLogout: () -> Unit,
     requestedTab: String?,
     onRequestedTabHandled: () -> Unit
@@ -706,6 +758,9 @@ private fun GeoApp(
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
+    var listenerUsername by remember(tiktokUsername) {
+        mutableStateOf(tiktokUsername.ifBlank { setupPrefs.getString("listener_username", "").orEmpty() })
+    }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
     var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
     LaunchedEffect(darkThemeEnabled) {
@@ -1703,10 +1758,41 @@ private fun GeoApp(
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(if (selectedLanguage == "en") "TikTok LIVE server listener" else "Listener TikTok LIVE di server", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    if (selectedLanguage == "en") "TikTokLiveJava runs on the GEOZEN backend. This device only checks its connection status; the target account is configured on the server. TikTok sandbox OAuth does not grant LIVE event access."
-                                    else "TikTokLiveJava berjalan di backend GEOZEN. Aplikasi ini hanya memeriksa status koneksi; akun target diatur pada server. OAuth TikTok mode sandbox tidak memberi akses ke event LIVE.",
+                                    if (selectedLanguage == "en") "GEOZEN can fill your username from TikTok profile access when available. Otherwise, enter the LIVE host username once. The Euler API key stays on the server; one account can use the listener at a time."
+                                    else "Username bisa terisi otomatis dari izin profil TikTok jika tersedia. Jika tidak, masukkan username host LIVE satu kali. API key Euler tetap di server; listener hanya mendukung satu akun pada satu waktu.",
                                     color = Muted, fontSize = 10.sp
                                 )
+                                OutlinedTextField(
+                                    value = listenerUsername,
+                                    onValueChange = {
+                                        val sanitized = it.trimStart('@').filter { char ->
+                                            char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '_' || char == '.'
+                                        }.take(24)
+                                        listenerUsername = sanitized
+                                        setupPrefs.edit().putString("listener_username", sanitized).apply()
+                                    },
+                                    label = { Text(if (selectedLanguage == "en") "LIVE host username" else "Username host LIVE") },
+                                    leadingIcon = { Text("@", color = Muted) },
+                                    singleLine = true,
+                                    enabled = tiktokConnected,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = { onTikTokLiveConnect(listenerUsername) },
+                                        enabled = tiktokConnected && listenerUsername.length in 2..24,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (selectedLanguage == "en") "Connect LIVE" else "Hubungkan LIVE") }
+                                    OutlinedButton(
+                                        onClick = onTikTokLiveDisconnect,
+                                        enabled = tiktokConnected,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (selectedLanguage == "en") "Stop listener" else "Hentikan listener") }
+                                }
+                                if (!tiktokConnected) {
+                                    Text(if (selectedLanguage == "en") "Connect your GEOZEN TikTok account first to authorize listener control." else "Hubungkan akun TikTok GEOZEN terlebih dahulu untuk mengizinkan kontrol listener.", color = Muted, fontSize = 9.sp)
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     Button(onClick = {
                                         val serviceIntent = Intent(context, TikTokLiveListenerService::class.java)

@@ -84,15 +84,21 @@ class TikTokLiveListenerService : Service() {
                         publishStatus("error", "Respons status listener tidak valid.")
                         return
                     }
-                    val state = json.optString("listener", "unknown")
+                    val listenerState = json.optString("listener", "unknown")
+                    val state = if (!json.optBoolean("relayLinked", false)) {
+                        "account_unlinked"
+                    } else {
+                        listenerState
+                    }
                     val error = json.optString("lastError", "")
                     val message = when (state) {
-                        "connected" -> "TikTokLiveJava terhubung ke LIVE di server."
+                        "account_unlinked" -> "Listener aktif, tapi akun TikTok aplikasi belum ditautkan ke relay."
+                        "connected" -> "Euler Stream terhubung ke LIVE di server."
                         "connecting" -> "Server sedang menghubungkan TikTok LIVE."
                         "reconnecting" -> "Koneksi TikTok LIVE terputus; server mencoba menyambungkan ulang."
                         "error" -> error.ifBlank { "Listener TikTok LIVE mengalami kesalahan." }
                         "stopped" -> "Listener TikTok LIVE dihentikan."
-                        "waiting_for_native" -> "Menunggu listener TikTokLiveJava di server."
+                        "waiting_for_native" -> "Menunggu listener TikTok LIVE di server."
                         else -> "Status listener: $state"
                     }
                     publishStatus(state, message)

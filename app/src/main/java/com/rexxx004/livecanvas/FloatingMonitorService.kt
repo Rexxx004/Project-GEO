@@ -12,7 +12,9 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -70,7 +72,9 @@ class FloatingMonitorService : Service() {
     private var nativeReceiverRegistered = false
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
     @Volatile private var relayConnected = false
+    @Volatile private var backendAttachInFlight = false
     private var relayReconnectTask: Runnable? = null
+    private var backendAttachRetryTask: Runnable? = null
     private var pendingHostSkip = false
     private var pendingHostClear = false
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -133,6 +137,8 @@ class FloatingMonitorService : Service() {
     override fun onDestroy() {
         if (nativeReceiverRegistered) runCatching { unregisterReceiver(nativeListenerReceiver) }
         nativeReceiverRegistered = false
+        backendAttachRetryTask?.let(mainHandler::removeCallbacks)
+        backendAttachRetryTask = null
         removeViews()
         super.onDestroy()
     }
@@ -504,7 +510,7 @@ class FloatingMonitorService : Service() {
         feedTitle.addView(sectionTitle("LIVE CHAT / ACTIVITY FEED"),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         feedTitle.addView(TextView(this).apply {
-            text = if (relayConnected) "● LIVE" else "● OFFLINE"
+            text = if (relayConnected) "● RELAY ONLINE" else "● RELAY OFFLINE"
             textSize = 8f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (relayConnected) Color.rgb(104, 224, 153) else muted)
         })
@@ -517,7 +523,11 @@ class FloatingMonitorService : Service() {
         val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 18).coerceIn(5, 25))
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
-                text = "Menunggu komentar dan aktivitas LIVE…"
+                text = when {
+                    !relayConnected -> "Relay belum terhubung. Komentar, gift, dan follow belum tersedia."
+                    backendListenerState != "connected" -> "Relay terhubung; menunggu listener TikTok LIVE di server."
+                    else -> "Listener aktif. Menunggu komentar dan aktivitas LIVE…"
+                }
                 textSize = 10f; setTextColor(muted); setPadding(0, dp(8), 0, dp(8))
             })
         } else {
@@ -832,6 +842,7 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showQueuePage() {
+        audioMixerSync.clear()
         openSubpage("queue", "MUSIC PLAYER · QUEUE") { body ->
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
             val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
@@ -855,6 +866,13 @@ class FloatingMonitorService : Service() {
             body.addView(sectionTitle("NOW PLAYING · PEMUTAR AKTUAL"))
             body.addView(nowPlayingLabel)
             body.addView(playbackStateLabel)
+            body.addView(sectionTitle("VOLUME SONG REQUEST"))
+            addAudioControl(body, "Volume musik ke siaran LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            addAudioControl(body, "Volume musik di perangkat", "music_monitor", LiveBroadcastService.KEY_MUSIC_VOLUME)
+            body.addView(TextView(this).apply {
+                text = "Volume siaran mengatur musik yang didengar penonton; volume perangkat mengatur pemutaran lokal."
+                textSize = 9f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, 0, 0, dp(8))
+            })
             body.addView(queueTitle)
             body.addView(queueList)
             var lastQueueUpdatedAt = Long.MIN_VALUE
@@ -943,6 +961,7 @@ class FloatingMonitorService : Service() {
                 override fun run() {
                     if (!expanded || activeSubpage != "queue") return
                     renderQueue()
+                    audioMixerSync.values.toList().forEach { it() }
                     mainHandler.postDelayed(this, 500L)
                 }
             }
@@ -1039,6 +1058,7 @@ class FloatingMonitorService : Service() {
                     val warnings = mutableListOf<String>()
                     if (!state.equals("live", true)) warnings.add("Output siaran belum berstatus LIVE.")
                     if (!relayIsConnected) warnings.add("Event relay belum tersambung.")
+                    if (backendListenerState == "account_unlinked") warnings.add("Akun TikTok belum ditautkan ke backend listener.")
                     if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("TikTok listener berstatus $backendListenerState.")
                     warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\\n• " + warnings.joinToString("\\n• ")
                     eventView.text = "Aktivitas terakhir: $latestEvent"
@@ -1266,6 +1286,57 @@ class FloatingMonitorService : Service() {
         }.getOrNull()
     }
 
+    private fun attachBackendSession(token: String) {
+        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://") || backendAttachInFlight) return
+        backendAttachInFlight = true
+        val request = Request.Builder()
+            .url("$base/api/session/attach")
+            .header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        relayClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                backendAttachInFlight = false
+                mainHandler.post {
+                    backendListenerState = "offline"
+                    latestEvent = "Listener backend tidak dapat dijangkau: ${error.message ?: "network error"}"
+                    refreshPanel()
+                    scheduleBackendAttachRetry()
+                }
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    backendAttachInFlight = false
+                    val code = it.code
+                    val successful = it.isSuccessful
+                    mainHandler.post {
+                        if (successful) {
+                            backendAttachRetryTask?.let(mainHandler::removeCallbacks)
+                            backendAttachRetryTask = null
+                        } else {
+                            backendListenerState = "error"
+                            latestEvent = "Backend menolak koneksi akun TikTok (HTTP $code)."
+                            refreshPanel()
+                            if (code >= 500) scheduleBackendAttachRetry()
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    private fun scheduleBackendAttachRetry() {
+        if (backendAttachRetryTask != null) return
+        val task = Runnable {
+            backendAttachRetryTask = null
+            readSessionToken()?.let(::attachBackendSession)
+        }
+        backendAttachRetryTask = task
+        mainHandler.postDelayed(task, 15_000L)
+    }
+
     private fun connectEventRelay() {
         if (relaySocket != null) return
         val token = readSessionToken()
@@ -1274,6 +1345,7 @@ class FloatingMonitorService : Service() {
             relayLabel?.text = "Relay: akun TikTok belum terhubung"
             return
         }
+        attachBackendSession(token)
         val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
             latestEvent = "Konfigurasi server Cloudflare tidak valid."

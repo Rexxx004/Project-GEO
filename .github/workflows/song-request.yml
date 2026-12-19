@@ -21,3 +21,5 @@ jobs:
         run: npm install --ignore-scripts
       - name: Check backend syntax
         run: node --check src/server.js
+      - name: Test account attach and relay health
+        run: npm test

@@ -36,24 +36,33 @@ function requireHost(req, res, next) {
   if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
   next();
 }
+async function resolveGeozenSession(token) {
+  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\/+$/, "");
+  if (!oauthBase || token.length < 32 || token.length > 256) return null;
+  const response = await fetch(oauthBase + "/v1/tiktok/session", {
+    method: "GET",
+    headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!response.ok) return null;
+  const session = await response.json();
+  if (session?.connected !== true || !session?.profile?.openId) return null;
+  return {
+    openId: String(session.profile.openId),
+    displayName: String(session.profile.displayName || "")
+  };
+}
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: allowedOrigins.length ? allowedOrigins : false, methods: ["GET", "POST"] } });
 // Android clients authenticate with a short-lived GEOZEN OAuth session token.
 io.use(async (socket, next) => {
   const token = String(socket.handshake.auth?.token || "");
   if (safeEqual(token, HOST_TOKEN)) return next();
-  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\/+$/, "");
-  if (!oauthBase || token.length < 32 || token.length > 256) return next(new Error("unauthorized"));
   try {
-    const response = await fetch(oauthBase + "/v1/tiktok/session", {
-      method: "GET",
-      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-      signal: AbortSignal.timeout(5000)
-    });
-    if (!response.ok) return next(new Error("unauthorized"));
-    const session = await response.json();
-    if (session?.connected !== true || !session?.profile?.openId) return next(new Error("unauthorized"));
-    socket.data.geozenSession = { openId: String(session.profile.openId), displayName: String(session.profile.displayName || "") };
+    const session = await resolveGeozenSession(token);
+    if (!session) return next(new Error("unauthorized"));
+    if (activeTikTokOpenId && activeTikTokOpenId !== session.openId) return next(new Error("account_mismatch"));
+    socket.data.geozenSession = session;
     return next();
   } catch {
     return next(new Error("session_validation_unavailable"));
@@ -116,7 +125,9 @@ function dispatchWebhooks(event) {
 
 const CLOUDFLARE_RELAY_URL = String(process.env.GEOZEN_CLOUDFLARE_RELAY_URL || "").replace(/\/+$/, "");
 const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
+const LISTENER_CONTROL_URL = String(process.env.GEOZEN_LISTENER_CONTROL_URL || "").replace(/\/+$/, "");
 let activeTikTokOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+let activeTikTokUsername = "";
 function emitRelayEvent(event, data) { io.emit(event, data); void publishCloudflareRelay(event, data); }
 
 async function publishCloudflareRelay(event, data) {
@@ -141,7 +152,7 @@ function publishLiveEvent(type, data = {}) {
     const key = String(event.nickname || event.username || "unknown");
     if (key !== "unknown" && event.likeCount > 0) likerTotals.set(key, (likerTotals.get(key) || 0) + event.likeCount);
   }
-  const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState };
+  const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState, listenerUsername: activeTikTokUsername || null };
   io.emit("live_stats", stats);
   void publishCloudflareRelay("live_stats", stats);
 }
@@ -151,7 +162,7 @@ function eventUser(data) {
     nickname: data?.user?.nickname || data?.user?.displayId || "Unknown" };
 }
 function snapshot() {
-  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, engine: "TikTokLiveJava", error: lastError || null } };
+  return { current, queue, events: liveEvents, stats: { viewerCount, likeTotal, topLikers: topLikers() }, listener: { state: listenerState, engine: "Euler Stream WebSocket", username: activeTikTokUsername || null, error: lastError || null } };
 }
 function broadcast() { const state = snapshot(); io.emit("queue_update", state); void publishCloudflareRelay("queue_update", state); }
 function normalizeTrack(track, requester, query) {
@@ -195,7 +206,106 @@ async function searchTrack(query, requester) {
     .filter(track => track.streamUrl);
 }
 
-app.get("/health", (_req, res) => res.json({ ok: true, listener: listenerState, listenerEngine: "TikTokLiveJava", queueSize: queue.length, hasCurrent: Boolean(current), lastError: lastError || null }));
+app.get("/health", (_req, res) => res.json({ ok: true, listener: listenerState, listenerEngine: "Euler Stream WebSocket", listenerUsername: activeTikTokUsername || null, relayLinked: Boolean(activeTikTokOpenId), queueSize: queue.length, hasCurrent: Boolean(current), lastError: lastError || null }));
+app.post("/api/session/attach", async (req, res) => {
+  let session;
+  try {
+    session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
+  } catch {
+    return res.status(503).json({ error: "session_validation_unavailable" });
+  }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+
+  const configuredOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+  if (configuredOpenId && configuredOpenId !== session.openId) {
+    return res.status(403).json({ error: "account_mismatch" });
+  }
+  if (activeTikTokOpenId && activeTikTokOpenId !== session.openId) {
+    return res.status(409).json({ error: "account_already_attached" });
+  }
+  activeTikTokOpenId = session.openId;
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.geozenSession?.openId && socket.data.geozenSession.openId !== session.openId) {
+      socket.disconnect(true);
+    }
+  }
+  return res.json({ ok: true });
+});
+app.post("/api/live/connect", async (req, res) => {
+  let session;
+  try {
+    session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
+  } catch {
+    return res.status(503).json({ error: "session_validation_unavailable" });
+  }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (!LISTENER_CONTROL_URL) return res.status(503).json({ error: "listener_control_not_configured" });
+
+  const username = String(req.body?.username || "").trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) return res.status(400).json({ error: "invalid_tiktok_username" });
+  const configuredOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+  if (configuredOpenId && configuredOpenId !== session.openId) return res.status(403).json({ error: "account_mismatch" });
+  if (activeTikTokOpenId && activeTikTokOpenId !== session.openId) return res.status(409).json({ error: "another_account_is_using_listener" });
+
+  try {
+    const response = await fetch(LISTENER_CONTROL_URL + "/internal/connect", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${HOST_TOKEN}`,
+        "content-type": "application/json",
+        accept: "application/json"
+      },
+      body: JSON.stringify({ openId: session.openId, username }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(response.status).json(result);
+    activeTikTokOpenId = session.openId;
+    activeTikTokUsername = username;
+    if (listenerState === "waiting_for_native" || listenerState === "stopped") {
+      listenerState = String(result.state || "connecting");
+    }
+    if (listenerState !== "error") lastError = "";
+    const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState };
+    emitRelayEvent("live_stats", stats);
+    return res.status(response.status).json({ ...result, listener: listenerState });
+  } catch {
+    return res.status(503).json({ error: "listener_backend_unreachable" });
+  }
+});
+app.post("/api/live/disconnect", async (req, res) => {
+  let session;
+  try {
+    session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
+  } catch {
+    return res.status(503).json({ error: "session_validation_unavailable" });
+  }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (activeTikTokOpenId && activeTikTokOpenId !== session.openId) return res.status(403).json({ error: "account_mismatch" });
+  if (!LISTENER_CONTROL_URL) return res.status(503).json({ error: "listener_control_not_configured" });
+
+  try {
+    const response = await fetch(LISTENER_CONTROL_URL + "/internal/disconnect", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${HOST_TOKEN}`,
+        "content-type": "application/json",
+        accept: "application/json"
+      },
+      body: JSON.stringify({ openId: session.openId }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return res.status(response.status).json(result);
+    activeTikTokUsername = "";
+    listenerState = "stopped";
+    const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState };
+    emitRelayEvent("live_stats", stats);
+    return res.json(result);
+  } catch {
+    return res.status(503).json({ error: "listener_backend_unreachable" });
+  }
+});
 app.get("/api/state", requireHost, (_req, res) => res.json(snapshot()));
 app.get("/api/events", requireHost, (req, res) => {
   const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
@@ -325,13 +435,23 @@ async function processNativeComment(data) {
 app.post("/internal/native-status", (req, res) => {
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
+  const openId = String(req.body?.openId || "");
+  const hostUsername = String(req.body?.hostUsername || "").replace(/^@/, "").slice(0, 80);
+  const configuredOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+  if (!openId || (configuredOpenId && configuredOpenId !== openId) ||
+      (activeTikTokOpenId && activeTikTokOpenId !== openId) ||
+      (activeTikTokUsername && hostUsername !== activeTikTokUsername)) {
+    return res.status(403).json({ error: "account_mismatch" });
+  }
   const state = String(req.body?.state || "");
   const allowed = new Set(["connecting", "connected", "reconnecting", "stopped", "error"]);
   if (!allowed.has(state)) return res.status(400).json({ error: "unsupported_listener_state" });
+  activeTikTokOpenId = openId;
   listenerState = state;
+  activeTikTokUsername = hostUsername || activeTikTokUsername;
   lastError = state === "error" ? String(req.body?.message || "TikTok listener error").slice(0, 500) : "";
-  const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState };
-  io.emit("live_stats", stats);
+  const stats = { viewerCount, likeTotal, topLikers: topLikers(), listener: listenerState, listenerUsername: activeTikTokUsername || null };
+  emitRelayEvent("live_stats", stats);
   res.json({ ok: true, listener: listenerState });
 });
 
@@ -339,6 +459,14 @@ app.post("/internal/native-event", async (req, res) => {
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
   const body = req.body || {};
+  const openId = String(body.openId || "");
+  const hostUsername = String(body.hostUsername || "").replace(/^@/, "").slice(0, 80);
+  const configuredOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
+  if (!openId || (configuredOpenId && configuredOpenId !== openId) ||
+      (activeTikTokOpenId && activeTikTokOpenId !== openId) ||
+      (activeTikTokUsername && hostUsername !== activeTikTokUsername)) {
+    return res.status(403).json({ error: "account_mismatch" });
+  }
   const type = String(body.type || "");
   const allowed = new Set(["comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe", "emote"]);
   if (!allowed.has(type)) return res.status(400).json({ error: "unsupported_event" });
@@ -352,9 +480,9 @@ app.post("/internal/native-event", async (req, res) => {
     likeCount: Math.max(0, Math.min(10000000, Number(body.likeCount || 0))),
     likeTotal: Math.max(0, Math.min(100000000000, Number(body.likeTotal || 0))),
     viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0))),
-    hostUsername: String(body.hostUsername || process.env.TIKTOK_USERNAME || "").replace(/^@/, "").slice(0, 80)
+    hostUsername
   };
-  activeTikTokOpenId = String(process.env.GEOZEN_TIKTOK_OPEN_ID || activeTikTokOpenId || "");
+  activeTikTokOpenId = openId;
   listenerState = "connected";
   lastError = "";
   publishLiveEvent(type, data);
@@ -370,21 +498,13 @@ app.post("/internal/native-event", async (req, res) => {
 
 app.post("/api/native-event", async (req, res) => {
   const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  const oauthBase = String(process.env.GEOZEN_OAUTH_BASE_URL || "").replace(/\/+$/, "");
-  if (!oauthBase || token.length < 32 || token.length > 256) return res.status(401).json({ error: "unauthorized" });
   let session;
   try {
-    const response = await fetch(oauthBase + "/v1/tiktok/session", {
-      method: "GET",
-      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-      signal: AbortSignal.timeout(5000)
-    });
-    if (!response.ok) return res.status(401).json({ error: "unauthorized" });
-    session = await response.json();
-    if (session?.connected !== true || !session?.profile?.openId) return res.status(401).json({ error: "unauthorized" });
+    session = await resolveGeozenSession(token);
   } catch {
     return res.status(503).json({ error: "session_validation_unavailable" });
   }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
 
   const body = req.body || {};
   const type = String(body.type || "");
@@ -404,7 +524,7 @@ app.post("/api/native-event", async (req, res) => {
     hostUsername: String(body.hostUsername || "").replace(/^@/, "").slice(0, 80)
   };
   const event = { ...data, type };
-  activeTikTokOpenId = String(session.profile.openId);
+  activeTikTokOpenId = session.openId;
   listenerState = "connected";
   lastError = "";
   publishLiveEvent(type, data);
@@ -422,7 +542,9 @@ app.post("/api/native-event", async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  process.stdout.write("GEOZEN Song Request service listening on :" + PORT + "\n");
+  const address = server.address();
+  const listeningPort = address && typeof address === "object" ? address.port : PORT;
+  process.stdout.write("GEOZEN Song Request service listening on :" + listeningPort + "\n");
   listenerState = "waiting_for_native";
 });
 async function shutdown() {

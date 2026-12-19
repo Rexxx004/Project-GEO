@@ -56,13 +56,31 @@ async function exchangeCode(env, code, codeVerifier, redirectUri = env.TIKTOK_RE
   }
   return { token: data };
 }
-async function getProfile(accessToken) {
-  const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", {
+function hasScope(tokens, scope) {
+  return String(tokens.scope || "").split(/[,\s]+/).includes(scope);
+}
+async function getProfile(accessToken, includeProfile = false) {
+  const fields = ["open_id", "display_name", "avatar_url"];
+  if (includeProfile) fields.push("profile_web_link", "profile_deep_link");
+  const endpoint = new URL("https://open.tiktokapis.com/v2/user/info/");
+  endpoint.searchParams.set("fields", fields.join(","));
+  const response = await fetch(endpoint, {
     headers: { authorization: `Bearer ${accessToken}` }
   });
   const data = await response.json();
   if (!response.ok || data.error?.code && data.error.code !== "ok") throw new Error("TikTok profile request failed");
   return data.data?.user || {};
+}
+function getTikTokUsername(profile) {
+  for (const candidate of [profile.profile_web_link, profile.profile_deep_link]) {
+    try {
+      const link = new URL(String(candidate || ""));
+      if (link.protocol !== "https:" || !["tiktok.com", "www.tiktok.com"].includes(link.hostname.toLowerCase())) continue;
+      const match = link.pathname.match(/^\/@([A-Za-z0-9._]{2,24})\/?$/);
+      if (match) return match[1];
+    } catch { }
+  }
+  return "";
 }
 async function refreshIfNeeded(env, row, tokenData) {
   if (Number(row.access_expires_at) - Date.now() > 5 * 60 * 1000) return tokenData;
@@ -79,7 +97,7 @@ async function refreshIfNeeded(env, row, tokenData) {
   });
   const next = await response.json();
   if (!response.ok || next.error || !next.access_token) throw new Error("TikTok token refresh failed; reconnect account");
-  return next;
+  return { ...tokenData, ...next, scope: next.scope || tokenData.scope };
 }
 async function requireSession(request, env) {
   const header = request.headers.get("authorization") || "";
@@ -131,7 +149,7 @@ const TERMS_PAGE = `
 <h2>7. Termination and contact</h2><p>You may disconnect your account through the application where that feature is available, or contact us to request assistance with account-session deletion. Questions about these terms can be sent to the contact email below.</p>
 `;
 const PRIVACY_PAGE = `
-<h2>1. Information we process</h2><p>When you choose to connect TikTok, GEOZEN may receive the authorization information returned by TikTok and basic profile fields permitted by your granted scope, such as TikTok open ID, display name, and profile image URL. GEOZEN also creates an application session token.</p>
+<h2>1. Information we process</h2><p>When you choose to connect TikTok, GEOZEN may receive the authorization information returned by TikTok and profile fields permitted by your granted scopes, such as TikTok open ID, display name, profile image URL, and a profile link used to identify your LIVE username. GEOZEN also creates an application session token.</p>
 <h2>2. How information is used</h2><p>We use this information to sign you in, display your connected basic profile, maintain your GEOZEN session, refresh authorization when supported, and provide account connection and logout functions.</p>
 <h2>3. Token security and storage</h2><p>TikTok access and refresh tokens are sent to the GEOZEN backend and encrypted before storage. The backend stores a hash of the GEOZEN session token rather than the session token itself. The TikTok client secret is kept on the backend and is not embedded in the Android application.</p>
 <h2>4. Service providers and sharing</h2><p>GEOZEN uses Cloudflare infrastructure to operate its backend and database. Information is processed by that infrastructure to provide the service. We do not sell personal information. We do not share it with other parties except as needed to operate the service, comply with law, or protect the service and its users.</p>
@@ -253,7 +271,7 @@ export default {
       authorize.search = new URLSearchParams({
         client_key: env.TIKTOK_CLIENT_KEY,
         response_type: "code",
-        scope: "user.info.basic",
+        scope: "user.info.basic,user.info.profile",
         redirect_uri: webRedirectUri(env),
         state
       }).toString();
@@ -279,7 +297,7 @@ export default {
         const result = await exchangeCode(env, code, null, webRedirectUri(env));
         if (result.error) return new Response(htmlResult("Login TikTok gagal", "TikTok tidak menerima pertukaran kode autentikasi. Silakan coba lagi.").body, { status: 401, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
         const tokens = result.token;
-        const profile = await getProfile(tokens.access_token);
+        const profile = await getProfile(tokens.access_token, hasScope(tokens, "user.info.profile"));
         const now = Date.now();
         const sessionToken = randomToken();
         const sessionHash = await sha256(sessionToken);
@@ -288,7 +306,7 @@ export default {
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS tiktok_oauth_tickets (ticket_hash TEXT PRIMARY KEY, encrypted_payload TEXT NOT NULL, expires_at INTEGER NOT NULL)").run();
         const ticket = randomToken();
         await env.DB.prepare("INSERT INTO tiktok_oauth_tickets (ticket_hash, encrypted_payload, expires_at) VALUES (?, ?, ?)")
-          .bind(await sha256(ticket), await encrypt({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" } }, env.TOKEN_ENCRYPTION_KEY), now + 2 * 60 * 1000).run();
+          .bind(await sha256(ticket), await encrypt({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "", username: getTikTokUsername(profile) } }, env.TOKEN_ENCRYPTION_KEY), now + 2 * 60 * 1000).run();
         const deepLink = `geozen://oauth/tiktok/callback?ticket=${ticket}`;
         const page = `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TikTok terhubung — GEOZEN</title><body style="font:16px system-ui;max-width:520px;margin:15vh auto;padding:24px;color:#211d1b"><h2>TikTok berhasil terhubung</h2><p>Akun TikTok berhasil diotorisasi. Kembali ke GEOZEN untuk menyelesaikan proses.</p><p><a href="${deepLink}">Kembali ke GEOZEN</a></p><script>location.replace("${deepLink}")</script></body></html>`;
         return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
@@ -338,13 +356,13 @@ export default {
         const result = await exchangeCode(env, code, verifier);
         if (result.error) return json({ error: result.error, detail: result.detail }, 401);
         const tokens = result.token;
-        const profile = await getProfile(tokens.access_token);
+        const profile = await getProfile(tokens.access_token, hasScope(tokens, "user.info.profile"));
         const sessionToken = randomToken();
         const sessionHash = await sha256(sessionToken);
         const now = Date.now();
         await env.DB.prepare("INSERT INTO tiktok_sessions (session_hash, encrypted_tokens, access_expires_at, refresh_expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
           .bind(sessionHash, await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, now).run();
-        return json({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" }, scopes: tokens.scope || "", expiresIn: tokens.expires_in });
+        return json({ sessionToken, profile: { openId: profile.open_id || tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "", username: getTikTokUsername(profile) }, scopes: tokens.scope || "", expiresIn: tokens.expires_in });
       } catch (error) {
         return json({ error: "oauth_exchange_error", detail: error instanceof Error ? error.message : "Unexpected error" }, 500);
       }
@@ -371,8 +389,8 @@ export default {
       try {
         const session = await requireSession(request, env);
         if (!session) return json({ error: "session_invalid" }, 401);
-        const profile = await getProfile(session.tokens.access_token);
-        return json({ connected: true, profile: { openId: profile.open_id || session.tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "" }, scopes: session.tokens.scope || "" });
+        const profile = await getProfile(session.tokens.access_token, hasScope(session.tokens, "user.info.profile"));
+        return json({ connected: true, profile: { openId: profile.open_id || session.tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "", username: getTikTokUsername(profile) }, scopes: session.tokens.scope || "" });
       } catch (error) {
         return json({ error: "session_check_failed", detail: error instanceof Error ? error.message : "Unexpected error" }, 401);
       }
