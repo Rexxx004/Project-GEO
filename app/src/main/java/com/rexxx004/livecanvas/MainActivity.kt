@@ -372,6 +372,10 @@ private fun createGeozenQrisBitmap(size: Int = 900): android.graphics.Bitmap {
 @Composable
 private fun SupportDeveloperSection() {
     val context = LocalContext.current
+    var liveUsername by remember {
+        mutableStateOf(context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(TikTokLiveListenerService.KEY_USERNAME, "").orEmpty())
+    }
     val qrBitmap = remember { createGeozenQrisBitmap(900) }
     var showLargeQr by remember { mutableStateOf(false) }
     var saveMessage by remember { mutableStateOf("") }
@@ -1541,6 +1545,44 @@ private fun GeoApp(
                                     Text(if (selectedLanguage == "en") "Connect TikTok" else "Hubungkan TikTok")
                                 }
                                 Text(if (selectedLanguage == "en") "Follower statistics are not shown because the current authorization does not provide a verified follower count." else "Jumlah follower belum ditampilkan karena otorisasi saat ini belum menyediakan data follower yang terverifikasi.", color = Muted, fontSize = 9.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "TikTok LIVE event listener" else "Listener event TikTok LIVE", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (selectedLanguage == "en") "Enter the LIVE account handle that GEOZEN should listen to. This is the public @username, not the OAuth display name." else "Masukkan username akun TikTok yang sedang LIVE dan ingin dipantau. Gunakan username publik, bukan nama tampilan OAuth.", color = Muted, fontSize = 10.sp)
+                                OutlinedTextField(
+                                    value = liveUsername,
+                                    onValueChange = { liveUsername = it.trim().removePrefix("@") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text(if (selectedLanguage == "en") "TikTok LIVE username" else "Username TikTok LIVE") },
+                                    placeholder = { Text("contoh: username_kamu") }
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(onClick = {
+                                        val handle = liveUsername.trim().removePrefix("@")
+                                        if (handle.isBlank()) {
+                                            Toast.makeText(context, "Isi username TikTok LIVE terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            context.getSharedPreferences(TikTokLiveListenerService.PREFS, android.content.Context.MODE_PRIVATE)
+                                                .edit().putString(TikTokLiveListenerService.KEY_USERNAME, handle).apply()
+                                            val serviceIntent = Intent(context, TikTokLiveListenerService::class.java)
+                                                .setAction(TikTokLiveListenerService.ACTION_START)
+                                                .putExtra(TikTokLiveListenerService.EXTRA_USERNAME, handle)
+                                            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
+                                            Toast.makeText(context, "Listener TikTok LIVE dimulai untuk @$handle.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Text(if (selectedLanguage == "en") "Start listener" else "Mulai listener")
+                                    }
+                                    OutlinedButton(onClick = {
+                                        context.startService(Intent(context, TikTokLiveListenerService::class.java).setAction(TikTokLiveListenerService.ACTION_STOP))
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Text(if (selectedLanguage == "en") "Stop" else "Hentikan")
+                                    }
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
