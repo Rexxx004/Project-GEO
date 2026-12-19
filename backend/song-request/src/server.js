@@ -222,7 +222,7 @@ app.post("/internal/relay/command", (req, res) => {
   const expected = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
   const a = Buffer.from(supplied); const b = Buffer.from(expected);
   if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: "unauthorized" });
-  if (!TIKTOK_OPEN_ID || String(req.body?.openId || "") !== TIKTOK_OPEN_ID) return res.status(403).json({ error: "account_mismatch" });
+  if (!activeTikTokOpenId || String(req.body?.openId || "") !== activeTikTokOpenId) return res.status(403).json({ error: "account_mismatch" });
   const event = String(req.body?.event || "");
   if (event === "host_skip") current = queue.shift() || null;
   else if (event === "host_clear") { current = null; queue = []; }
