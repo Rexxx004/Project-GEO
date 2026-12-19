@@ -89,6 +89,7 @@ class FloatingMonitorService : Service() {
     private var monitorDialog: android.app.AlertDialog? = null
     private var monitorRefreshTask: Runnable? = null
     private var composerInput: EditText? = null
+    private val audioMixerSync = linkedMapOf<String, () -> Unit>()
     private var feedScrollView: ScrollView? = null
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
@@ -270,11 +271,11 @@ class FloatingMonitorService : Service() {
             val screenHeight = resources.displayMetrics.heightPixels
             panelParams?.let { lp ->
                 val width = minOf(
-                    dp(uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)),
+                    dp(uiPrefs.getInt("master_width_dp", 800).coerceIn(280, 800)),
                     (screenWidth - dp(16)).coerceAtLeast(dp(280))
                 )
                 val height = minOf(
-                    dp(uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)),
+                    dp(uiPrefs.getInt("master_height_dp", 1000).coerceIn(320, 1000)),
                     (screenHeight - dp(16)).coerceAtLeast(dp(260))
                 )
                 if (lp.width != width || lp.height != height) {
@@ -394,8 +395,8 @@ class FloatingMonitorService : Service() {
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
-            val requestedWidth = uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)
-            val requestedHeight = uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)
+            val requestedWidth = uiPrefs.getInt("master_width_dp", 800).coerceIn(280, 800)
+            val requestedHeight = uiPrefs.getInt("master_height_dp", 1000).coerceIn(320, 1000)
             val fixedWidth = minOf(dp(requestedWidth), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
             val fixedHeight = minOf(dp(requestedHeight), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
@@ -484,6 +485,8 @@ class FloatingMonitorService : Service() {
             letterSpacing = 0.08f
         })
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(actionText("Ⅱ", gold) { showPauseNotice() })
+        header.addView(actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() })
         header.addView(actionText("⚙", gold) { showMonitorDashboard() })
         header.addView(actionText("×", muted) { togglePanel() })
         p.addView(header)
@@ -551,8 +554,7 @@ class FloatingMonitorService : Service() {
         ).apply { bottomMargin = dp(5) })
         feedScroll.post { feedScroll.scrollTo(0, previousScrollY) }
 
-        // Composer is editable. Sending is deliberately not faked: the current relay
-        // has no authorized TikTok host-chat send endpoint.
+        // Draft composer only: the current relay has no authorized TikTok host-chat send endpoint.
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -560,7 +562,7 @@ class FloatingMonitorService : Service() {
         }
         val input = EditText(this).apply {
             setText(draft)
-            hint = "Ketik komentar sebagai streamer…"
+            hint = "Ketik komentar (pengiriman belum tersedia)…"
             textSize = 10f
             setTextColor(Color.WHITE)
             setHintTextColor(muted)
@@ -579,9 +581,11 @@ class FloatingMonitorService : Service() {
             background = rounded(gold, 18)
             setOnClickListener {
                 if (input.text.isNotBlank()) {
-                    Toast.makeText(this@FloatingMonitorService,
-                        "Kolom siap. Pengiriman chat TikTok belum tersedia pada relay saat ini.",
-                        Toast.LENGTH_LONG).show()
+                    android.app.AlertDialog.Builder(this@FloatingMonitorService)
+                        .setTitle("Pengiriman komentar belum tersedia")
+                        .setMessage("Relay GEOZEN saat ini hanya menerima event komentar dari TikTok. Belum ada endpoint resmi/terotorisasi untuk mengirim komentar sebagai host, jadi pesan tidak akan diklaim terkirim.")
+                        .setPositiveButton("OK", null)
+                        .show()
                 }
             }
         })
@@ -807,14 +811,25 @@ class FloatingMonitorService : Service() {
     }
 
     private fun showAudioMixer() {
+        audioMixerSync.clear()
         openSubpage("mixer", "AUDIO MIXER") { body ->
             addAudioControl(body, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
             addAudioControl(body, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            addAudioControl(body, "Musik", "music", LiveBroadcastService.KEY_MUSIC_VOLUME)
+            addAudioControl(body, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            addAudioControl(body, "Musik monitor / headphone", "music_monitor", LiveBroadcastService.KEY_MUSIC_VOLUME)
             body.addView(TextView(this).apply {
-                text = "Semua slider 0–100%. Musik mengatur output player GEOZEN yang sama; Mic dan Game mengatur mixer siaran."
+                text = "Mixer monitor dan tab Pengaturan memakai preferensi yang sama. Musik LIVE mengatur level yang dikirim ke siaran; musik monitor hanya mengatur volume lokal."
                 textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
             })
+            val sync = object : Runnable {
+                override fun run() {
+                    if (!expanded || activeSubpage != "mixer") return
+                    audioMixerSync.values.toList().forEach { runCatching { it() } }
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+            monitorRefreshTask = sync
+            sync.run()
         }
     }
 
@@ -886,6 +901,35 @@ class FloatingMonitorService : Service() {
         }
     }
 
+    private fun showPauseNotice() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Jeda LIVE belum didukung")
+            .setMessage("Engine RTMP GEOZEN saat ini tidak menyediakan pause/resume untuk sesi siaran. Memutus lalu menyambungkan ulang berisiko mengakhiri sesi TikTok, jadi tombol ini tidak akan berpura-pura menjeda LIVE. Untuk jeda sementara, lu bisa mute kanal audio dari Mixer; video tetap berjalan.")
+            .setPositiveButton("Mengerti", null)
+            .show()
+    }
+
+    private fun confirmEndLive() {
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (!status.equals("live", true) && !status.equals("connecting", true)) {
+            Toast.makeText(this, "Tidak ada sesi LIVE aktif.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Akhiri LIVE?")
+            .setMessage("Siaran akan dihentikan dan koneksi output akan diputus.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Akhiri LIVE") { _, _ ->
+                runCatching {
+                    startService(Intent(this, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
+                }.onSuccess {
+                    Toast.makeText(this, "Perintah akhiri LIVE dikirim.", Toast.LENGTH_SHORT).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Gagal mengakhiri LIVE: " + (error.message ?: "error"), Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
     private fun showMonitorDashboard() {
         openSubpage("monitor", "LIVE TECHNICAL MONITOR") { body ->
             fun metric(): TextView = TextView(this).apply {
@@ -1020,7 +1064,11 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(2), 0, dp(2))
         }
-        val defaultLevel = if (target == "music") 0.45f else 1f
+        val defaultLevel = when (target) {
+            "music_monitor" -> 0.45f
+            "music_live" -> 0.75f
+            else -> 0.8f
+        }
         val valueLabel = TextView(this).apply {
             textSize = 9f
             setTextColor(Color.LTGRAY)
@@ -1061,6 +1109,15 @@ class FloatingMonitorService : Service() {
             }
         }
         muteButton = mute
+        audioMixerSync[target] = {
+            val current = prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f)
+            if (!slider.isPressed) {
+                val percent = (current * 100f).toInt().coerceIn(0, 100)
+                if (slider.progress != percent) slider.progress = percent
+                valueLabel.text = "$title: $percent%"
+                mute.text = if (percent == 0) "NYALAKAN" else "MUTE"
+            }
+        }
         header.addView(mute)
         row.addView(header)
         row.addView(slider)
@@ -1070,7 +1127,7 @@ class FloatingMonitorService : Service() {
     private fun applyAudioLevel(target: String, preferenceKey: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
         prefs.edit().putFloat(preferenceKey, safeLevel).apply()
-        if (target == "music") {
+        if (target == "music_monitor") {
             GeozenMusicAudio.setLevel(this, safeLevel)
             return
         }
@@ -1080,7 +1137,7 @@ class FloatingMonitorService : Service() {
                 startService(
                     Intent(this, LiveBroadcastService::class.java)
                         .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
-                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, target)
+                        .putExtra(LiveBroadcastService.EXTRA_AUDIO_TARGET, if (target == "music_live") "music" else target)
                         .putExtra(LiveBroadcastService.EXTRA_AUDIO_LEVEL, safeLevel)
                 )
             }.onFailure {
