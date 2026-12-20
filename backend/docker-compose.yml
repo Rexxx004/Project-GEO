@@ -30,6 +30,7 @@ services:
     environment:
       GEOZEN_LIVE_RELAY_URL: http://song-request:8787
       GEOZEN_LISTENER_CONTROL_PORT: "8788"
+      GEOZEN_EULER_MAX_CONCURRENT_LISTENERS: ${GEOZEN_EULER_MAX_CONCURRENT_LISTENERS:-1}
     depends_on:
       song-request:
         condition: service_healthy
