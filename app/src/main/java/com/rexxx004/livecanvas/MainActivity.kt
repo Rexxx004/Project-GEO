@@ -420,7 +420,8 @@ private fun createGeozenQrisBitmap(size: Int = 900): android.graphics.Bitmap {
 }
 
 @Composable
-private fun SupportDeveloperSection() {
+private fun SupportDeveloperSection(language: String) {
+    val english = language == "en"
     val context = LocalContext.current
     val qrBitmap = remember { createGeozenQrisBitmap(900) }
     var showLargeQr by remember { mutableStateOf(false) }
@@ -430,36 +431,36 @@ private fun SupportDeveloperSection() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Favorite, null, tint = Accent)
                 Spacer(Modifier.width(8.dp))
-                Text("SUPPORT GEOZEN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(if (english) "SUPPORT GEOZEN" else "DUKUNG GEOZEN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
-            Text("Dukung pengembangan GEOZEN", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text("Donasi bersifat sukarela. Terima kasih sudah membantu pengembangan aplikasi ini.", color = Muted, fontSize = 11.sp)
-            Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "QRIS Kuli Teyvat", modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { showLargeQr = true }.padding(10.dp))
-            Text("Penerima: Kuli Teyvat • QRIS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (english) "Support GEOZEN development" else "Dukung pengembangan GEOZEN", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(if (english) "Donations are optional. Thank you for supporting the development of this app." else "Donasi bersifat sukarela. Terima kasih sudah membantu pengembangan aplikasi ini.", color = Muted, fontSize = 11.sp)
+            Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = if (english) "QRIS donation code" else "QRIS Kuli Teyvat", modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { showLargeQr = true }.padding(10.dp))
+            Text(if (english) "Recipient: Kuli Teyvat • QRIS" else "Penerima: Kuli Teyvat • QRIS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { showLargeQr = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.ZoomIn, null); Spacer(Modifier.width(5.dp)); Text("Perbesar")
+                    Icon(Icons.Default.ZoomIn, null); Spacer(Modifier.width(5.dp)); Text(if (english) "Enlarge" else "Perbesar")
                 }
                 Button(onClick = {
                     runCatching {
                         val values = ContentValues().apply {
-                            put(MediaStore.Images.Media.DISPLAY_NAME, "GEOZEN_QRIS.jpg")
-                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "GEOZEN_QRIS.png")
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                             if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GEOZEN")
                         }
                         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                            ?: error("Tidak dapat membuat file gambar")
+                            ?: error(if (english) "Unable to create image file" else "Tidak dapat membuat file gambar")
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            if (!qrBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, stream)) error("Gagal menyimpan gambar")
-                        } ?: error("Tidak dapat membuka file")
-                    }.onSuccess { saveMessage = "QRIS tersimpan di Pictures/GEOZEN." }
-                     .onFailure { saveMessage = "Gagal menyimpan QRIS: ${it.message ?: "kesalahan tidak diketahui"}" }
+                            if (!qrBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)) error(if (english) "Failed to save image" else "Gagal menyimpan gambar")
+                        } ?: error(if (english) "Unable to open file" else "Tidak dapat membuka file")
+                    }.onSuccess { saveMessage = if (english) "QRIS saved in Pictures/GEOZEN." else "QRIS tersimpan di Pictures/GEOZEN." }
+                     .onFailure { saveMessage = (if (english) "Failed to save QRIS: " else "Gagal menyimpan QRIS: ") + (it.message ?: if (english) "unknown error" else "kesalahan tidak diketahui") }
                 }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Download, null); Spacer(Modifier.width(5.dp)); Text("Simpan QRIS")
+                    Icon(Icons.Default.Download, null); Spacer(Modifier.width(5.dp)); Text(if (english) "Save QRIS" else "Simpan QRIS")
                 }
             }
             if (saveMessage.isNotBlank()) Text(saveMessage, color = HomeAccentOrAccent(), fontSize = 10.sp)
-            Text("Pastikan nama penerima yang tampil di aplikasi pembayaran sesuai sebelum menyelesaikan transaksi.", color = Muted, fontSize = 9.sp)
+            Text(if (english) "Check that the recipient name shown by your payment app is correct before completing the payment." else "Pastikan nama penerima yang tampil di aplikasi pembayaran sesuai sebelum menyelesaikan transaksi.", color = Muted, fontSize = 9.sp)
         }
     }
     if (showLargeQr) {
@@ -467,9 +468,9 @@ private fun SupportDeveloperSection() {
             Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("QRIS • Kuli Teyvat", color = Accent, fontWeight = FontWeight.Bold)
-                    Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "QRIS diperbesar", modifier = Modifier.fillMaxWidth().background(Color.White).padding(10.dp))
-                    Text("Scan menggunakan aplikasi pembayaran yang mendukung QRIS.", color = Muted, fontSize = 11.sp)
-                    Button(onClick = { showLargeQr = false }, modifier = Modifier.fillMaxWidth()) { Text("Tutup") }
+                    Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = if (english) "Enlarged QRIS code" else "QRIS diperbesar", modifier = Modifier.fillMaxWidth().background(Color.White).padding(10.dp))
+                    Text(if (english) "Scan with a payment app that supports QRIS." else "Scan menggunakan aplikasi pembayaran yang mendukung QRIS.", color = Muted, fontSize = 11.sp)
+                    Button(onClick = { showLargeQr = false }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Close" else "Tutup") }
                 }
             }
         }
@@ -2184,15 +2185,15 @@ private fun GeoApp(
                         }
                         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (tiktokConnected) "TERHUBUNG" else "BELUM TERHUBUNG", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
+                                Text(if (tiktokConnected) (if (selectedLanguage == "en") "CONNECTED" else "TERHUBUNG") else (if (selectedLanguage == "en") "NOT CONNECTED" else "BELUM TERHUBUNG"), color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else if (selectedLanguage == "en") "Connect your TikTok account through the official login page." else "Hubungkan akun TikTok melalui halaman login resmi.", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
                                 if (tiktokConnected) Text(
                                     if (selectedLanguage == "en") "Connecting an account does not grant GEOZEN permission to publish a LIVE broadcast. Official direct publishing is not available yet; use the optional RTMP fallback in Output when configured." else "Akun yang terhubung belum memberi GEOZEN izin untuk memublikasikan siaran LIVE. Publikasi langsung resmi belum tersedia; gunakan RTMP fallback di Output jika sudah dikonfigurasi.",
                                     color = Muted, fontSize = 10.sp, lineHeight = 14.sp
                                 )
                                 if (tiktokConnected) {
-                                    OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text("Putuskan akun") }
+                                    OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text(if (selectedLanguage == "en") "Disconnect account" else "Putuskan akun") }
                                 } else {
                                     Button(
                                         onClick = onTikTokLogin,
@@ -2338,9 +2339,9 @@ private fun GeoApp(
                         Spacer(Modifier.height(8.dp))
                         Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
-                        SupportDeveloperSection()
+                        SupportDeveloperSection(language = selectedLanguage)
                         Spacer(Modifier.height(12.dp))
-                        AppUpdateCard()
+                        AppUpdateCard(language = selectedLanguage)
                         Spacer(Modifier.height(12.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2366,7 +2367,14 @@ private fun GeoApp(
             }
         }
     }
-    if (showLogoutConfirm) AlertDialog(onDismissRequest = { showLogoutConfirm = false }, title = { Text("Logout TikTok?") }, text = { Text("Sesi akun GEOZEN akan diputus dari perangkat dan backend.") }, confirmButton = { TextButton(onClick = { onTikTokLogout(); showLogoutConfirm = false }) { Text("Logout") } }, dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("Batal") } }, containerColor = Panel)
+    if (showLogoutConfirm) AlertDialog(
+        onDismissRequest = { showLogoutConfirm = false },
+        title = { Text(if (selectedLanguage == "en") "Log out of TikTok?" else "Logout TikTok?") },
+        text = { Text(if (selectedLanguage == "en") "This disconnects the GEOZEN account session from this device and the backend." else "Sesi akun GEOZEN akan diputus dari perangkat dan backend.") },
+        confirmButton = { TextButton(onClick = { onTikTokLogout(); showLogoutConfirm = false }) { Text("Logout") } },
+        dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text(if (selectedLanguage == "en") "Cancel" else "Batal") } },
+        containerColor = Panel
+    )
     if (showResetLocalDataConfirm) AlertDialog(
         onDismissRequest = { showResetLocalDataConfirm = false },
         title = { Text(if (selectedLanguage == "en") "Reset local studio data?" else "Reset data studio lokal?") },
@@ -2395,10 +2403,11 @@ private fun GeoApp(
 
 
 @Composable
-private fun AppUpdateCard() {
+private fun AppUpdateCard(language: String) {
+    val english = language == "en"
     val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Belum diperiksa.") }
+    var status by remember(language) { mutableStateOf(if (english) "Not checked yet." else "Belum diperiksa.") }
     var latestVersion by remember { mutableStateOf<String?>(null) }
     var releaseUrl by remember { mutableStateOf<String?>(null) }
     var apkUrl by remember { mutableStateOf<String?>(null) }
@@ -2406,7 +2415,7 @@ private fun AppUpdateCard() {
     fun checkUpdate() {
         if (checking) return
         checking = true
-        status = "Memeriksa rilis GEOZEN di GitHub…"
+        status = if (english) "Checking GEOZEN releases on GitHub…" else "Memeriksa rilis GEOZEN di GitHub…"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2442,39 +2451,39 @@ private fun AppUpdateCard() {
                     latestVersion = null
                     releaseUrl = null
                     apkUrl = null
-                    status = "Belum ada rilis publik GEOZEN. Versi ini: " + BuildConfig.VERSION_NAME
+                    status = (if (english) "No public GEOZEN release is available. Installed version: " else "Belum ada rilis publik GEOZEN. Versi ini: ") + BuildConfig.VERSION_NAME
                 } else {
                     latestVersion = release.first
                     releaseUrl = release.second.takeIf { it.startsWith("https://") }
                     apkUrl = release.third
-                    status = if (release.first.trimStart('v') == BuildConfig.VERSION_NAME) "Aplikasi sudah memakai versi rilis terbaru." else "Rilis tersedia: " + release.first
+                    status = if (release.first.trimStart('v') == BuildConfig.VERSION_NAME) { if (english) "The app is already on the latest release." else "Aplikasi sudah memakai versi rilis terbaru." } else { (if (english) "Release available: " else "Rilis tersedia: ") + release.first }
                 }
             } else {
-                status = "Pemeriksaan gagal: " + (result.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
+                status = (if (english) "Update check failed: " else "Pemeriksaan gagal: ") + (result.exceptionOrNull()?.message ?: if (english) "network unavailable" else "koneksi tidak tersedia")
             }
         }
     }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("VERSI & PEMBARUAN", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Versi terpasang: " + BuildConfig.VERSION_NAME, color = UiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (english) "VERSION & UPDATES" else "VERSI & PEMBARUAN", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text((if (english) "Installed version: " else "Versi terpasang: ") + BuildConfig.VERSION_NAME, color = UiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text(status, color = Muted, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { checkUpdate() }, enabled = !checking, modifier = Modifier.weight(1f)) {
-                    Text(if (checking) "Memeriksa…" else "Periksa update")
+                    Text(if (checking) (if (english) "Checking…" else "Memeriksa…") else if (english) "Check for updates" else "Periksa update")
                 }
                 if (apkUrl != null) {
                     Button(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) }
-                            .onFailure { Toast.makeText(context, "Tidak bisa membuka unduhan APK.", Toast.LENGTH_SHORT).show() }
-                    }, modifier = Modifier.weight(1f)) { Text("Unduh APK") }
+                            .onFailure { Toast.makeText(context, if (english) "Cannot open APK download." else "Tidak bisa membuka unduhan APK.", Toast.LENGTH_SHORT).show() }
+                    }, modifier = Modifier.weight(1f)) { Text(if (english) "Download APK" else "Unduh APK") }
                 } else if (releaseUrl != null) {
                     OutlinedButton(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl))) }
-                    }, modifier = Modifier.weight(1f)) { Text("Lihat rilis") }
+                    }, modifier = Modifier.weight(1f)) { Text(if (english) "View release" else "Lihat rilis") }
                 }
             }
-            Text("Pembaruan hanya ditawarkan jika ada rilis GitHub resmi. GEOZEN tidak memasang APK secara otomatis.", color = Muted, fontSize = 9.sp)
+            Text(if (english) "Updates are offered only when an official GitHub release exists. GEOZEN does not install APKs automatically." else "Pembaruan hanya ditawarkan jika ada rilis GitHub resmi. GEOZEN tidak memasang APK secara otomatis.", color = Muted, fontSize = 9.sp)
         }
     }
 }
