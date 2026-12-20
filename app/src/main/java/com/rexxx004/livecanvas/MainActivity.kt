@@ -4099,7 +4099,7 @@ private fun Editor(
                                                                 val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(item.detail.trim()))
                                                                 context.startActivity(intent)
                                                             }.onFailure {
-                                                                Toast.makeText(context, "Tidak dapat membuka URL ini.", Toast.LENGTH_SHORT).show()
+                                                                Toast.makeText(context, if (en) "Unable to open this URL." else "Tidak dapat membuka URL ini.", Toast.LENGTH_SHORT).show()
                                                             }
                                                         }
                                                     },
@@ -4112,7 +4112,7 @@ private fun Editor(
                                                 }
                                             }
                                             Text(
-                                                "Jika widget tidak memperbarui tampilan setelah URL atau pengaturannya berubah, muat ulang preview.",
+                                                editorText("Jika widget tidak memperbarui tampilan setelah URL atau pengaturannya berubah, muat ulang preview.", en),
                                                 color = Muted,
                                                 fontSize = 9.sp
                                             )
@@ -4339,13 +4339,13 @@ private fun Editor(
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(editorText("Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", en), color = Muted, fontSize = 10.sp)
                 val templates = listOf(
-                    Triple("LIVE Minimal", "Screen Capture + running text + LIVE alert", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
-                    Triple("Chat Focus", "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
-                    Triple("Gift & Follow", "Alert gift dan follower baru", listOf("Screen Capture", "LIVE Alert|{username} • {event}")),
-                    Triple("Music Corner", "Overlay pemutar musik di bagian bawah", listOf("Screen Capture", "Music Widget")),
-                    Triple("Streamer Essentials", "Header, event alert, dan music widget", listOf("Screen Capture", "Running Text|GEOZEN • LIVE", "LIVE Alert", "Music Widget")),
-                    Triple("Creator Lower Third", "Panel gradasi dengan identitas dan alert LIVE", listOf("Screen Capture", "Shape / Panel", "Text|GEOZEN CREATOR", "LIVE Alert")),
-                    Triple("Screen Only", "Tampilan layar tanpa elemen tambahan", listOf("Screen Capture"))
+                    Triple("LIVE Minimal", if (en) "Screen Capture + running text + LIVE alert" else "Screen Capture + teks berjalan + alert LIVE", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
+                    Triple("Chat Focus", if (en) "Screen area + comment and question alert" else "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
+                    Triple("Gift & Follow", if (en) "Gift and new follower alert" else "Alert gift dan follower baru", listOf("Screen Capture", "LIVE Alert|{username} • {event}")),
+                    Triple("Music Corner", if (en) "Now-playing music widget overlay at the bottom" else "Overlay pemutar musik di bagian bawah", listOf("Screen Capture", "Music Widget")),
+                    Triple("Streamer Essentials", if (en) "Header ticker, event alert, and music widget" else "Header berjalan, alert event, dan widget musik", listOf("Screen Capture", "Running Text|GEOZEN • LIVE", "LIVE Alert", "Music Widget")),
+                    Triple("Creator Lower Third", if (en) "Gradient panel with creator title and LIVE alert" else "Panel gradasi dengan identitas creator dan alert LIVE", listOf("Screen Capture", "Shape / Panel", "Text|GEOZEN CREATOR", "LIVE Alert")),
+                    Triple("Screen Only", if (en) "Clean screen view with no additional overlays" else "Tampilan layar tanpa overlay tambahan", listOf("Screen Capture"))
                 )
                 templates.forEach { (name, description, elements) ->
                     Surface(color = Color(0xFF202938), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -4353,7 +4353,7 @@ private fun Editor(
                             Column(Modifier.weight(1f)) {
                                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 Text(editorText(description), color = Muted, fontSize = 9.sp)
-                                Text(editorText("${elements.size} elemen", en), color = Accent, fontSize = 9.sp)
+                                Text(if (en) "${elements.size} elements" else "${elements.size} elemen", color = Accent, fontSize = 9.sp)
                             }
                             TextButton(onClick = { onApplyTemplate(name, elements); templateDialog = false }) { Text(editorText("Pakai", en)) }
                         }
