@@ -47,6 +47,7 @@ public final class TikTokListener {
     final String username;
     volatile LiveClient client;
     volatile String state = "connecting";
+    volatile long lastHeartbeatAt = System.currentTimeMillis();
     ListenerSession(String openId, String username) {
       this.openId = openId;
       this.username = username;
@@ -72,6 +73,7 @@ public final class TikTokListener {
     if (RELAY.isBlank()) throw new IllegalStateException("GEOZEN_LIVE_RELAY_URL is required");
     if (TOKEN.length() < 32) throw new IllegalStateException("GEOZEN_SONG_REQUEST_TOKEN must be at least 32 characters");
     startControlServer();
+    RETRIES.scheduleAtFixedRate(TikTokListener::disconnectExpiredSessions, 30, 30, TimeUnit.SECONDS);
     new CountDownLatch(1).await();
   }
 
@@ -88,6 +90,7 @@ public final class TikTokListener {
         "capacity", MAX_ACTIVE_LISTENERS)));
     server.createContext("/internal/connect", exchange -> handleControl(exchange, true));
     server.createContext("/internal/disconnect", exchange -> handleControl(exchange, false));
+    server.createContext("/internal/heartbeat", TikTokListener::handleHeartbeat);
     server.start();
     System.out.println("GEOZEN Euler listener control API listening on :" + CONTROL_PORT);
   }
@@ -154,6 +157,44 @@ public final class TikTokListener {
     }
     respond(exchange, 200, json("state", "stopped", "connections", ACTIVE.size(),
         "capacity", MAX_ACTIVE_LISTENERS));
+  }
+
+  private static void handleHeartbeat(HttpExchange exchange) throws IOException {
+    if (!"POST".equals(exchange.getRequestMethod())) {
+      respond(exchange, 405, json("error", "method_not_allowed"));
+      return;
+    }
+    String supplied = exchange.getRequestHeaders().getFirst("Authorization");
+    if (!safeEqual("Bearer " + TOKEN, supplied == null ? "" : supplied)) {
+      respond(exchange, 401, json("error", "unauthorized"));
+      return;
+    }
+    JsonObject body;
+    try {
+      body = JsonParser.parseString(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+    } catch (RuntimeException error) {
+      respond(exchange, 400, json("error", "invalid_body"));
+      return;
+    }
+    String openId = body.has("openId") ? body.get("openId").getAsString() : "";
+    ListenerSession session = ACTIVE.get(openId);
+    if (session == null) {
+      respond(exchange, 404, json("error", "listener_not_active"));
+      return;
+    }
+    session.lastHeartbeatAt = System.currentTimeMillis();
+    respond(exchange, 200, json("ok", true));
+  }
+
+  private static void disconnectExpiredSessions() {
+    long now = System.currentTimeMillis();
+    synchronized (LOCK) {
+      for (ListenerSession session : ACTIVE.values()) {
+        if (now - session.lastHeartbeatAt > 90_000L) {
+          disconnectSession(session, "Monitor GEOZEN tidak mengirim heartbeat; listener dihentikan.");
+        }
+      }
+    }
   }
 
   private static String aggregateState() {
