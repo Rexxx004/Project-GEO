@@ -909,6 +909,7 @@ private fun GeoApp(
     var broadcastStatus by remember { mutableStateOf("offline") }
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showResetLocalDataConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     if (!crashReport.isNullOrBlank()) {
         CrashReportDialog(
@@ -2150,12 +2151,55 @@ private fun GeoApp(
                         SupportDeveloperSection()
                         Spacer(Modifier.height(12.dp))
                         AppUpdateCard()
+                        Spacer(Modifier.height(12.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (selectedLanguage == "en") "Local studio data" else "Data studio lokal", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (selectedLanguage == "en") "Reset presets, output settings, music preferences and floating monitor preferences on this device. Your connected TikTok account is kept."
+                                    else "Atur ulang preset, pengaturan output, preferensi musik, dan preferensi floating monitor di perangkat ini. Akun TikTok yang terhubung tetap disimpan.",
+                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
+                                )
+                                OutlinedButton(
+                                    onClick = { showResetLocalDataConfirm = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8585))
+                                ) {
+                                    Icon(Icons.Default.RestartAlt, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (selectedLanguage == "en") "Reset local studio data" else "Reset data studio lokal")
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
     if (showLogoutConfirm) AlertDialog(onDismissRequest = { showLogoutConfirm = false }, title = { Text("Logout TikTok?") }, text = { Text("Sesi akun GEOZEN akan diputus dari perangkat dan backend.") }, confirmButton = { TextButton(onClick = { onTikTokLogout(); showLogoutConfirm = false }) { Text("Logout") } }, dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("Batal") } }, containerColor = Panel)
+    if (showResetLocalDataConfirm) AlertDialog(
+        onDismissRequest = { showResetLocalDataConfirm = false },
+        title = { Text(if (selectedLanguage == "en") "Reset local studio data?" else "Reset data studio lokal?") },
+        text = {
+            Text(
+                if (selectedLanguage == "en") "This removes saved presets, output configuration (including the saved RTMP key), language/theme/accent preferences, song settings and floating monitor preferences. Your TikTok login session is not removed. This cannot be undone."
+                else "Tindakan ini menghapus preset tersimpan, konfigurasi output (termasuk stream key RTMP tersimpan), preferensi bahasa/tampilan/aksen, pengaturan musik, dan preferensi floating monitor. Sesi login TikTok tetap tersimpan. Tindakan ini tidak bisa dibatalkan."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                setupPrefs.edit().clear().putBoolean("onboarding_complete_v3", true).apply()
+                context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                context.getSharedPreferences("geozen_song_commands", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                context.getSharedPreferences("geozen_music_playback", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                context.getSharedPreferences("geozen_remote_queue", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                showResetLocalDataConfirm = false
+                (context as? Activity)?.recreate()
+            }) { Text(if (selectedLanguage == "en") "Reset data" else "Reset data", color = Color(0xFFFF8585)) }
+        },
+        dismissButton = { TextButton(onClick = { showResetLocalDataConfirm = false }) { Text(if (selectedLanguage == "en") "Cancel" else "Batal") } },
+        containerColor = Panel
+    )
 }
 }
 
