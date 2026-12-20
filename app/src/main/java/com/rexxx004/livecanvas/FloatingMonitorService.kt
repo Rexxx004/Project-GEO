@@ -67,11 +67,12 @@ class FloatingMonitorService : Service() {
     private var panelAttached = false
     private var activeSubpage: String? = null
     private var relaySocket: WebSocket? = null
-    private var eulerConnection: EulerLiveConnection? = null
-    private var eulerReconnectTask: Runnable? = null
+    // LIVE events are collected by GEOZEN backend; Android only consumes its account room.
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
     @Volatile private var relayConnected = false
     @Volatile private var backendAttachInFlight = false
+    @Volatile private var backendListenerActive = false
+    private var listenerHeartbeatTask: Runnable? = null
     private var relayReconnectTask: Runnable? = null
     private var backendAttachRetryTask: Runnable? = null
     private var pendingHostSkip = false
@@ -129,10 +130,6 @@ class FloatingMonitorService : Service() {
         uiPrefs.edit().putBoolean("monitor_visible", false).apply()
         backendAttachRetryTask?.let(mainHandler::removeCallbacks)
         backendAttachRetryTask = null
-        eulerReconnectTask?.let(mainHandler::removeCallbacks)
-        eulerReconnectTask = null
-        eulerConnection?.close()
-        eulerConnection = null
         removeViews()
         super.onDestroy()
     }
@@ -1324,41 +1321,61 @@ class FloatingMonitorService : Service() {
         }.getOrNull()
     }
 
-    private fun attachBackendSession(token: String) {
+    private fun connectBackendListener(token: String) {
+        if (backendAttachInFlight || backendListenerActive) return
         val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
-        if (!base.startsWith("https://") || backendAttachInFlight) return
+        if (!base.startsWith("https://")) {
+            backendListenerState = "error"
+            latestEvent = "Backend listener GEOZEN belum dikonfigurasi."
+            listenerLabel?.text = "TikTok listener: tidak dikonfigurasi"
+            refreshPanel()
+            return
+        }
         backendAttachInFlight = true
         val request = Request.Builder()
-            .url("$base/api/session/attach")
+            .url("$base/api/live/connect")
             .header("Authorization", "Bearer $token")
             .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
         relayClient.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
                 backendAttachInFlight = false
+                backendListenerActive = false
                 mainHandler.post {
-                    backendListenerState = "offline"
-                    latestEvent = "Listener backend tidak dapat dijangkau: ${error.message ?: "network error"}"
+                    backendListenerState = "error"
+                    latestEvent = "Backend listener tidak dapat dijangkau: " + (error.message ?: "network error")
                     refreshPanel()
                     scheduleBackendAttachRetry()
                 }
             }
-
             override fun onResponse(call: okhttp3.Call, response: Response) {
                 response.use {
-                    backendAttachInFlight = false
                     val code = it.code
                     val successful = it.isSuccessful
+                    val payload = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
+                    backendAttachInFlight = false
                     mainHandler.post {
                         if (successful) {
+                            backendListenerActive = true
                             backendAttachRetryTask?.let(mainHandler::removeCallbacks)
                             backendAttachRetryTask = null
+                            val state = payload?.optString("listener")?.takeIf { value -> !value.isNullOrBlank() }
+                                ?: payload?.optString("state")?.takeIf { value -> !value.isNullOrBlank() } ?: "connecting"
+                            backendListenerState = state
+                            latestEvent = "Listener LIVE dikelola oleh backend GEOZEN."
+                            listenerLabel?.text = "TikTok listener: $state"
                         } else {
+                            backendListenerActive = false
                             backendListenerState = "error"
-                            latestEvent = "Backend menolak koneksi akun TikTok (HTTP $code)."
-                            refreshPanel()
+                            val reason = payload?.optString("error").orEmpty().ifBlank { "HTTP $code" }
+                            latestEvent = when (reason) {
+                                "listener_capacity_reached" -> "Kapasitas listener GEOZEN sedang penuh. Coba lagi nanti."
+                                "tiktok_username_unavailable" -> "Username TikTok tidak tersedia dari izin akun."
+                                else -> "Backend menolak listener LIVE: $reason"
+                            }
                             if (code >= 500) scheduleBackendAttachRetry()
                         }
+                        refreshPanel()
                     }
                 }
             }
@@ -1369,12 +1386,60 @@ class FloatingMonitorService : Service() {
         if (backendAttachRetryTask != null) return
         val task = Runnable {
             backendAttachRetryTask = null
-            readSessionToken()?.let(::attachBackendSession)
+            readSessionToken()?.let(::connectBackendListener)
         }
         backendAttachRetryTask = task
         mainHandler.postDelayed(task, 15_000L)
     }
 
+    private fun startListenerHeartbeat() {
+        if (listenerHeartbeatTask != null) return
+        val task = Runnable {
+            listenerHeartbeatTask = null
+            val token = readSessionToken()
+            if (token != null) {
+                if (backendListenerActive) sendListenerHeartbeat(token) else connectBackendListener(token)
+            }
+            startListenerHeartbeat()
+        }
+        listenerHeartbeatTask = task
+        mainHandler.postDelayed(task, 30_000L)
+    }
+
+    private fun sendListenerHeartbeat(token: String) {
+        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://")) return
+        val request = Request.Builder().url("$base/api/live/heartbeat")
+            .header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        relayClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) { backendListenerActive = false }
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    if (!it.isSuccessful) {
+                        backendListenerActive = false
+                        readSessionToken()?.let { currentToken -> mainHandler.post { connectBackendListener(currentToken) } }
+                    }
+                }
+            }
+        })
+    }
+
+    private fun disconnectBackendListener() {
+        val token = readSessionToken() ?: return
+        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://")) return
+        val request = Request.Builder().url("$base/api/live/disconnect")
+            .header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        relayClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                android.util.Log.w("GEOZEN", "Unable to stop backend LIVE listener", error)
+            }
+            override fun onResponse(call: okhttp3.Call, response: Response) { response.close() }
+        })
+        backendListenerActive = false
+    }
     private fun connectEventRelay() {
         if (relaySocket != null) return
         val token = readSessionToken()
@@ -1389,7 +1454,8 @@ class FloatingMonitorService : Service() {
             relayLabel?.text = "Relay: konfigurasi server tidak valid"
             return
         }
-        connectEulerStream(base, token)
+        connectBackendListener(token)
+        startListenerHeartbeat()
         val wsUrl = base.replaceFirst("https://", "wss://") + "/v1/live/ws"
         val request = Request.Builder().url(wsUrl).header("Authorization", "Bearer $token").build()
         relaySocket = relayClient.newWebSocket(request, object : WebSocketListener() {
@@ -1437,47 +1503,6 @@ class FloatingMonitorService : Service() {
                 scheduleRelayReconnect("Relay Cloudflare: $detail")
             }
         })
-    }
-
-    private fun connectEulerStream(base: String, token: String) {
-        if (eulerConnection != null) return
-        try {
-            val connection = EulerLiveConnection(
-                workerBaseUrl = base,
-                sessionToken = token,
-                onState = { state, message ->
-                    mainHandler.post {
-                        backendListenerState = state
-                        latestEvent = message
-                        listenerLabel?.text = "Euler Stream: $state"
-                        if (state == "connected") {
-                            eulerReconnectTask?.let(mainHandler::removeCallbacks)
-                            eulerReconnectTask = null
-                        } else if (state == "error" || state == "disconnected") {
-                            eulerConnection?.close()
-                            eulerConnection = null
-                            if (eulerReconnectTask == null) {
-                                eulerReconnectTask = Runnable {
-                                    eulerReconnectTask = null
-                                    readSessionToken()?.let { connectEulerStream(base, it) }
-                                }.also { mainHandler.postDelayed(it, 5000L) }
-                            }
-                        }
-                        runCatching { refreshPanel() }
-                    }
-                },
-                onEvent = { packet ->
-                    mainHandler.post { runCatching { handleRelayPacket(packet) } }
-                }
-            )
-            eulerConnection = connection
-            connection.connect()
-        } catch (error: Throwable) {
-            eulerConnection = null
-            backendListenerState = "error"
-            latestEvent = "Euler gagal dimulai: ${error.message ?: error.javaClass.simpleName}"
-            listenerLabel?.text = "Euler Stream: error"
-        }
     }
 
     private fun scheduleRelayReconnect(message: String) {
@@ -1694,10 +1719,6 @@ class FloatingMonitorService : Service() {
         relayConnected = false
         relaySocket?.close(1000, "Monitor ditutup")
         relaySocket = null
-        eulerConnection?.close()
-        eulerConnection = null
-        eulerReconnectTask?.let(mainHandler::removeCallbacks)
-        eulerReconnectTask = null
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = null
         monitorRefreshTask?.let(mainHandler::removeCallbacks)
@@ -1708,6 +1729,11 @@ class FloatingMonitorService : Service() {
         bubble?.let { runCatching { windowManager.removeView(it) } }
         panelAttached = false; bubbleAttached = false
         panel = null; panelContent = null; bubble = null; expanded = false
+        listenerHeartbeatTask?.let(mainHandler::removeCallbacks)
+        listenerHeartbeatTask = null
+        backendAttachRetryTask?.let(mainHandler::removeCallbacks)
+        backendAttachRetryTask = null
+        disconnectBackendListener()
         stopForeground(true)
     }
 
