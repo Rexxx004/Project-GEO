@@ -1089,6 +1089,7 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, capturePermissionResultCode)
             .putExtra(LiveBroadcastService.EXTRA_DATA, data)
             .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
+            .putExtra(LiveBroadcastService.EXTRA_OUTPUT_PRESET_JSON, serializePresets(listOf(outputPreset)))
             .putExtra(LiveBroadcastService.EXTRA_WIDTH, run {
                 val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
                 val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
