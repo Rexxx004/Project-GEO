@@ -37,6 +37,29 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 
+private fun networkDeviceText(value: String, english: Boolean): String {
+    if (!english) return value
+    return when {
+        value == "H.264: tersedia" -> "H.264: available"
+        value == "H.264: tidak ditemukan" -> "H.264: not found"
+        value == "H.265: tersedia" -> "H.265: available"
+        value == "H.265: tidak ditemukan" -> "H.265: not found"
+        value == "AAC audio encoder: tersedia" -> "AAC audio encoder: available"
+        value == "AAC audio encoder: tidak ditemukan" -> "AAC audio encoder: not found"
+        value == "Hardware/vendor encoder: ada" -> "Hardware/vendor encoder: available"
+        value == "Hardware/vendor encoder: tidak terdeteksi" -> "Hardware/vendor encoder: not detected"
+        value.startsWith("Uji encoder H.264 configure/start: berhasil") ->
+            value.replaceFirst("Uji encoder H.264 configure/start: berhasil", "H.264 encoder configure/start test: passed")
+        value.startsWith("Uji encoder H.264 configure/start: gagal") ->
+            value.replaceFirst("Uji encoder H.264 configure/start: gagal", "H.264 encoder configure/start test: failed")
+        value.startsWith("Uji encoder H.264 configure/start: tidak ada encoder surface 720p30 yang cocok") ->
+            "H.264 encoder configure/start test: no compatible 720p30 surface encoder found"
+        value.startsWith("Catatan: uji encoder ini hanya smoke test konfigurasi/start tanpa frame nyata;") ->
+            "Note: this encoder check only tests configuration/start without real frames; it does not measure FPS, heat, or long-duration LIVE stability."
+        else -> value
+    }
+}
+
 private fun networkText(value: String, english: Boolean): String = if (english) networkEnglishText[value] ?: value else value
 private val networkEnglishText = mapOf(
     "TES PERFORMA & KOMPATIBILITAS" to "PERFORMANCE & COMPATIBILITY TEST",
@@ -106,7 +129,7 @@ fun NetworkSpeedTest(
             }
             if (deviceReport.isNotEmpty()) {
                 Text(networkText("KOMPATIBILITAS PERANGKAT", english), color = Color(0xFFE0B15A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                deviceReport.forEach { Text(it, color = Color(0xFF929DB0), fontSize = 9.sp) }
+                deviceReport.forEach { Text(networkDeviceText(it, english), color = Color(0xFF929DB0), fontSize = 9.sp) }
             }
             if (running) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
