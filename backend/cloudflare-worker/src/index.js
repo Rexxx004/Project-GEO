@@ -391,7 +391,8 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") return json({
       ok: true, service: "geozen-cloudflare",
       oauthConfigured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB),
-      liveRelayConfigured: Boolean(env.LIVE_ROOMS)
+      liveRelayConfigured: Boolean(env.LIVE_ROOMS),
+      eulerConfigured: Boolean(env.EULER_API_KEY)
     });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
       try {
