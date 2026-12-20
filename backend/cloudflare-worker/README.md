@@ -108,7 +108,7 @@ For the backend deployment, configure `backend/song-request/.env` with:
 - `GEOZEN_CLOUDFLARE_RELAY_URL` — this Worker base URL, used to forward account-scoped output to the Durable Object relay.
 - `GEOZEN_CLOUDFLARE_RELAY_SECRET` — at least 32 random characters; it must match the Worker secret `RELAY_INGEST_SECRET`.
 - `EULER_API_KEY` — private Euler Stream API key, used only by the JVM listener container. Do not put it in the Android app or public Git repository.
-- `GEOZEN_EULER_MAX_CONCURRENT_LISTENERS` — leave at `1` until the actual concurrent-creator allowance for the Euler subscription has been verified.
+Set `GEOZEN_EULER_MAX_CONCURRENT_LISTENERS=1` in `backend/.env` (the Compose interpolation file). Docker Compose passes it to both Node and JVM containers. Raise it only after the actual simultaneous-creator allowance for the Euler subscription has been verified.
 
 Keep `GEOZEN_TIKTOK_OPEN_ID` unset for a public multi-user deployment. Setting it explicitly restricts the Node service to that one TikTok account and disables other accounts.
 
@@ -119,7 +119,7 @@ The Android build needs two distinct public service URLs in GitHub Actions → V
 
 Expose the Node service through a properly secured HTTPS reverse proxy or tunnel. Keep the JVM listener control port (`8788`) private to the internal Docker network. In `backend/docker-compose.yml`, both services receive the configured listener capacity; the JVM service applies it to concurrent upstream sessions.
 
-For host queue controls sent through the Cloudflare Durable Object, set the Worker variable `NODE_CONTROL_URL` to the Node service's internal-reachable HTTPS base URL (without a trailing slash), and ensure the reverse proxy makes `/internal/relay/command` reachable only from the Worker service. The Worker uses `RELAY_INGEST_SECRET` for both authenticated event ingress and this reverse control path.
+For host queue controls sent through the Cloudflare Durable Object, set the Worker variable `NODE_CONTROL_URL` to the Node service's public HTTPS tunnel/reverse-proxy URL (without a trailing slash). Protect `/internal/relay/command` with the shared relay secret and do not expose it as an unauthenticated endpoint. The Worker uses `RELAY_INGEST_SECRET` for both authenticated event ingress and this reverse control path.
 
 EulerStream's terms distinguish a product-integrated feature from exposing a raw or open-ended API feed. GEOZEN should expose only its own monitor, overlay, and song-request functionality, not an arbitrary Euler proxy or user-facing API passthrough. GEOZEN remains responsible for usage under its Euler account. Review the current subscription terms and contact EulerStream to confirm the concurrency allowance before public launch.
 
