@@ -3003,7 +3003,26 @@ private fun Editor(
                     FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
+            Surface(color = Panel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TOTAL PRESET", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("${presets.size}", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.width(1.dp).height(28.dp).background(Color(0xFF30394A)))
+                    Column(Modifier.weight(1f)) {
+                        Text("ACTIVE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(presets.getOrNull(activePresetIndex)?.name ?: "—", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    Box(Modifier.width(1.dp).height(28.dp).background(Color(0xFF30394A)))
+                    Column(Modifier.weight(1f)) {
+                        Text("OUTPUT LIVE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(presets.getOrNull(outputPresetIndex)?.name ?: "—", color = Color(0xFF80D6A2), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.mapIndexed { i, preset -> i to preset }.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
