@@ -2009,9 +2009,9 @@ private fun GeoApp(
                                         Text(if (tiktokUsername.isNotBlank()) "@$tiktokUsername" else "—", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(if (selectedLanguage == "en") "LIVE authorization" else "Otorisasi LIVE", color = Muted, fontSize = 9.sp)
+                                        Text(if (selectedLanguage == "en") "LIVE publishing access" else "Akses publikasi LIVE", color = Muted, fontSize = 9.sp)
                                         Text(
-                                            if (!tiktokConnected) "—" else if (tiktokUsername.length in 2..24) if (selectedLanguage == "en") "Profile available" else "Profil tersedia" else if (selectedLanguage == "en") "Needs profile scope" else "Perlu izin profil",
+                                            if (selectedLanguage == "en") "Not available" else "Belum tersedia",
                                             color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -2023,6 +2023,10 @@ private fun GeoApp(
                                 Text(if (tiktokConnected) "TERHUBUNG" else "BELUM TERHUBUNG", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else "Hubungkan akun TikTok melalui halaman login resmi.", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
+                                if (tiktokConnected) Text(
+                                    if (selectedLanguage == "en") "Connecting an account does not grant GEOZEN permission to publish a LIVE broadcast. Official direct publishing is not available yet; use the optional RTMP fallback in Output when configured." else "Akun yang terhubung belum memberi GEOZEN izin untuk memublikasikan siaran LIVE. Publikasi langsung resmi belum tersedia; gunakan RTMP fallback di Output jika sudah dikonfigurasi.",
+                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
+                                )
                                 if (tiktokConnected) {
                                     OutlinedButton(onClick = onTikTokLogout, modifier = Modifier.fillMaxWidth()) { Text("Putuskan akun") }
                                 } else {
