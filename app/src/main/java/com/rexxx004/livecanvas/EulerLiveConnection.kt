@@ -13,6 +13,20 @@ import org.json.JSONObject
 import java.io.Closeable
 import java.util.concurrent.TimeUnit
 
+internal fun buildEulerWebSocketUrl(jwt: String, username: String): String {
+    require(jwt.isNotBlank()) { "Euler JWT must not be blank" }
+    require(username.isNotBlank()) { "TikTok username must not be blank" }
+    val httpsUrl = "https://ws.eulerstream.com".toHttpUrl().newBuilder()
+        .addQueryParameter("jwtKey", jwt)
+        .addQueryParameter("uniqueId", username)
+        .addQueryParameter("schemaVersion", "v1")
+        .addQueryParameter("features.bundleEvents", "true")
+        .addQueryParameter("features.normalizeUniqueId", "true")
+        .addQueryParameter("features.syntheticPresence", "true")
+        .build()
+    return httpsUrl.toString().replaceFirst("https://", "wss://")
+}
+
 /**
  * Direct Android connection to Euler Stream.
  * The long-lived Euler API key never leaves Cloudflare; this client receives
@@ -46,50 +60,53 @@ class EulerLiveConnection(
             }
 
             override fun onResponse(call: okhttp3.Call, response: Response) {
-                response.use {
-                    val payload = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
-                    if (!it.isSuccessful || payload == null) {
-                        val reason = payload?.optString("error").orEmpty().ifBlank { "HTTP ${it.code}" }
-                        if (!closed) onState("error", "Token Euler gagal: $reason")
-                        return
+                try {
+                    response.use {
+                        val payload = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
+                        if (!it.isSuccessful || payload == null) {
+                            val reason = payload?.optString("error").orEmpty().ifBlank { "HTTP ${it.code}" }
+                            if (!closed) onState("error", "Token Euler gagal: $reason")
+                            return
+                        }
+                        val jwt = payload.optString("jwtKey")
+                        val username = payload.optString("uniqueId")
+                        if (jwt.isBlank() || username.isBlank()) {
+                            if (!closed) onState("error", "Respons token Euler tidak lengkap.")
+                            return
+                        }
+                        if (closed) return
+                        val wsRequest = Request.Builder()
+                            .url(buildEulerWebSocketUrl(jwt, username))
+                            .build()
+                        socket = client.newWebSocket(wsRequest, object : WebSocketListener() {
+                            override fun onOpen(webSocket: WebSocket, response: Response) {
+                                if (!closed) onState("connected", "Euler Stream terhubung ke LIVE @$username.")
+                            }
+                            override fun onMessage(webSocket: WebSocket, text: String) {
+                                if (closed) return
+                                val root = runCatching { JSONObject(text) }.getOrNull() ?: return
+                                val bundled = root.optJSONArray("events")
+                                if (bundled != null) {
+                                    for (i in 0 until bundled.length()) bundled.optJSONObject(i)?.let(::dispatch)
+                                } else dispatch(root)
+                            }
+                            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                                socket = null
+                                if (!closed) onState("disconnected", "Euler menutup koneksi ($code): $reason")
+                            }
+                            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                                socket = null
+                                if (!closed) onState("error", "Koneksi Euler gagal: ${response?.code ?: t.message}")
+                            }
+                        })
                     }
-                    val jwt = payload.optString("jwtKey")
-                    val username = payload.optString("uniqueId")
-                    if (jwt.isBlank() || username.isBlank()) {
-                        if (!closed) onState("error", "Respons token Euler tidak lengkap.")
-                        return
+                } catch (error: Exception) {
+                    if (!closed) {
+                        val detail = error.message
+                            ?.takeIf { it.isNotBlank() && !it.contains("jwtKey", ignoreCase = true) }
+                            ?: error.javaClass.simpleName
+                        onState("error", "Gagal menyiapkan koneksi Euler: $detail")
                     }
-                    if (closed) return
-                    val url = "wss://ws.eulerstream.com".toHttpUrl().newBuilder()
-                        .addQueryParameter("jwtKey", jwt)
-                        .addQueryParameter("uniqueId", username)
-                        .addQueryParameter("schemaVersion", "v1")
-                        .addQueryParameter("features.bundleEvents", "true")
-                        .addQueryParameter("features.normalizeUniqueId", "true")
-                        .addQueryParameter("features.syntheticPresence", "true")
-                        .build()
-                    val wsRequest = Request.Builder().url(url).build()
-                    socket = client.newWebSocket(wsRequest, object : WebSocketListener() {
-                        override fun onOpen(webSocket: WebSocket, response: Response) {
-                            if (!closed) onState("connected", "Euler Stream terhubung ke LIVE @$username.")
-                        }
-                        override fun onMessage(webSocket: WebSocket, text: String) {
-                            if (closed) return
-                            val root = runCatching { JSONObject(text) }.getOrNull() ?: return
-                            val bundled = root.optJSONArray("events")
-                            if (bundled != null) {
-                                for (i in 0 until bundled.length()) bundled.optJSONObject(i)?.let(::dispatch)
-                            } else dispatch(root)
-                        }
-                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                            socket = null
-                            if (!closed) onState("disconnected", "Euler menutup koneksi ($code): $reason")
-                        }
-                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                            socket = null
-                            if (!closed) onState("error", "Koneksi Euler gagal: ${response?.code ?: t.message}")
-                        }
-                    })
                 }
             }
         })
