@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Environment
+import android.provider.MediaStore
 import android.os.IBinder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
@@ -91,9 +93,14 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            if (prefs.getBoolean(KEY_RECORDING, false)) {
-                finishBroadcastAfterStop = true
+            if (pendingRecordStart) {
                 pendingRecordStart = false
+                setRecordStatus("cancelled", currentRecordPath, "Rekaman dibatalkan sebelum compositor siap.")
+                stopBroadcast()
+                setStatus("offline", "Siaran dihentikan.")
+                stopSelf()
+            } else if (prefs.getBoolean(KEY_RECORDING, false)) {
+                finishBroadcastAfterStop = true
                 stopRecording()
             } else {
                 stopBroadcast()
@@ -349,8 +356,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 when (status.name) {
                     "RECORDING" -> setRecordStatus("recording", file.absolutePath)
                     "STOPPED" -> {
-                        setRecordStatus("saved", file.absolutePath)
-                        MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("video/mp4"), null)
+                        val galleryUri = publishRecordingToGallery(file)
+                        val savedLocation = galleryUri ?: file.absolutePath
+                        val saveMessage = if (galleryUri != null) {
+                            "Video tersimpan di Galeri • Movies/GEOZEN."
+                        } else {
+                            "Video tersimpan di folder aplikasi: Movies/GEOZEN."
+                        }
+                        setRecordStatus("saved", savedLocation, saveMessage)
+                        if (galleryUri == null) {
+                            MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("video/mp4"), null)
+                        }
                         if (finishRecordOnlyAfterStop || finishBroadcastAfterStop) {
                             overlayMainHandler.post {
                                 val recordOnly = finishRecordOnlyAfterStop
@@ -377,6 +393,34 @@ class LiveBroadcastService : Service(), ConnectChecker {
             }
         } catch (error: Exception) {
             setRecordStatus("error", file.absolutePath, error.message ?: "Tidak dapat memulai rekaman.")
+        }
+    }
+
+    private fun publishRecordingToGallery(source: File): String? {
+        if (!source.exists() || source.length() <= 0L || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        var destination: android.net.Uri? = null
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/GEOZEN")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            destination = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore tidak dapat membuat file video.")
+            val output = contentResolver.openOutputStream(destination!!, "w")
+                ?: throw IllegalStateException("MediaStore tidak dapat membuka file video.")
+            output.use { target ->
+                source.inputStream().use { input -> input.copyTo(target) }
+            }
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            contentResolver.update(destination!!, ready, null, null)
+            source.delete()
+            destination.toString()
+        } catch (error: Exception) {
+            destination?.let { runCatching { contentResolver.delete(it, null, null) } }
+            android.util.Log.e("LiveBroadcastService", "Unable to publish recording to gallery", error)
+            null
         }
     }
 
