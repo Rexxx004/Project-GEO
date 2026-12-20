@@ -3870,7 +3870,7 @@ private fun Editor(
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                     ) {
                                         Text(
-                                            if (i == outputPresetIndex) "OUTPUT LIVE" else "JADIKAN OUTPUT LIVE",
+                                            if (i == outputPresetIndex) editorText("OUTPUT LIVE", en) else editorText("JADIKAN OUTPUT LIVE", en),
                                             color = if (i == outputPresetIndex) Color(0xFF70D6A3) else Accent,
                                             fontSize = 8.sp,
                                             fontWeight = FontWeight.Bold,
@@ -4455,7 +4455,7 @@ private fun Editor(
     }
     if (menuIndex >= 0) AlertDialog(onDismissRequest = { menuIndex = -1 }, title = { Text(presets.getOrNull(menuIndex)?.name ?: "Preset options") },
         text = { Column {
-            TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text(editorText("Set as output preset", en)) }
+            TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text(editorText("JADIKAN OUTPUT LIVE", en)) }
             TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text(editorText("Edit preset", en)) }
             TextButton(onClick = { renameIndex = menuIndex; renameText = presets.getOrNull(menuIndex)?.name ?: ""; renameDialog = true; menuIndex = -1 }) { Text(editorText("Rename", en)) }
             TextButton(onClick = { onDuplicate(menuIndex); menuIndex = -1 }) { Text(editorText("Duplicate", en)) }
