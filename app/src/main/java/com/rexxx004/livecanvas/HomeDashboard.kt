@@ -212,7 +212,7 @@ fun HomeDashboard(
                     Text("•  $fps FPS", color = HomeMuted, fontSize = 9.sp)
                     Text("•  $bitrate kbps", color = HomeMuted, fontSize = 9.sp)
                 }
-                val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Captur   }
+                val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Capture" }
                 Text(
                     if (language == "en") "$activeOverlayCount active overlays • Preview layout only; real sources appear when active." else "$activeOverlayCount overlay aktif • Preview susunan; sumber asli tampil saat aktif.",
                     color = HomeMuted, fontSize = 8.sp
