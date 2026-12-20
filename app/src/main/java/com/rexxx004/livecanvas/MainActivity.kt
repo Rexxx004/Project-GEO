@@ -3648,6 +3648,7 @@ private fun Editor(
 }
 private fun iconFor(type: String) = when (type) {
     "Game / Screen", "Screen Capture", "Game Capture" -> Icons.Default.PhoneAndroid
+    "Camera" -> Icons.Default.Videocam
     "Browser Source" -> Icons.Default.Language
     "Image / Logo" -> Icons.Default.Image
     "Text", "Running Text" -> Icons.Default.TextFields
@@ -3659,6 +3660,7 @@ private fun iconFor(type: String) = when (type) {
 
 private fun sourceDescription(type: String) = when (type) {
     "Screen Capture" -> "Ambil seluruh layar untuk output LIVE."
+    "Camera" -> "Gunakan kamera depan atau belakang sebagai layer video LIVE."
     "Browser Source" -> "Tempel URL alert/widget HTTPS, misalnya SociaBuzz."
     "Image / Logo" -> "Tambahkan PNG/JPG/GIF dari galeri."
     "Text" -> "Teks statis untuk judul atau label."
