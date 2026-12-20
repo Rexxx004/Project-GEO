@@ -86,6 +86,8 @@ fun HomeDashboard(
     onLiveGameChange: (String) -> Unit,
     broadcastStatus: String,
     broadcastMessage: String,
+    floatingVisible: Boolean = false,
+    onToggleFloating: () -> Unit = {},
     onGoLive: () -> Unit,
     onStopLive: () -> Unit,
     onOpenTikTokLiveMonitor: () -> Unit,
@@ -220,114 +222,95 @@ fun HomeDashboard(
             }
         }
 
-        Surface(color = HomePanel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(if (language == "en") "LIVE CONTROL CENTER" else "PUSAT KONTROL LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(if (language == "en") "Ready to go LIVE?" else "Siap untuk LIVE?", color = HomeText, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Text(
-                    if (language == "en") "Session notes are stored on this device; RTMP destinations do not receive this metadata."
-                    else "Catatan sesi disimpan di perangkat ini; tujuan RTMP tidak menerima metadata ini.",
-                    color = HomeMuted, fontSize = 10.sp
-                )
-                OutlinedTextField(
-                    value = liveTitle, onValueChange = onLiveTitleChange,
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(if (language == "en") "LIVE title" else "Judul LIVE", fontSize = 12.sp) },
-                    placeholder = { Text(if (language == "en") "Example: Rank push with viewers" else "Contoh: Push rank bareng viewer", fontSize = 12.sp) }
-                )
-                OutlinedTextField(
-                    value = liveDescription, onValueChange = onLiveDescriptionChange,
-                    modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3,
-                    label = { Text(if (language == "en") "LIVE description" else "Deskripsi LIVE", fontSize = 12.sp) },
-                    placeholder = { Text(if (language == "en") "Write a description for viewers..." else "Tulis deskripsi untuk penonton...", fontSize = 12.sp) }
-                )
-                Box {
-                    OutlinedTextField(
-                        value = liveGame, onValueChange = {}, readOnly = true,
-                        modifier = Modifier.fillMaxWidth().clickable { gameMenu = true },
-                        label = { Text(if (language == "en") "Game / category" else "Game / kategori", fontSize = 12.sp) },
-                        placeholder = { Text(if (language == "en") "Choose a game or search" else "Pilih atau cari game", fontSize = 12.sp) },
-                        trailingIcon = {
-                            IconButton(onClick = { gameMenu = true }) { Icon(Icons.Default.ArrowDropDown, null) }
-                        }
-                    )
-                    DropdownMenu(
-                        expanded = gameMenu,
-                        onDismissRequest = { gameMenu = false; gameSearch = "" },
-                        modifier = Modifier.fillMaxWidth(.88f).heightIn(max = 390.dp).background(HomePanel)
+        Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(if (language == "en") "LIVE CONTROL CENTER" else "PUSAT KONTROL LIVE", color = HomeText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (language == "en") "Screen capture and visible overlays are combined in the output preview."
+                            else "Output menggabungkan screen capture dengan seluruh overlay yang aktif.",
+                            color = HomeMuted, fontSize = 10.sp
+                        )
+                    }
+                    Surface(
+                        color = if (floatingVisible) Color(0xFF24382F) else Color(0xFF202938),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable(onClick = onToggleFloating)
                     ) {
-                        Column(Modifier.padding(10.dp)) {
-                            OutlinedTextField(
-                                value = gameSearch, onValueChange = { gameSearch = it },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                label = { Text(if (language == "en") "Search game" else "Cari game", fontSize = 11.sp) },
-                                trailingIcon = { Icon(Icons.Default.Search, null) }
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                                filteredGames.forEach { game ->
-                                    DropdownMenuItem(
-                                        text = { Text(game, fontSize = 12.sp) },
-                                        onClick = {
-                                            onLiveGameChange(if (game == "Other / Custom") "" else game)
-                                            gameMenu = false
-                                            gameSearch = ""
-                                        }
-                                    )
-                                }
-                                if (filteredGames.isEmpty()) {
-                                    TextButton(onClick = {
-                                        onLiveGameChange(gameSearch.trim())
-                                        gameMenu = false
-                                        gameSearch = ""
-                                    }) { Text(if (language == "en") "Use custom: $gameSearch" else "Gunakan kategori: $gameSearch") }
-                                }
-                            }
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Radio, null, tint = if (floatingVisible) Color(0xFF80D6A2) else HomeAccent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (floatingVisible) (if (language == "en") "Bubble On" else "Bubble Aktif") else (if (language == "en") "Floating" else "Bubble LIVE"), color = HomeText, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (isLive) {
-                        OutlinedButton(onClick = onStopLive, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.Stop, null); Spacer(Modifier.width(5.dp))
-                            Text(if (language == "en") "END LIVE" else "AKHIRI LIVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        OutlinedButton(
+                            onClick = onStopLive,
+                            modifier = Modifier.weight(1f).heightIn(min = 43.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8585))
+                        ) {
+                            Icon(Icons.Default.Stop, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (language == "en") "END LIVE" else "AKHIRI LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     } else {
-                        Button(onClick = onGoLive, modifier = Modifier.weight(1f), enabled = broadcastStatus != "stopping") {
-                            Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(5.dp))
-                            Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Button(
+                            onClick = onGoLive,
+                            enabled = broadcastStatus != "stopping",
+                            modifier = Modifier.weight(1f).heightIn(min = 43.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = HomeAccent, contentColor = Color(0xFF17130B))
+                        ) {
+                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenOutputSettings,
+                        modifier = Modifier.heightIn(min = 43.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Icon(Icons.Default.Settings, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (language == "en") "Configure Output" else "Atur Output", fontSize = 10.sp)
+                    }
+                }
+                Surface(
+                    color = if (broadcastStatus == "live") Color(0xFF173629) else Color(0xFF202938),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(if (broadcastStatus == "live") Color(0xFF65D99A) else HomeAccent, RoundedCornerShape(50)))
+                        Spacer(Modifier.width(8.dp))
+                        Text(broadcastStatus.replace('_', ' ').uppercase(), color = if (broadcastStatus == "live") Color(0xFF80D6A2) else HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(9.dp))
+                        Text(broadcastMessage, color = HomeText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (language == "en") "OUTPUT PIPELINE" else "ALUR OUTPUT", color = HomeText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (language == "en") "Use the configured output destination to send the composed screen and overlays. Browser-based RTMP publishing needs a server relay; GEOZEN does not claim direct TikTok publishing access."
+                            else "Gunakan tujuan output yang sudah dikonfigurasi untuk mengirim layar dan overlay. Push RTMP dari browser memerlukan relay server; GEOZEN belum mengklaim memiliki akses publikasi LIVE langsung ke TikTok.",
+                            color = HomeMuted, fontSize = 9.sp, lineHeight = 13.sp
+                        )
                     }
                 }
                 if (broadcastStatus == "live") {
-                    Button(
-                        onClick = onOpenTikTokLiveMonitor,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252B35), contentColor = HomeText)
-                    ) {
-                        Icon(Icons.Default.Edit, null, tint = HomeAccent)
+                    OutlinedButton(onClick = onOpenTikTokLiveMonitor, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Edit, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(7.dp))
-                        Text(if (language == "en") "EDIT LIVE TITLE IN TIKTOK" else "UBAH JUDUL LIVE DI TIKTOK", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text(if (language == "en") "EDIT LIVE TITLE IN TIKTOK" else "UBAH JUDUL LIVE DI TIKTOK", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(
-                        if (language == "en") "Opens TikTok LIVE Monitor in your browser. Sign in to the TikTok account currently hosting the LIVE to edit its title." else "Membuka Pantau LIVE TikTok di browser. Pastikan browser login ke akun TikTok yang sedang menyiarkan LIVE untuk mengubah judulnya.",
-                        color = HomeMuted, fontSize = 9.sp
-                    )
-                }
-                Surface(color = if (broadcastStatus == "live") Color(0xFF173629) else Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("OUTPUT STATUS • " + broadcastStatus.uppercase(), color = if (broadcastStatus == "live") Color(0xFF80D6A2) else HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text(broadcastMessage, color = HomeText, fontSize = 10.sp)
-                        Text(if (captureReady) "Izin screen capture tersedia pada sesi ini." else "Izin screen capture diminta saat memulai jalur output yang didukung.", color = HomeMuted, fontSize = 9.sp)
-                    }
-                }
-                OutlinedButton(
-                    onClick = onOpenOutputSettings,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Settings, null, tint = HomeAccent)
-                    Spacer(Modifier.width(7.dp))
-                    Text(if (language == "en") "LIVE OUTPUT SETTINGS" else "SETELAN OUTPUT LIVE", color = HomeAccent, fontWeight = FontWeight.Bold)
                 }
             }
         }
