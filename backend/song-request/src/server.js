@@ -80,7 +80,9 @@ function stateFor(openId) {
   let state = accountStates.get(key);
   if (!state) {
     state = { queue: [], current: null, listenerState: "stopped", lastError: "",
-      liveEvents: [], viewerCount: null, likeTotal: null, likerTotals: new Map(), username: "" };
+      liveEvents: [], viewerCount: null, likeTotal: null, likerTotals: new Map(), username: "",
+      songSettings: { enabled: true, maxQueue: 20, cooldownSeconds: 10, rejectDuplicates: true },
+      requestCooldowns: new Map() };
     accountStates.set(key, state);
   }
   return state;
@@ -208,10 +210,13 @@ function normalizeTrack(track, requester, query) {
 }
 function addTrack(openId, track) {
   const state = stateFor(openId);
-  if (state.queue.length + (state.current ? 1 : 0) >= MAX_QUEUE) return { ok: false, reason: "Antrean sudah penuh." };
-  if ([state.current, ...state.queue].filter(Boolean).some(item =>
+  const maxQueue = Math.max(1, Math.min(MAX_QUEUE, Number(state.songSettings.maxQueue) || MAX_QUEUE));
+  if (state.queue.length + (state.current ? 1 : 0) >= maxQueue) return { ok: false, reason: "Antrean sudah mencapai batas." };
+  const duplicate = [state.current, ...state.queue].filter(Boolean).some(item =>
     (item.trackId && track.trackId && String(item.trackId) === String(track.trackId)) ||
-    (item.id && track.id && String(item.id) === String(track.id)))) return { ok: false, reason: "Lagu sudah ada di antrean." };
+    (item.title && track.title && String(item.title).trim().toLowerCase() === String(track.title).trim().toLowerCase() &&
+      String(item.artist || "").trim().toLowerCase() === String(track.artist || "").trim().toLowerCase()));
+  if (state.songSettings.rejectDuplicates && duplicate) return { ok: false, reason: "Lagu tersebut sudah ada di antrean." };
   if (!state.current) state.current = track; else state.queue.push(track);
   broadcast(openId);
   return { ok: true, state: snapshot(openId) };
@@ -334,6 +339,31 @@ app.post("/api/live/heartbeat", async (req, res) => {
   } catch { return res.status(503).json({ error: "listener_backend_unreachable" }); }
 });
 
+app.get("/api/song-settings", async (req, res) => {
+  let session;
+  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
+  catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (CONFIGURED_TIKTOK_OPEN_ID && CONFIGURED_TIKTOK_OPEN_ID !== session.openId) return res.status(403).json({ error: "account_mismatch" });
+  return res.json({ openId: session.openId, settings: stateFor(session.openId).songSettings });
+});
+app.put("/api/song-settings", async (req, res) => {
+  let session;
+  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
+  catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (CONFIGURED_TIKTOK_OPEN_ID && CONFIGURED_TIKTOK_OPEN_ID !== session.openId) return res.status(403).json({ error: "account_mismatch" });
+  const body = req.body || {};
+  const state = stateFor(session.openId);
+  state.songSettings = {
+    enabled: body.enabled !== false,
+    maxQueue: Math.max(1, Math.min(MAX_QUEUE, Number.isFinite(Number(body.maxQueue)) ? Math.trunc(Number(body.maxQueue)) : 20)),
+    cooldownSeconds: Math.max(0, Math.min(120, Number.isFinite(Number(body.cooldownSeconds)) ? Math.trunc(Number(body.cooldownSeconds)) : 10)),
+    rejectDuplicates: body.rejectDuplicates !== false
+  };
+  emitAccount(session.openId, "song_settings", state.songSettings);
+  return res.json({ ok: true, openId: session.openId, settings: state.songSettings });
+});
 app.get("/api/state", requireHost, (req, res) => {
   const openId = String(req.query.openId || defaultAccountId());
   if (!openId || (CONFIGURED_TIKTOK_OPEN_ID && openId !== CONFIGURED_TIKTOK_OPEN_ID)) return res.status(409).json({ error: "account_context_required" });
@@ -410,14 +440,26 @@ async function processNativeComment(openId, data) {
   const action = command[1].toLowerCase(); const argument = String(command[2] || "").trim();
   const emit = (event, payload) => emitAccount(openId, event, payload);
   if (["play", "req", "request", "lagu", "song", "sr"].includes(action)) {
+    const settings = state.songSettings;
+    if (!settings.enabled) { emit("song_request_rejected", { requester, query: argument, reason: "Song Request sedang nonaktif." }); return; }
     if (!argument) { emit("song_request_rejected", { requester, query: "", reason: "Tulis judul lagu setelah command." }); return; }
+    const requestKey = username || requester.toLowerCase();
+    const previousRequestAt = state.requestCooldowns.get(requestKey) || 0;
+    const remainingMs = settings.cooldownSeconds * 1000 - (Date.now() - previousRequestAt);
+    if (settings.cooldownSeconds > 0 && previousRequestAt > 0 && remainingMs > 0) {
+      emit("song_request_rejected", { requester, query: argument, reason: "Cooldown aktif. Coba lagi dalam " + Math.ceil(remainingMs / 1000) + " detik." });
+      return;
+    }
     const query = argument.slice(0, MAX_QUERY_LENGTH);
     try {
       const results = await searchTrack(query, requester);
-      if (!results.length) { emit("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan atau durasinya tidak didukung." }); return; }
+      if (!results.length) { emit("song_request_rejected", { requester, query, reason: "Lagu tidak ditemukan, tidak streamable, atau durasinya tidak didukung." }); return; }
       const result = addTrack(openId, results[0]);
       if (!result.ok) emit("song_request_rejected", { requester, query, reason: result.reason });
-      else emit("song_request_accepted", { requester, track: results[0] });
+      else {
+        if (requestKey !== "unknown") state.requestCooldowns.set(requestKey, Date.now());
+        emit("song_request_accepted", { requester, track: results[0] });
+      }
     } catch (error) {
       state.lastError = error.message || "search_failed";
       emit("song_request_rejected", { requester, query, reason: "Pencarian lagu gagal." });
