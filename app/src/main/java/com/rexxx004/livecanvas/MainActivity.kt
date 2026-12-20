@@ -635,37 +635,34 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Hubungkan akun TikTok terlebih dahulu.", Toast.LENGTH_SHORT).show()
             return
         }
-        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
-            Toast.makeText(this, "URL backend HTTPS GEOZEN belum dikonfigurasi.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "URL Cloudflare GEOZEN belum dikonfigurasi pada build ini.", Toast.LENGTH_LONG).show()
             return
         }
-        lifecycleScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    val endpoint = base + if (connect) "/api/live/connect" else "/api/live/disconnect"
-                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 10000
-                        readTimeout = 10000
-                        doOutput = true
-                        setRequestProperty("Authorization", "Bearer $token")
-                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    }
-                    val body = if (connect) JSONObject().put("username", username.trim().removePrefix("@")) else JSONObject()
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val status = connection.responseCode
-                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    connection.disconnect()
-                    val message = runCatching { JSONObject(response).optString("error") }.getOrNull().orEmpty()
-                    if (status !in 200..299) throw IllegalStateException(message.ifBlank { "HTTP $status" })
-                    if (connect) "Listener menghubungkan ke @${username.trim().removePrefix("@")}." else "Listener LIVE dihentikan."
-                }
+        if (connect) {
+            if (!android.provider.Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Aktifkan izin tampil di atas aplikasi untuk menjalankan LIVE Monitor.", Toast.LENGTH_LONG).show()
+                return
             }
-            Toast.makeText(this@MainActivity, result.getOrElse {
-                "Kontrol listener gagal: ${it.message ?: "kesalahan jaringan"}"
-            }, Toast.LENGTH_LONG).show()
+            runCatching {
+                startService(
+                    Intent(this, FloatingMonitorService::class.java)
+                        .setAction(FloatingMonitorService.ACTION_SHOW)
+                )
+            }.onSuccess {
+                Toast.makeText(this, "LIVE Monitor dimulai. Username diambil dari akun TikTok terhubung.", Toast.LENGTH_SHORT).show()
+            }.onFailure { error ->
+                Toast.makeText(this, "Gagal menjalankan LIVE Monitor: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            runCatching {
+                stopService(Intent(this, FloatingMonitorService::class.java))
+            }.onSuccess {
+                Toast.makeText(this, "LIVE Monitor dihentikan.", Toast.LENGTH_SHORT).show()
+            }.onFailure { error ->
+                Toast.makeText(this, "Gagal menghentikan LIVE Monitor: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
