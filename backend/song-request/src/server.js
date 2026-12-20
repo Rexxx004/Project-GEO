@@ -10,6 +10,7 @@ const CONFIGURED_TIKTOK_OPEN_ID = String(process.env.GEOZEN_TIKTOK_OPEN_ID || ""
 const MAX_QUEUE = 20;
 const MAX_QUERY_LENGTH = 160;
 const MAX_TRACK_SECONDS = 600;
+const MAX_LIVE_EVENTS = 100;
 if (!HOST_TOKEN || HOST_TOKEN.length < 32) throw new Error("GEOZEN_SONG_REQUEST_TOKEN must contain at least 32 characters.");
 
 const app = express();
@@ -89,6 +90,12 @@ function defaultAccountId() {
   if (activeListeners.size === 1) return activeListeners.keys().next().value;
   return "";
 }
+function eventUser(data) {
+  return {
+    username: data?.user?.displayId || data?.user?.uniqueId || data?.username || "unknown",
+    nickname: data?.user?.nickname || data?.nickname || data?.user?.displayId || "Unknown"
+  };
+}
 function topLikers(state) {
   return [...state.likerTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50)
     .map(([username, likes]) => ({ username, nickname: username, likes }));
@@ -133,7 +140,6 @@ function publishLiveEvent(openId, type, data = {}) {
   }
   emitAccount(openId, "live_stats", { viewerCount: state.viewerCount, likeTotal: state.likeTotal,
     topLikers: topLikers(state), listener: state.listenerState, listenerUsername: state.username || null });
-  dispatchWebhooks(event);
 }
 function snapshot(openId) {
   const state = stateFor(openId);
