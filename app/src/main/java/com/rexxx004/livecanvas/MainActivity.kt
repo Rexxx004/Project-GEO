@@ -1699,11 +1699,11 @@ private fun GeoApp(
                             it.x = (it.x + dx).coerceIn(0f, maxX)
                             it.y = (it.y + dy).coerceIn(0f, maxY)
                         } },
-                        toggle = { id -> layers.firstOrNull { it.id == id }?.let { it.visible = !it.visible } },
-                        delete = { id -> layers.removeAll { it.id == id }; if (selected == id) selected = -1 },
+                        toggle = { id -> layers.firstOrNull { it.id == id && !it.locked }?.let { it.visible = !it.visible } },
+                        delete = { id -> if (layers.firstOrNull { it.id == id }?.locked != true) { layers.removeAll { it.id == id }; if (selected == id) selected = -1 } },
                         reorder = { id, d ->
                             val i = layers.indexOfFirst { it.id == id }
-                            if (i >= 0 && layers[i].type !in listOf("Screen Capture", "Game Capture")) {
+                            if (i >= 0 && !layers[i].locked && layers[i].type !in listOf("Screen Capture", "Game Capture")) {
                                 val target = if (d < 0) {
                                     (i - 1 downTo 0).firstOrNull { layers[it].type !in listOf("Screen Capture", "Game Capture") }
                                 } else {
