@@ -94,6 +94,8 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.io.PrintWriter
+import java.io.StringWriter
 import org.json.JSONObject
 
 private fun scanDeviceCapabilities(): List<String> {
@@ -448,6 +450,77 @@ private fun SupportDeveloperSection() {
 
 private fun HomeAccentOrAccent() = Accent
 
+private object CrashDiagnostics {
+    const val PREFS = "geozen_crash_diagnostics"
+    const val REPORT_KEY = "last_uncaught_exception"
+    @Volatile private var installed = false
+
+    @Synchronized
+    fun install(context: android.content.Context) {
+        if (installed) return
+        val appContext = context.applicationContext
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val stack = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
+                val report = buildString {
+                    appendLine("GEOZEN crash • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                    appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                    appendLine("Thread: ${thread.name}")
+                    append(stack)
+                }
+                    .replace(Regex("(?i)(rtmps?://)[^\\s\"']+"), "$1<redacted>")
+                    .replace(Regex("(?i)(access[_-]?token|authorization|stream[_-]?key)(\\s*[:=]\\s*)[^\\s,]+"), "$1$2<redacted>")
+                    .take(12_000)
+                appContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                    .edit().putString(REPORT_KEY, report).commit()
+            }.onFailure { saveError ->
+                android.util.Log.e("CrashDiagnostics", "Could not persist crash report", saveError)
+            }
+            if (previousHandler != null) {
+                previousHandler.uncaughtException(thread, error)
+            } else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            }
+        }
+        installed = true
+    }
+}
+
+@Composable
+private fun CrashReportDialog(report: String, onDismiss: () -> Unit, onCopied: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Laporan crash GEOZEN") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Salin laporan ini dan kirim di chat agar penyebab force close bisa ditelusuri.", fontSize = 12.sp)
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(report, fontSize = 10.sp, color = Muted)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                runCatching {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("GEOZEN crash report", report))
+                }.onSuccess {
+                    Toast.makeText(context, "Laporan crash disalin.", Toast.LENGTH_SHORT).show()
+                    onCopied()
+                }.onFailure { error ->
+                    Toast.makeText(context, "Gagal menyalin laporan: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+                }
+            }) { Text("Salin laporan") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Nanti") } },
+        containerColor = Panel
+    )
+}
 
 class MainActivity : ComponentActivity() {
     private val tiktokConnectedState = mutableStateOf(false)
@@ -455,10 +528,14 @@ class MainActivity : ComponentActivity() {
     private val tiktokUsernameState = mutableStateOf("")
     private val tiktokStatusState = mutableStateOf("")
     private val requestedTabState = mutableStateOf<String?>(null)
+    private val crashReportState = mutableStateOf<String?>(null)
     private val authPrefs by lazy { getSharedPreferences("geozen_tiktok_auth", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashDiagnostics.install(applicationContext)
+        crashReportState.value = getSharedPreferences(CrashDiagnostics.PREFS, MODE_PRIVATE)
+            .getString(CrashDiagnostics.REPORT_KEY, null)
         requestedTabState.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
         setContent {
             GeoApp(
@@ -471,7 +548,14 @@ class MainActivity : ComponentActivity() {
                 onTikTokLiveDisconnect = { controlTikTokListener("", false) },
                 onTikTokLogout = { logoutTikTok() },
                 requestedTab = requestedTabState.value,
-                onRequestedTabHandled = { requestedTabState.value = null }
+                onRequestedTabHandled = { requestedTabState.value = null },
+                crashReport = crashReportState.value,
+                onCrashReportDismissed = { crashReportState.value = null },
+                onCrashReportCopied = {
+                    getSharedPreferences(CrashDiagnostics.PREFS, MODE_PRIVATE).edit()
+                        .remove(CrashDiagnostics.REPORT_KEY).apply()
+                    crashReportState.value = null
+                }
             )
         }
         handleWebOAuthIntent(intent)
@@ -753,7 +837,10 @@ private fun GeoApp(
     onTikTokLiveDisconnect: () -> Unit,
     onTikTokLogout: () -> Unit,
     requestedTab: String?,
-    onRequestedTabHandled: () -> Unit
+    onRequestedTabHandled: () -> Unit,
+    crashReport: String?,
+    onCrashReportDismissed: () -> Unit,
+    onCrashReportCopied: () -> Unit
 ) {
     var tab by remember { mutableStateOf("Studio") }
     LaunchedEffect(requestedTab) {
@@ -771,6 +858,13 @@ private fun GeoApp(
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    if (!crashReport.isNullOrBlank()) {
+        CrashReportDialog(
+            report = crashReport,
+            onDismiss = onCrashReportDismissed,
+            onCopied = onCrashReportCopied
+        )
+    }
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var listenerUsername by remember(tiktokUsername) {
         mutableStateOf(tiktokUsername.ifBlank { setupPrefs.getString("listener_username", "").orEmpty() })
