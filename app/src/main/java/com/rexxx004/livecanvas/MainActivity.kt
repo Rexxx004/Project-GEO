@@ -1974,7 +1974,50 @@ private fun GeoApp(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(if (selectedLanguage == "en") "TikTok account" else "Akun TikTok", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (selectedLanguage == "en") "Account Management" else "Manajemen Akun", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (selectedLanguage == "en") "Manage the TikTok identity used by GEOZEN and its LIVE connection."
+                                else "Kelola identitas TikTok yang digunakan GEOZEN dan koneksi LIVE.",
+                                color = Muted, fontSize = 11.sp
+                            )
+                        }
+                        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(
+                                        Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Accent.copy(alpha = .14f))
+                                            .border(1.dp, Accent.copy(alpha = .32f), RoundedCornerShape(13.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) { Icon(Icons.Default.AccountCircle, null, tint = Accent, modifier = Modifier.size(25.dp)) }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(if (selectedLanguage == "en") "TikTok connection" else "Koneksi TikTok", color = Muted, fontSize = 10.sp)
+                                        Text(
+                                            if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" }
+                                            else if (selectedLanguage == "en") "No account connected" else "Belum ada akun terhubung",
+                                            color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 14.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Surface(color = (if (tiktokConnected) Color(0xFF80D6A2) else Accent).copy(alpha = .13f), shape = RoundedCornerShape(20.dp)) {
+                                        Text(if (tiktokConnected) "CONNECTED" else "DISCONNECTED", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                                    }
+                                }
+                                HorizontalDivider(color = Muted.copy(alpha = .18f))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(if (selectedLanguage == "en") "Account identity" else "Identitas akun", color = Muted, fontSize = 9.sp)
+                                        Text(if (tiktokUsername.isNotBlank()) "@$tiktokUsername" else "—", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(if (selectedLanguage == "en") "LIVE authorization" else "Otorisasi LIVE", color = Muted, fontSize = 9.sp)
+                                        Text(
+                                            if (!tiktokConnected) "—" else if (tiktokUsername.length in 2..24) if (selectedLanguage == "en") "Profile available" else "Profil tersedia" else if (selectedLanguage == "en") "Needs profile scope" else "Perlu izin profil",
+                                            color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(if (tiktokConnected) "TERHUBUNG" else "BELUM TERHUBUNG", color = if (tiktokConnected) Color(0xFF80D6A2) else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
