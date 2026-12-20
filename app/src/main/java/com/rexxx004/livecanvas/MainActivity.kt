@@ -921,6 +921,7 @@ private fun GeoApp(
     var capturePermissionData by remember { mutableStateOf<Intent?>(null) }
     var capturePermissionResultCode by remember { mutableIntStateOf(0) }
     var pendingCaptureAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var broadcastStatus by remember { mutableStateOf("offline") }
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var recording by remember { mutableStateOf(false) }
@@ -957,8 +958,16 @@ private fun GeoApp(
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1350); splashVisible = false }
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
-    val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+    val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         permissionRefreshKey++
+        val cameraAction = pendingCameraAction
+        if (cameraAction != null) {
+            pendingCameraAction = null
+            val granted = results[android.Manifest.permission.CAMERA] == true ||
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) cameraAction.invoke()
+            else Toast.makeText(context, "Izin kamera ditolak. Sumber kamera tidak ditambahkan.", Toast.LENGTH_LONG).show()
+        }
     }
     LaunchedEffect(splashVisible, setupComplete) {
         if (!splashVisible && !setupComplete) {
@@ -1040,6 +1049,7 @@ private fun GeoApp(
             layer.detail = source.substringAfter("|", "")
             when (type) {
                 "Screen Capture", "Game Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
+                "Camera" -> { layer.x = .58f; layer.y = .62f; layer.width = .34f; layer.height = .30f }
                 "Shape / Panel" -> {
                     layer.x = .04f; layer.y = .76f; layer.width = .68f; layer.height = .16f
                     layer.backgroundColor = "#1B2635"; layer.gradientEndColor = "#334155"
@@ -1056,6 +1066,13 @@ private fun GeoApp(
     fun addOverlaySource(source: String) {
         val type = source.substringBefore("|")
         val insert = { insertOverlayLayer(source) }
+        if (type == "Camera" &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingCameraAction = insert
+            permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
+            return
+        }
         if (type == "Screen Capture" || type == "Game Capture") {
             if (layers.any { it.type == "Screen Capture" || it.type == "Game Capture" }) {
                 Toast.makeText(context, "Preset ini sudah memiliki sumber Screen Capture.", Toast.LENGTH_SHORT).show()
@@ -1080,6 +1097,15 @@ private fun GeoApp(
             broadcastStatus = "permission_required"
             broadcastMessage = "GEOZEN memerlukan izin mikrofon untuk audio siaran. Berikan izin pada pop-up Android, lalu tekan Mulai LIVE lagi."
             permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
+            return
+        }
+        if (outputPreset.layers.any { it.type == "Camera" && it.visible } &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            broadcastStatus = "permission_required"
+            broadcastMessage = "Output memakai sumber kamera. Berikan izin kamera, lalu tekan Mulai LIVE lagi."
+            pendingCameraAction = { startLiveFlow() }
+            permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
             return
         }
         var captureLayer = outputPreset.layers.firstOrNull { it.type == "Screen Capture" || it.type == "Game Capture" }
@@ -3887,6 +3913,10 @@ private fun Editor(
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp), maxLines = 5)
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
                                 "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
+                                "Camera" -> SourcePlaceholder(
+                                    "CAMERA • " + if (layer.detail.equals("back", true) || layer.detail.equals("rear", true)) "REAR" else "FRONT",
+                                    "Preview kamera aktif pada output saat izin kamera tersedia."
+                                )
                                 "Screen Capture", "Game Capture" -> {
                                     Image(
                                         painter = painterResource(R.drawable.game_capture_preview),
@@ -4211,6 +4241,20 @@ private fun Editor(
                                         SettingSlider("Minimum gift", item.minimumGiftValue, 1f, 10000f, { item.minimumGiftValue = it }, "coins", "Filter hanya berlaku bila nilai gift tersedia.")
                                         Text(editorText("Alert suara belum didukung; GEOZEN hanya menampilkan alert visual.", en), color = Muted, fontSize = 9.sp)
                                         Text(editorText("Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia.", en), color = Muted, fontSize = 9.sp)
+                                    }
+                                    "Camera" -> {
+                                        OverlaySettingsGroup("Sumber Kamera", "Pilih lensa kamera untuk ditampilkan sebagai layer output.") {
+                                            ChoiceSetting(
+                                                "Lensa kamera",
+                                                if (item.detail.equals("back", true) || item.detail.equals("rear", true)) "Belakang" else "Depan",
+                                                listOf("Depan", "Belakang"),
+                                                "Kamera depan cocok untuk facecam. Kamera belakang cocok untuk kamera kedua atau suasana sekitar."
+                                            ) { item.detail = if (it == "Belakang") "back" else "front" }
+                                            Text(
+                                                editorText("Kamera dirender oleh CameraX pada output LIVE/rekaman. Jika izin dicabut, GEOZEN akan meminta izin lagi sebelum output dimulai.", en),
+                                                color = Muted, fontSize = 9.sp
+                                            )
+                                        }
                                     }
                                     "Browser Source" -> {
                                         OverlaySettingsGroup("Sumber Web", "Tempel URL overlay dari SociaBuzz, Streamlabs, StreamElements, atau widget HTTPS lain.") {
