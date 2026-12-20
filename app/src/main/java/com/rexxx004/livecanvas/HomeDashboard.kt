@@ -18,6 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
 
 private var HomePanel by mutableStateOf(Color(0xFF171E2A))
 private val HomeAccent = Color(0xFFE0B15A)
@@ -86,8 +89,6 @@ fun HomeDashboard(
     onLiveGameChange: (String) -> Unit,
     broadcastStatus: String,
     broadcastMessage: String,
-    floatingVisible: Boolean = false,
-    onToggleFloating: () -> Unit = {},
     onGoLive: () -> Unit,
     onStopLive: () -> Unit,
     onOpenTikTokLiveMonitor: () -> Unit,
@@ -101,6 +102,25 @@ fun HomeDashboard(
         HomeText = if (darkTheme) Color.White else Color(0xFF18202C)
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
+    var floatingVisible by remember { mutableStateOf(false) }
+    val toggleFloating = {
+        if (!floatingVisible && !Settings.canDrawOverlays(context)) {
+            Toast.makeText(context, "Aktifkan izin tampil di atas aplikasi untuk menjalankan Bubble LIVE.", Toast.LENGTH_LONG).show()
+            runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))) }
+        } else {
+            runCatching {
+                val intent = Intent(context, FloatingMonitorService::class.java).setAction(
+                    if (floatingVisible) FloatingMonitorService.ACTION_HIDE else FloatingMonitorService.ACTION_SHOW
+                )
+                if (floatingVisible) context.startService(intent)
+                else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) context.startForegroundService(intent)
+                else context.startService(intent)
+                floatingVisible = !floatingVisible
+            }.onFailure {
+                Toast.makeText(context, "Gagal mengubah Bubble LIVE: " + (it.message ?: "error"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var gameMenu by remember { mutableStateOf(false) }
     var gameSearch by remember { mutableStateOf("") }
     val filteredGames = remember(gameSearch) {
@@ -240,7 +260,7 @@ fun HomeDashboard(
                     Surface(
                         color = if (floatingVisible) Color(0xFF24382F) else Color(0xFF202938),
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable(onClick = onToggleFloating)
+                        modifier = Modifier.clickable(onClick = toggleFloating)
                     ) {
                         Row(Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Radio, null, tint = if (floatingVisible) Color(0xFF80D6A2) else HomeAccent, modifier = Modifier.size(14.dp))
