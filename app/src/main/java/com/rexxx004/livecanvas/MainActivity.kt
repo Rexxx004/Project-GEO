@@ -4417,7 +4417,7 @@ private fun Editor(
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
                                 Text(if (type == "Browser Source") "Web Source" else type, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Text(sourceDescription(type), color = Muted, fontSize = 9.sp)
+                                Text(sourceDescription(type, en), color = Muted, fontSize = 9.sp)
                             }
                             Icon(Icons.Default.ChevronRight, null, tint = Muted)
                         }
@@ -4441,16 +4441,16 @@ private fun iconFor(type: String) = when (type) {
     else -> Icons.Default.Layers
 }
 
-private fun sourceDescription(type: String) = when (type) {
-    "Screen Capture" -> "Ambil seluruh layar untuk output LIVE."
-    "Camera" -> "Gunakan kamera depan atau belakang sebagai layer video LIVE."
-    "Browser Source" -> "Tempel URL alert/widget HTTPS, misalnya SociaBuzz."
-    "Image / Logo" -> "Tambahkan PNG/JPG/GIF dari galeri."
-    "Text" -> "Teks statis untuk judul atau label."
-    "Running Text" -> "Teks berjalan untuk info atau pengumuman."
-    "LIVE Alert" -> "Alert visual untuk event penonton yang didukung."
-    "Music Widget" -> "Now playing dan antrean musik GEOZEN."
-    "Shape / Panel" -> "Panel warna/gradasi untuk lower-third dan label."
+private fun sourceDescription(type: String, english: Boolean = EditorEnglish) = when (type) {
+    "Screen Capture" -> if (english) "Capture the full device screen for LIVE output." else "Ambil seluruh layar untuk output LIVE."
+    "Camera" -> if (english) "Use the front or rear camera as a LIVE video layer." else "Gunakan kamera depan atau belakang sebagai layer video LIVE."
+    "Browser Source" -> if (english) "Paste an HTTPS alert or widget URL, such as SociaBuzz." else "Tempel URL alert/widget HTTPS, misalnya SociaBuzz."
+    "Image / Logo" -> if (english) "Add a PNG, JPG, or GIF image from your device." else "Tambahkan PNG/JPG/GIF dari galeri."
+    "Text" -> if (english) "Add static text for a title or label." else "Teks statis untuk judul atau label."
+    "Running Text" -> if (english) "Add scrolling text for announcements or information." else "Teks berjalan untuk info atau pengumuman."
+    "LIVE Alert" -> if (english) "Show visual alerts for supported viewer events." else "Alert visual untuk event penonton yang didukung."
+    "Music Widget" -> if (english) "Show the current track and GEOZEN music queue." else "Now playing dan antrean musik GEOZEN."
+    "Shape / Panel" -> if (english) "Add a colored or gradient panel for lower thirds and labels." else "Panel warna/gradasi untuk lower-third dan label."
     else -> ""
 }
 
