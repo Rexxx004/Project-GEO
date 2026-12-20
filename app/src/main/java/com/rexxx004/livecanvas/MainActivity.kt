@@ -1550,12 +1550,44 @@ private fun GeoApp(
             }
         }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
-                if (tab != "Editor") Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("GEOZEN STUDIO", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 19.sp, fontWeight = FontWeight.Black)
-                        Text(if (selectedLanguage == "en") "Mobile live streaming studio" else "Studio siaran langsung seluler", color = Muted, fontSize = 11.sp)
+                if (tab != "Editor") Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(29.dp).background(Accent.copy(alpha = .14f), RoundedCornerShape(9.dp))
+                            .border(1.dp, Accent.copy(alpha = .35f), RoundedCornerShape(9.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("G", color = Accent, fontSize = 17.sp, fontWeight = FontWeight.Black)
                     }
-                    Text("BETA", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text(
+                        when (tab) {
+                            "Studio" -> if (selectedLanguage == "en") "Home" else "Home"
+                            "Output" -> if (selectedLanguage == "en") "Output" else "Output"
+                            "Songs" -> if (selectedLanguage == "en") "Music" else "Musik"
+                            "Account Management" -> if (selectedLanguage == "en") "Account" else "Akun"
+                            else -> if (selectedLanguage == "en") "Settings" else "Setelan"
+                        },
+                        color = if (darkThemeEnabled) Color.White else Color(0xFF18202C),
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (tab == "Studio") {
+                        Button(
+                            onClick = { startLiveFlow() },
+                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF17130A))
+                        ) {
+                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (selectedLanguage == "en") "Go LIVE" else "Mulai LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text("GEOZEN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 if (tab != "Editor") Spacer(Modifier.height(13.dp))
                 when (tab) {
