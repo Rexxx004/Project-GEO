@@ -3055,6 +3055,7 @@ private fun Editor(
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit,
     duplicateLayer: (Int) -> Unit
 ) {
+    val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     var editorTab by remember { mutableStateOf("Canvas") }
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
