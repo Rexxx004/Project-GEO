@@ -452,12 +452,19 @@ app.post("/internal/native-status", (req, res) => {
   if (!safeEqual(supplied, HOST_TOKEN)) return res.status(401).json({ error: "unauthorized" });
   const openId = String(req.body?.openId || "");
   const hostUsername = String(req.body?.hostUsername || "").replace(/^@/, "").slice(0, 80);
-  const active = activeListeners.get(openId);
-  if (!active || active.username.toLowerCase() !== hostUsername.toLowerCase()) return res.status(403).json({ error: "account_mismatch" });
   const stateName = String(req.body?.state || "");
   const allowed = new Set(["connecting", "connected", "reconnecting", "stopped", "error"]);
   if (!allowed.has(stateName)) return res.status(400).json({ error: "unsupported_listener_state" });
-  const state = stateFor(openId); state.listenerState = stateName; state.username = hostUsername;
+  const active = activeListeners.get(openId);
+  const state = stateFor(openId);
+  const expectedUsername = active?.username || state.username;
+  if (!expectedUsername || expectedUsername.toLowerCase() !== hostUsername.toLowerCase()) {
+    return res.status(403).json({ error: "account_mismatch" });
+  }
+  if (stateName !== "stopped" && !active) {
+    return res.status(409).json({ error: "listener_not_active" });
+  }
+  state.listenerState = stateName; state.username = hostUsername;
   state.lastError = stateName === "error" ? String(req.body?.message || "TikTok listener error").slice(0, 500) : "";
   if (stateName === "stopped") activeListeners.delete(openId);
   emitAccount(openId, "live_stats", { viewerCount: state.viewerCount, likeTotal: state.likeTotal,
