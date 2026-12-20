@@ -38,6 +38,34 @@ private val popularLiveGames = listOf(
     "A Minecraft server", "Other / Custom"
 )
 
+
+@Composable
+private fun HomeQuickAction(
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = Color(0xFF202938),
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = title, tint = HomeAccent, modifier = Modifier.size(17.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = HomeText, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(subtitle, color = HomeMuted, fontSize = 7.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 fun HomeDashboard(
     outputName: String,
@@ -161,6 +189,29 @@ fun HomeDashboard(
                     Text("•  $bitrate kbps", color = HomeMuted, fontSize = 9.sp)
                 }
                 val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Capture" }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HomeQuickAction(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Layers,
+                        title = if (language == "en") "EDITOR" else "EDITOR",
+                        subtitle = if (language == "en") "Edit overlay" else "Atur overlay",
+                        onClick = onOpenEditor
+                    )
+                    HomeQuickAction(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Tune,
+                        title = if (language == "en") "OUTPUT" else "OUTPUT",
+                        subtitle = if (language == "en") "Stream setup" else "Atur siaran",
+                        onClick = onOpenOutputSettings
+                    )
+                    HomeQuickAction(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Default.Radio,
+                        title = if (language == "en") "LIVE" else "LIVE",
+                        subtitle = if (isLive) "Monitor aktif" else "Siap siaran",
+                        onClick = { if (isLive) onStopLive() else onGoLive() }
+                    )
+                }
                 Text(
                     if (language == "en") "$activeOverlayCount active overlays • Preview layout only; real sources appear when active." else "$activeOverlayCount overlay aktif • Preview susunan; sumber asli tampil saat aktif.",
                     color = HomeMuted, fontSize = 8.sp
