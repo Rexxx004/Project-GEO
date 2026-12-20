@@ -221,17 +221,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     if (stream !== candidate || overlayCanvas !== outputCanvas) return
                     if (canvasFilter.getSurfaceTexture() != null) {
                         canvasFilter.setView(outputCanvas)
+                        candidate.getGlInterface().unMuteVideo()
                         android.util.Log.i("LiveBroadcastService", "Output overlay attached: ${outputCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
                         setStatus("connecting", "Overlay output terpasang (${outputCanvas.childCount} layer). Menghubungkan ke server siaran…")
                         overlayAttachTask = null
-                        // Do not open RTMP until the compositor view has been attached.
-                        // This prevents the initial stream from sending raw screen frames.
-                        runCatching { candidate.startStream(endpoint) }.onFailure { error ->
-                            android.util.Log.e("LiveBroadcastService", "Failed to start RTMP after compositor attachment", error)
-                            stopBroadcast()
-                            setStatus("error", error.message ?: "RTMP gagal dimulai setelah compositor aktif.")
-                            stopSelf()
-                        }
                         return
                     }
                     attachAttempts++
@@ -261,7 +254,12 @@ class LiveBroadcastService : Service(), ConnectChecker {
             } else {
                 (candidate.audioSource as? MicrophoneSource)?.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
             }
-            setStatus("connecting", "Menunggu compositor overlay terpasang sebelum membuka RTMP…")
+            // RootEncoder starts its GL thread from startStream(). Mute video first,
+            // then attach the ViewSurfaceFilterRender on that GL thread's initialization.
+            // Unmute only after the compositor is live so no raw-screen frame can escape.
+            candidate.getGlInterface().muteVideo()
+            setStatus("connecting", "Menyiapkan compositor overlay sebelum membuka video ke RTMP…")
+            candidate.startStream(endpoint)
             START_STICKY
         } catch (error: Exception) {
             android.util.Log.e("LiveBroadcastService", "Failed to initialize broadcast", error)
