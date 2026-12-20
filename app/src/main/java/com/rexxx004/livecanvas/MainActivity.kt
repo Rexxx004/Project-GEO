@@ -3234,19 +3234,42 @@ private fun Editor(
                                 else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
                             }
                             if (selected == layer.id && !layer.locked && !isCanvasBase) {
-                                Box(
-                                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(22.dp)
-                                        .background(Accent, RoundedCornerShape(3.dp))
-                                        .pointerInput(layer.id, cw, ch) {
-                                            detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
-                                                change.consume()
-                                                val dx = drag.x / density / cw.value
-                                                val dy = drag.y / density / ch.value
-                                                layer.width = (layer.width + dx).coerceIn(.05f, (1f - layer.x).coerceAtLeast(.05f))
-                                                layer.height = (layer.height + dy).coerceIn(.03f, (1f - layer.y).coerceAtLeast(.03f))
+                                // Four corner grips keep resize usable on touch screens.
+                                @Composable
+                                fun ResizeGrip(alignment: Alignment, horizontal: Int, vertical: Int) {
+                                    Box(
+                                        Modifier.align(alignment).padding(2.dp).size(20.dp)
+                                            .background(Accent, RoundedCornerShape(5.dp))
+                                            .border(1.dp, Color(0xFF101722), RoundedCornerShape(5.dp))
+                                            .pointerInput(layer.id, cw, ch, horizontal, vertical) {
+                                                detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
+                                                    change.consume()
+                                                    val dx = drag.x / density / cw.value
+                                                    val dy = drag.y / density / ch.value
+                                                    val minWidth = .05f
+                                                    val minHeight = .03f
+                                                    if (horizontal > 0) {
+                                                        layer.width = (layer.width + dx).coerceIn(minWidth, (1f - layer.x).coerceAtLeast(minWidth))
+                                                    } else if (horizontal < 0) {
+                                                        val nextWidth = (layer.width - dx).coerceIn(minWidth, (layer.x + layer.width).coerceAtLeast(minWidth))
+                                                        layer.x = (layer.x + layer.width - nextWidth).coerceAtLeast(0f)
+                                                        layer.width = nextWidth
+                                                    }
+                                                    if (vertical > 0) {
+                                                        layer.height = (layer.height + dy).coerceIn(minHeight, (1f - layer.y).coerceAtLeast(minHeight))
+                                                    } else if (vertical < 0) {
+                                                        val nextHeight = (layer.height - dy).coerceIn(minHeight, (layer.y + layer.height).coerceAtLeast(minHeight))
+                                                        layer.y = (layer.y + layer.height - nextHeight).coerceAtLeast(0f)
+                                                        layer.height = nextHeight
+                                                    }
+                                                }
                                             }
-                                        }
-                                )
+                                    )
+                                }
+                                ResizeGrip(Alignment.TopStart, -1, -1)
+                                ResizeGrip(Alignment.TopEnd, 1, -1)
+                                ResizeGrip(Alignment.BottomStart, -1, 1)
+                                ResizeGrip(Alignment.BottomEnd, 1, 1)
                             }
                             }
                         }
