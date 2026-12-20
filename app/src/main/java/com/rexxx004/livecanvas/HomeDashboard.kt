@@ -42,6 +42,8 @@ private val popularLiveGames = listOf(
 fun HomeDashboard(
     outputName: String,
     resolution: String,
+    fps: String,
+    bitrate: String,
     captureReady: Boolean,
     outputPreview: List<OverlayPreviewItem>,
     darkTheme: Boolean = true,
@@ -149,8 +151,18 @@ fun HomeDashboard(
                         }
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("▣  $resolution", color = HomeMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                    Text("•  $fps FPS", color = HomeMuted, fontSize = 9.sp)
+                    Text("•  $bitrate kbps", color = HomeMuted, fontSize = 9.sp)
+                }
+                val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Capture" }
                 Text(
-                    if (language == "en") "Layout preview only; screen capture and live event data appear when their sources are active." else "Simulasi susunan overlay. Capture layar dan event asli tampil saat sumbernya aktif.",
+                    if (language == "en") "$activeOverlayCount active overlays • Preview layout only; real sources appear when active." else "$activeOverlayCount overlay aktif • Preview susunan; sumber asli tampil saat aktif.",
                     color = HomeMuted, fontSize = 8.sp
                 )
             }
