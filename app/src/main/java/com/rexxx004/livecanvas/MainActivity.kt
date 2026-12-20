@@ -2052,15 +2052,19 @@ private fun GeoApp(
                                     else "TikTok Login Kit hanya mengonfirmasi identitas profil. GEOZEN belum dapat memverifikasi kelayakan LIVE atau memublikasikan siaran langsung melalui API resmi TikTok. Periksa kelayakan dan kategori melalui TikTok LIVE Center.",
                                     color = Muted, fontSize = 10.sp, lineHeight = 14.sp
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/"))) },
+                                        modifier = Modifier.weight(1.15f)
+                                    ) { Text(if (selectedLanguage == "en") "LIVE Center" else "LIVE Center", fontSize = 9.sp, maxLines = 1) }
                                     OutlinedButton(
                                         onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"))) },
                                         modifier = Modifier.weight(1f)
-                                    ) { Text(if (selectedLanguage == "en") "LIVE guide" else "Panduan LIVE", fontSize = 10.sp) }
+                                    ) { Text(if (selectedLanguage == "en") "LIVE guide" else "Panduan", fontSize = 9.sp, maxLines = 1) }
                                     OutlinedButton(
                                         onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"))) },
                                         modifier = Modifier.weight(1f)
-                                    ) { Text(if (selectedLanguage == "en") "TikTok Help" else "Bantuan TikTok", fontSize = 10.sp) }
+                                    ) { Text(if (selectedLanguage == "en") "TikTok Help" else "Bantuan", fontSize = 9.sp, maxLines = 1) }
                                 }
                             }
                         }
