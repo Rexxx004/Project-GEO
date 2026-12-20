@@ -1167,6 +1167,22 @@ private fun GeoApp(
         broadcastStatus = "stopping"
         broadcastMessage = "Menghentikan siaran…"
     }
+    fun notifyLiveOutputPresetChanged(index: Int = outputPresetIndex) {
+        if (broadcastStatus != "live" && broadcastStatus != "connecting") return
+        val selectedOutput = presets.getOrNull(index) ?: return
+        runCatching {
+            val updateIntent = Intent(context, LiveBroadcastService::class.java)
+                .setAction(LiveBroadcastService.ACTION_UPDATE_OUTPUT_PRESET)
+                .putExtra(LiveBroadcastService.EXTRA_OUTPUT_PRESET_JSON, serializePresets(listOf(selectedOutput)))
+            context.startService(updateIntent)
+        }.onFailure { error ->
+            Toast.makeText(
+                context,
+                "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
     fun ensureOutputCaptureLayer() {
         if (outputPreset.layers.none { it.type == "Screen Capture" || it.type == "Game Capture" }) {
             outputPreset.layers.add(0, Layer(nextId++, "Screen Capture").also {
@@ -1779,6 +1795,9 @@ private fun GeoApp(
                         onSave = {
                             setupPrefs.edit().putString("presets", serializePresets(presets))
                                 .putInt("activePreset", activePresetIndex).putInt("outputPreset", outputPresetIndex).apply()
+                            if (activePresetIndex == outputPresetIndex) {
+                                notifyLiveOutputPresetChanged(outputPresetIndex)
+                            }
                         },
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
@@ -1795,6 +1814,7 @@ private fun GeoApp(
                                 .putInt("activePreset", activePresetIndex)
                                 .putInt("outputPreset", safeIndex)
                                 .apply()
+                            notifyLiveOutputPresetChanged(safeIndex)
                         },
                         onAuthorizeCapture = { requestScreenCapture {} },
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
@@ -2093,6 +2113,7 @@ private fun GeoApp(
                                 .putString("presets", serializePresets(presets))
                                 .putInt("outputPreset", outputPresetIndex)
                                 .apply()
+                            notifyLiveOutputPresetChanged(outputPresetIndex)
                         },
                         captureReady = capturePermissionData != null && capturePermissionResultCode == Activity.RESULT_OK,
                         onPrepareCapture = {
