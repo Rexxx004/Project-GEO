@@ -38,7 +38,7 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 
 - TikTok Android Login Kit v2 returns an authorization code and PKCE verifier. The app must POST both to `/v1/tiktok/oauth/exchange`.
 - The registered redirect URI must be an HTTPS Android App Link/Deep Link that the Android app receives. The exact host/path cannot be finalized until a Worker URL or custom domain is chosen and registered in TikTok.
-- This Worker does not make TikTok LIVE publishing available. Login Kit's `user.info.basic` scope provides basic account profile access; the optional `user.info.profile` scope lets GEOZEN read a TikTok profile link and prefill the LIVE username for the connected account.
+- This Worker does not make TikTok LIVE publishing available. Login Kit's `user.info.basic` scope provides basic account profile access; the `user.info.profile` scope lets GEOZEN request the canonical `username` field (with `profile_deep_link` as a compatibility fallback) and automatically identify the connected account's LIVE username.
 - TikTok LIVE Studio access, third-party streaming access (Streamlabs/SE.Live), and GEOZEN's own TikTok publishing permission are distinct.
 - Tokens are encrypted with AES-GCM at rest; only a SHA-256 hash of the GEOZEN session token is stored in D1.
 - This scaffold does not include a user-facing account recovery flow, multi-account support, billing, or automated LIVE-access verification. Add abuse controls/rate limits before public production launch.
@@ -62,10 +62,10 @@ Register that exact HTTPS URI in TikTok Login Kit. Set the same exact string as 
 
 ## TikTok Developer Portal checklist
 
-- Add the Android package `com.rexxx004.livecanvas`.
+- Add the Android package `com.geozen.live` (the Gradle `applicationId` and manifest namespace used by this repository).
 - Use the MD5 and SHA-256 signing fingerprints from the Actions `signingReport` output. The workflow caches the debug keystore to keep the debug signing certificate stable across builds.
 - Add Login Kit and register the exact HTTPS App Link redirect URI.
-- Add `user.info.profile` alongside `user.info.basic` and apply the changes in TikTok Developer Portal to enable automatic username detection. If TikTok does not grant that scope or return a profile link, the Settings field remains editable for manual input.
+- Add `user.info.profile` alongside `user.info.basic` in both Sandbox and Production as applicable, then apply the changes. The Worker requests `username` and uses `profile_deep_link` only as a fallback. If TikTok does not grant the scope or return a username, the Euler token endpoint returns a clear error instead of silently targeting an empty username.
 - TikTok's current Android app registration may also request a Play Store listing URL. If GEOZEN is not yet published, check the portal's current testing/review requirements before expecting production approval.
 - The Client Key is a public app identifier and is injected through a GitHub Actions repository variable. The Client Secret remains only in the Cloudflare Worker secret store.
 
