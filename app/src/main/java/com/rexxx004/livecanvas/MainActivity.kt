@@ -1615,6 +1615,13 @@ private fun GeoApp(
                         broadcastMessage = broadcastMessage,
                         onGoLive = { startLiveFlow() },
                         onStopLive = { stopLiveFlow() },
+                        onOpenTikTokLiveMonitor = {
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/live_monitor?apply_mode=11")))
+                            }.onFailure { error ->
+                                Toast.makeText(context, "Tidak bisa membuka TikTok LIVE Monitor: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+                            }
+                        },
                         onOpenEditor = { tab = "Editor" },
                         onOpenOutputSettings = { tab = "Output" },
                     )
