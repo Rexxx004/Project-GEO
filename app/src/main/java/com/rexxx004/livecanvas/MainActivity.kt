@@ -4186,7 +4186,7 @@ private fun Editor(
                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                Text(description, color = Muted, fontSize = 9.sp)
+                                Text(editorText(description), color = Muted, fontSize = 9.sp)
                                 Text(editorText("${elements.size} elemen", en), color = Accent, fontSize = 9.sp)
                             }
                             TextButton(onClick = { onApplyTemplate(name, elements); templateDialog = false }) { Text(editorText("Pakai", en)) }
@@ -4321,7 +4321,7 @@ private fun ChoiceSetting(label: String, value: String, options: List<String>, d
 private fun EventSetting(label: String, checked: Boolean, description: String = "", onChecked: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = Color.White, fontSize = 10.sp)
+            Text(editorText(label), color = Color.White, fontSize = 10.sp)
             if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
         }
         Switch(checked = checked, onCheckedChange = onChecked)
@@ -4336,7 +4336,7 @@ private fun OverlaySettingsGroup(title: String, description: String, content: @C
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
                     Text(editorText(title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(description, color = Muted, fontSize = 9.sp)
+                    Text(editorText(description), color = Muted, fontSize = 9.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
             }
