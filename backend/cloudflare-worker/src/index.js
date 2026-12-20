@@ -330,6 +330,53 @@ export default {
       if (!result.ok) return json({ error: "relay_ingest_failed" }, 502);
       return json({ ok: true });
     }
+    // Mint a short-lived Euler JWT for this authenticated TikTok account.
+    // The long-lived Euler API key remains exclusively in Cloudflare Worker secrets.
+    if (request.method === "POST" && url.pathname === "/v1/live/euler-token") {
+      if (!env.EULER_API_KEY) return json({ error: "euler_not_configured" }, 503);
+      let session;
+      try { session = await requireSession(request, env); } catch { session = null; }
+      if (!session?.tokens?.access_token) return json({ error: "session_invalid" }, 401);
+      try {
+        const profile = await getProfile(session.tokens.access_token, hasScope(session.tokens, "user.info.profile"));
+        const username = getTikTokUsername(profile);
+        if (!username) return json({
+          error: "tiktok_username_unavailable",
+          detail: "TikTok profile link is unavailable. Reconnect with user.info.profile permission or set a supported profile link."
+        }, 409);
+
+        const accountResponse = await fetch("https://api.eulerstream.com/accounts/me", {
+          headers: { "x-api-key": env.EULER_API_KEY, "cache-control": "no-store" }
+        });
+        const accountPayload = await accountResponse.json().catch(() => ({}));
+        const accountId = Number(accountPayload.account?.id);
+        if (!accountResponse.ok || !Number.isSafeInteger(accountId) || accountId <= 0) {
+          return json({ error: "euler_account_lookup_failed" }, 502);
+        }
+
+        const jwtResponse = await fetch(`https://api.eulerstream.com/accounts/${accountId}/jwt/create`, {
+          method: "POST",
+          headers: {
+            "x-api-key": env.EULER_API_KEY,
+            "content-type": "application/json",
+            "cache-control": "no-store"
+          },
+          body: JSON.stringify({
+            metadata: { version: "v2", expireAfter: 300 },
+            api: { enabled: false },
+            websockets: { enabled: true, allowedCreators: [username], maxWebSockets: 1 }
+          })
+        });
+        const jwtPayload = await jwtResponse.json().catch(() => ({}));
+        const jwtKey = typeof jwtPayload.token === "string" ? jwtPayload.token : "";
+        if (!jwtResponse.ok || !jwtKey) {
+          return json({ error: "euler_jwt_creation_failed" }, 502);
+        }
+        return json({ jwtKey, uniqueId: username, websocketUrl: "wss://ws.eulerstream.com", expiresIn: 300 });
+      } catch {
+        return json({ error: "euler_token_error" }, 502);
+      }
+    }
     if (url.pathname === "/v1/live/ws") {
       if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return json({ error: "websocket_upgrade_required" }, 426);
