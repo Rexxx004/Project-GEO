@@ -114,6 +114,7 @@ fun HomeDashboard(
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     var floatingVisible by remember { mutableStateOf(false) }
+    var showLiveSetupDialog by remember { mutableStateOf(false) }
     LaunchedEffect(context) {
         val monitorPrefs = context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE)
         while (true) {
@@ -311,7 +312,7 @@ fun HomeDashboard(
                         }
                     } else {
                         Button(
-                            onClick = onGoLive,
+                            onClick = { showLiveSetupDialog = true },
                             enabled = broadcastStatus != "stopping",
                             modifier = Modifier.weight(1f).heightIn(min = 43.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = HomeAccent, contentColor = Color(0xFF17130B))
@@ -398,6 +399,124 @@ fun HomeDashboard(
         }
 
         Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+
+    if (showLiveSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { showLiveSetupDialog = false; gameMenu = false },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (language == "en") "LIVE setup" else "Persiapan LIVE")
+                    Text(
+                        if (language == "en") "Review your stream information before opening the output flow."
+                        else "Periksa informasi siaran sebelum membuka alur output.",
+                        color = HomeMuted,
+                        fontSize = 10.sp
+                    )
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = liveTitle,
+                        onValueChange = onLiveTitleChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(if (language == "en") "LIVE title" else "Judul LIVE") },
+                        placeholder = { Text(if (language == "en") "Enter a stream title" else "Masukkan judul siaran") }
+                    )
+                    OutlinedTextField(
+                        value = liveDescription,
+                        onValueChange = onLiveDescriptionChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4,
+                        label = { Text(if (language == "en") "Description" else "Deskripsi") },
+                        placeholder = { Text(if (language == "en") "What is this LIVE about?" else "LIVE ini tentang apa?") }
+                    )
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = liveGame,
+                            onValueChange = {
+                                onLiveGameChange(it)
+                                gameSearch = it
+                                gameMenu = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(if (language == "en") "Game / category" else "Game / kategori") },
+                            trailingIcon = {
+                                IconButton(onClick = { gameSearch = ""; gameMenu = true }) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = if (language == "en") "Choose game" else "Pilih game")
+                                }
+                            }
+                        )
+                        DropdownMenu(
+                            expanded = gameMenu,
+                            onDismissRequest = { gameMenu = false },
+                            modifier = Modifier.heightIn(max = 280.dp)
+                        ) {
+                            filteredGames.take(30).forEach { game ->
+                                DropdownMenuItem(
+                                    text = { Text(game, fontSize = 12.sp) },
+                                    onClick = {
+                                        onLiveGameChange(game)
+                                        gameSearch = ""
+                                        gameMenu = false
+                                    }
+                                )
+                            }
+                            if (filteredGames.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(if (language == "en") "Keep custom category" else "Gunakan kategori sendiri") },
+                                    onClick = {
+                                        onLiveGameChange(gameSearch)
+                                        gameMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        color = HomeAccent.copy(alpha = .10f),
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (language == "en") "Note: GEOZEN stores these details locally. They are not sent to TikTok automatically; set the title and category in TikTok LIVE Center when required."
+                            else "Catatan: GEOZEN menyimpan informasi ini secara lokal. Informasi tidak dikirim otomatis ke TikTok; atur judul dan kategori melalui TikTok LIVE Center bila diperlukan.",
+                            color = HomeMuted,
+                            fontSize = 9.sp,
+                            lineHeight = 13.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLiveSetupDialog = false
+                        gameMenu = false
+                        onGoLive()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = HomeAccent, contentColor = Color(0xFF17130B))
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (language == "en") "Continue" else "Lanjutkan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLiveSetupDialog = false; gameMenu = false }) {
+                    Text(if (language == "en") "Cancel" else "Batal")
+                }
+            },
+            containerColor = HomePanel
+        )
     }
 }
 
