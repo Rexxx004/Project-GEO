@@ -18,7 +18,7 @@ internal class OverlayImageView(context: Context) : ImageView(context) {
     fun load(uri: Uri) {
         if (loadedUri == uri) return
         loadedUri = uri
-        animatedDrawable?.stop()
+        (animatedDrawable as? AnimatedImageDrawable)?.stop()
         animatedDrawable = null
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
