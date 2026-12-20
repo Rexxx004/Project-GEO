@@ -3444,16 +3444,16 @@ private fun SongRequestScreen(
                     Column(Modifier.weight(1f)) {
                         Text(if (en) "Reject duplicate tracks" else "Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
                         Text(
-                            if (en) "Applies to local testing; not sent to the backend configuration yet."
-                            else "Berlaku pada uji lokal; belum dikirim ke konfigurasi backend.",
+                            if (en) "Synced to the connected TikTok account when the LIVE backend is available."
+                            else "Disinkronkan ke akun TikTok yang terhubung saat backend LIVE tersedia.",
                             color = Muted, fontSize = 9.sp
                         )
                     }
                     Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates)
                 }
                 Text(
-                    if (en) "Queue size, cooldown, and duplicate rules are saved locally for testing. The LIVE backend currently uses its own server-side limits and does not yet receive these settings from the app."
-                    else "Batas antrean, cooldown, dan duplikat disimpan di perangkat untuk simulasi. Backend LIVE saat ini memakai batas server sendiri dan belum menerima pengaturan ini dari aplikasi.",
+                    if (en) "Queue size, cooldown, and duplicate rules are synced per TikTok account and enforced by that account’s LIVE song-request listener."
+                    else "Batas antrean, cooldown, dan aturan duplikat disinkronkan per akun TikTok dan diterapkan oleh listener Song Request LIVE akun tersebut.",
                     color = Muted, fontSize = 9.sp
                 )
             }
