@@ -79,6 +79,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
     private var overlayCanvas: OverlayCanvasRenderer? = null
+    private var overlayFilter: ViewSurfaceFilterRender? = null
+    private var outputPresetJson: String = ""
+    private var outputVideoWidth: Int = DEFAULT_WIDTH
+    private var outputVideoHeight: Int = DEFAULT_HEIGHT
     private val overlayMainHandler = Handler(Looper.getMainLooper())
     private var overlayAttachTask: Runnable? = null
     private var recordOnlySession = false
@@ -133,6 +137,38 @@ class LiveBroadcastService : Service(), ConnectChecker {
             }
             return START_STICKY
         }
+        if (intent?.action == ACTION_UPDATE_OUTPUT_PRESET) {
+            val updatedPreset = intent.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
+            if (updatedPreset.isBlank()) return START_STICKY
+            outputPresetJson = updatedPreset
+            val activeStream = stream
+            val activeFilter = overlayFilter
+            if (activeStream != null && activeFilter != null) {
+                val previousCanvas = overlayCanvas
+                val replacementCanvas = OverlayCanvasRenderer(
+                    applicationContext,
+                    outputVideoWidth,
+                    outputVideoHeight,
+                    outputPresetJson
+                )
+                overlayCanvas = replacementCanvas
+                if (overlayAttached && activeFilter.getSurfaceTexture() != null) {
+                    runCatching { activeFilter.setView(replacementCanvas) }
+                        .onSuccess {
+                            previousCanvas?.release()
+                            android.util.Log.i("LiveBroadcastService", "Live overlay preset updated: ${replacementCanvas.childCount} layer(s).")
+                        }
+                        .onFailure { error ->
+                            overlayCanvas = previousCanvas
+                            replacementCanvas.release()
+                            setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
+                        }
+                } else {
+                    previousCanvas?.release()
+                }
+            }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
             val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
             val level = intent.getFloatExtra(EXTRA_AUDIO_LEVEL, 1f).coerceIn(0f, 1f)
@@ -161,9 +197,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
         overlayAttached = false
         pendingRecordStart = false
         val endpoint = intent?.getStringExtra(EXTRA_ENDPOINT).orEmpty()
-        val outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
+        outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
         val videoWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
         val videoHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
+        outputVideoWidth = videoWidth
+        outputVideoHeight = videoHeight
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
         val targetFps = intent?.getIntExtra(EXTRA_FPS, DEFAULT_FPS) ?: DEFAULT_FPS
         val requestedCodec = intent?.getStringExtra(EXTRA_VIDEO_CODEC).orEmpty().ifBlank { "H.264" }
@@ -259,6 +297,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 setPosition(0f, 0f)
             }
             overlayCanvas = outputCanvas
+            overlayFilter = canvasFilter
             candidate.getGlInterface().addFilter(canvasFilter)
 
             // RootEncoder 2.7.0 creates the VirtualDisplay/Presentation inside
@@ -270,16 +309,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             var attachAttempts = 0
             val attachTask = object : Runnable {
                 override fun run() {
-                    if (stream !== candidate || overlayCanvas !== outputCanvas) return
+                    if (stream !== candidate) return
+                    val activeCanvas = overlayCanvas ?: return
                     if (canvasFilter.getSurfaceTexture() != null) {
-                        canvasFilter.setView(outputCanvas)
+                        canvasFilter.setView(activeCanvas)
                         overlayAttached = true
                         candidate.getGlInterface().unMuteVideo()
-                        android.util.Log.i("LiveBroadcastService", "Output overlay attached: ${outputCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
+                        android.util.Log.i("LiveBroadcastService", "Output overlay attached: ${activeCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
                         if (recordOnlySession) {
                             setStatus("recording", "Compositor siap. Rekaman output sedang berjalan.")
                         } else {
-                            setStatus("connecting", "Overlay output terpasang (${outputCanvas.childCount} layer). Menghubungkan ke server siaran…")
+                            setStatus("connecting", "Overlay output terpasang (${activeCanvas.childCount} layer). Menghubungkan ke server siaran…")
                         }
                         if (pendingRecordStart) {
                             pendingRecordStart = false
@@ -477,6 +517,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
         currentRecordPath = null
         stream = null
         overlayCanvas = null
+        overlayFilter = null
+        outputPresetJson = ""
+        outputVideoWidth = DEFAULT_WIDTH
+        outputVideoHeight = DEFAULT_HEIGHT
         projection = null
 
         runCatching { activeStream?.stopStream() }
@@ -590,6 +634,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
         const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
+        const val ACTION_UPDATE_OUTPUT_PRESET = "com.geozen.live.action.UPDATE_OUTPUT_PRESET"
         const val ACTION_START_RECORD = "com.geozen.live.action.START_RECORD"
         const val ACTION_STOP_RECORD = "com.geozen.live.action.STOP_RECORD"
         const val KEY_RECORDING = "broadcast_recording"
