@@ -505,6 +505,7 @@ internal class OverlayCanvasRenderer(
             binding.cover.visibility = if (layer.optBoolean("musicShowCover", true)) View.VISIBLE else View.GONE
             binding.cover.background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
             val artworkUrl = current?.optString("artworkUrl", "").orEmpty()
+                .ifBlank { current?.optString("thumbnail", "").orEmpty() }
                 .ifBlank { playbackPrefs.getString("artwork_url", "").orEmpty() }
             if (binding.cover.tag != artworkUrl) {
                 binding.cover.tag = artworkUrl
@@ -517,7 +518,11 @@ internal class OverlayCanvasRenderer(
             binding.artist.visibility = if (layer.optBoolean("musicShowArtist", true)) View.VISIBLE else View.GONE
             binding.requester.text = "Requested by " + requesterText
             binding.requester.visibility = if (layer.optBoolean("musicShowRequester", true) && requesterText.isNotBlank()) View.VISIBLE else View.GONE
-            val durationMs = playbackPrefs.getLong("duration_ms", current?.optLong("durationMs", 0L) ?: 0L)
+            val durationMs = playbackPrefs.getLong(
+                "duration_ms",
+                current?.optLong("durationMs", 0L)?.takeIf { it > 0L }
+                    ?: ((current?.optDouble("durationSeconds", 0.0) ?: 0.0) * 1000.0).toLong()
+            )
             val positionMs = playbackPrefs.getLong("position_ms", current?.optLong("positionMs", 0L) ?: 0L)
             val progressVisible = layer.optBoolean("musicShowProgress", false) && durationMs > 0L
             binding.progress.visibility = if (progressVisible) View.VISIBLE else View.GONE

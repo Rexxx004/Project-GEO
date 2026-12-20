@@ -399,7 +399,9 @@ private data class SongRequest(
     val requester: String,
     val sourceUri: String = "",
     val trackId: String = "",
-    val id: String = java.util.UUID.randomUUID().toString()
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val artworkUrl: String = "",
+    val durationMs: Long = 0L
 )
 
 private fun createYouTubeMusicRequest(query: String, requester: String = "viewer"): SongRequest {
@@ -1323,7 +1325,7 @@ private fun GeoApp(
     var songNowPlaying by remember { mutableStateOf<SongRequest?>(null) }
     var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
     var songCommandResult by remember { mutableStateOf("Mode demo: komentar LIVE belum terhubung.") }
-    var songRole by remember { mutableStateOf("Viewer belum follow") }
+    var songRole by remember { mutableStateOf("Host") }
     var songPlaying by remember { mutableStateOf(false) }
     var songProgress by remember { mutableFloatStateOf(0f) }
     var songSearchBusy by remember { mutableStateOf(false) }
@@ -1520,6 +1522,7 @@ private fun GeoApp(
                     .putString("title", track.title)
                     .putString("artist", track.artist)
                     .putString("requester", track.requester)
+                    .putString("artwork_url", track.artworkUrl)
                     .putLong("position_ms", positionMs)
                     .putLong("duration_ms", durationMs)
                     .putBoolean("playing", songPlaying)
@@ -1551,7 +1554,9 @@ private fun GeoApp(
                                 item.optString("artist", "Unknown artist"),
                                 item.optString("requester", "LIVE viewer"),
                                 item.optString("streamUrl", ""),
-                                item.optString("trackId", "")
+                                item.optString("trackId", ""),
+                                artworkUrl = item.optString("thumbnail", item.optString("artworkUrl", "")),
+                                durationMs = (item.optDouble("durationSeconds", 0.0) * 1000.0).toLong()
                             )
                         }
                         songQueue.clear()
@@ -1562,7 +1567,9 @@ private fun GeoApp(
                                 item.optString("artist", "Unknown artist"),
                                 item.optString("requester", "LIVE viewer"),
                                 item.optString("streamUrl", ""),
-                                item.optString("trackId", "")
+                                item.optString("trackId", ""),
+                                artworkUrl = item.optString("thumbnail", item.optString("artworkUrl", "")),
+                                durationMs = (item.optDouble("durationSeconds", 0.0) * 1000.0).toLong()
                             ))
                         }
                         if (nextCurrent?.trackId != previousTrackId) {
@@ -1588,7 +1595,12 @@ private fun GeoApp(
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.ifBlank { "Audio lokal" } ?: "Audio lokal"
-            songQueue.add(0, SongRequest(name, "File lokal", "local", "local:$uri"))
+            songQueue.add(0, SongRequest(
+                name,
+                if (selectedLanguage == "en") "Local file" else "File lokal",
+                "Host",
+                "local:$uri"
+            ))
             if (songNowPlaying == null) playNextSong() else songCommandResult = "File lokal ditambahkan ke antrean."
         }
     }
@@ -1603,8 +1615,8 @@ private fun GeoApp(
         }
     }
     var songRequestsEnabled by remember { mutableStateOf(setupPrefs.getBoolean("song_requests_enabled", true)) }
-    var songMaxQueue by remember { mutableIntStateOf(setupPrefs.getInt("song_max_queue", 10).coerceIn(1, 20)) }
-    var songCooldown by remember { mutableIntStateOf(setupPrefs.getInt("song_cooldown", 30).coerceIn(0, 120)) }
+    var songMaxQueue by remember { mutableIntStateOf(setupPrefs.getInt("song_max_queue", 20).coerceIn(1, 20)) }
+    var songCooldown by remember { mutableIntStateOf(setupPrefs.getInt("song_cooldown", 10).coerceIn(0, 120)) }
     var songRejectDuplicates by remember { mutableStateOf(setupPrefs.getBoolean("song_reject_duplicates", true)) }
     LaunchedEffect(songRequestsEnabled, songMaxQueue, songCooldown, songRejectDuplicates) {
         setupPrefs.edit()
@@ -1965,8 +1977,13 @@ private fun GeoApp(
                                                                     SongRequest(
                                                                         item.optString("title", command.query),
                                                                         item.optJSONObject("user")?.optString("name", "Audius artist") ?: "Audius artist",
-                                                                        "GEOZEN",
-                                                                        "https://api.audius.co/v1/tracks/${URLEncoder.encode(id, "UTF-8")}/stream"
+                                                                        songRole,
+                                                                        "https://api.audius.co/v1/tracks/${URLEncoder.encode(id, "UTF-8")}/stream",
+                                                                        id,
+                                                                        artworkUrl = item.optJSONObject("artwork")?.optString("480x480")
+                                                                            ?.takeIf { it.isNotBlank() }
+                                                                            ?: item.optJSONObject("artwork")?.optString("150x150").orEmpty(),
+                                                                        durationMs = item.optLong("duration", 0L) * 1000L
                                                                     )
                                                                 }
                                                         } finally {
