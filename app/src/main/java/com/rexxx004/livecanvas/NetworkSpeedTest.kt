@@ -36,8 +36,30 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
+
+private fun networkText(value: String, english: Boolean): String = if (english) networkEnglishText[value] ?: value else value
+private val networkEnglishText = mapOf(
+    "TES PERFORMA & KOMPATIBILITAS" to "PERFORMANCE & COMPATIBILITY TEST",
+    "Cek encoder dan resolusi, lalu uji upload internet. Ini bukan benchmark FPS atau uji panas jangka panjang." to "Check encoders and resolutions, then test internet upload. This is not an FPS benchmark or a long-duration heat test.",
+    "Upload internet" to "Internet upload",
+    "Link Wi-Fi" to "Wi-Fi link",
+    "KOMPATIBILITAS PERANGKAT" to "DEVICE COMPATIBILITY",
+    "Tahap 1/2 • Memeriksa encoder dan ukuran video…" to "Step 1/2 • Checking encoders and video sizes…",
+    "Tahap 2/2 • Menguji upload dan jaringan…" to "Step 2/2 • Testing upload and network…",
+    "Menyiapkan tes…" to "Preparing test…",
+    "Pemeriksaan perangkat gagal: " to "Device check failed: ",
+    "tidak dapat membaca encoder" to "could not read encoders",
+    networkText(" Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil.", english) to " A 720p60 encoder is also available, but the initial recommendation stays at 30 FPS for stability.",
+    networkText(" Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan.", english) to " No H.264 encoder detected; this resolution recommendation does not guarantee that output can run.",
+    "Tes upload selesai. Rekomendasi memakai 65% upload sebagai cadangan." to "Upload test complete. The recommendation reserves 35% of measured upload as headroom.",
+    "Tes upload gagal: " to "Upload test failed: ",
+    "koneksi tidak tersedia" to "network unavailable",
+    "Sedang menguji…" to "Testing…",
+    "Test Performa" to "Run performance test"
+)
 @Composable
 fun NetworkSpeedTest(
+    language: String,
     onDeviceTest: () -> List<String>,
     onDeviceReport: (List<String>) -> Unit = {},
     onRecommendation: (String, String, String) -> Unit
@@ -50,6 +72,7 @@ fun NetworkSpeedTest(
     var wifiRssi by remember { mutableStateOf<Int?>(null) }
     var wifiLinkSpeed by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
+    val english = language == "en"
 
     LaunchedEffect(context) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -68,21 +91,21 @@ fun NetworkSpeedTest(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("TES PERFORMA & KOMPATIBILITAS", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(networkText("TES PERFORMA & KOMPATIBILITAS", english), color = Color.White, fontWeight = FontWeight.SemiBold)
             Text(
                 "Cek encoder dan resolusi, lalu uji upload internet. Ini bukan benchmark FPS atau uji panas jangka panjang.",
                 color = Color(0xFF929DB0),
                 fontSize = 10.sp
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Metric("Upload internet", uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
+                Metric(networkText("Upload internet", english), uploadMbps?.let { "%.2f Mbps".format(it) } ?: "—", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Metric("Wi-Fi RSSI", wifiRssi?.let { "$it dBm" } ?: "—", Modifier.weight(1f))
-                Metric("Link Wi-Fi", wifiLinkSpeed?.let { "$it Mbps" } ?: "—", Modifier.weight(1f))
+                Metric(networkText("Wi-Fi RSSI", english), wifiRssi?.let { "$it dBm" } ?: "—", Modifier.weight(1f))
+                Metric(networkText("Link Wi-Fi", english), wifiLinkSpeed?.let { "$it Mbps" } ?: "—", Modifier.weight(1f))
             }
             if (deviceReport.isNotEmpty()) {
-                Text("KOMPATIBILITAS PERANGKAT", color = Color(0xFFE0B15A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(networkText("KOMPATIBILITAS PERANGKAT", english), color = Color(0xFFE0B15A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 deviceReport.forEach { Text(it, color = Color(0xFF929DB0), fontSize = 9.sp) }
             }
             if (running) {
@@ -106,8 +129,8 @@ fun NetworkSpeedTest(
                     scope.launch {
                         val scan = withContext(Dispatchers.Default) { runCatching { onDeviceTest() } }
                         if (scan.isFailure) {
-                            result = "Pemeriksaan perangkat gagal: " +
-                                (scan.exceptionOrNull()?.message ?: "tidak dapat membaca encoder")
+                            result = networkText("Pemeriksaan perangkat gagal: ", english) +
+                                (scan.exceptionOrNull()?.message ?: networkText("tidak dapat membaca encoder", english))
                             stage = "done"
                             running = false
                             return@launch
@@ -172,10 +195,10 @@ fun NetworkSpeedTest(
                                 " Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan."
                             }
                             onRecommendation(recommendation.first, recommendation.second, recommendation.third)
-                            result = "Tes upload selesai. Rekomendasi memakai 65% upload sebagai cadangan.$fpsNote$codecNote"
+                            result = networkText("Tes upload selesai. Rekomendasi memakai 65% upload sebagai cadangan.", english) + fpsNote + codecNote
                         } else {
-                            result = "Tes upload gagal: " +
-                                (test.exceptionOrNull()?.message ?: "koneksi tidak tersedia")
+                            result = networkText("Tes upload gagal: ", english) +
+                                (test.exceptionOrNull()?.message ?: networkText("koneksi tidak tersedia", english))
                         }
                         stage = "done"
                         running = false

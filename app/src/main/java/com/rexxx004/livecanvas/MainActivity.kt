@@ -1646,6 +1646,7 @@ private fun GeoApp(
         onDispose { window?.decorView?.systemUiVisibility = originalFlags }
     }
     SideEffect {
+        EditorEnglish = selectedLanguage == "en"
         val decor = (context as? Activity)?.window?.decorView
         if (decor != null) decor.systemUiVisibility = if (immersiveEditor) {
             android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -2500,11 +2501,11 @@ private fun FloatingMonitorSettingsCard() {
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 18).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text("FLOATING MONITOR & LIVE BUBBLE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text("Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali.", color = Muted, fontSize = 10.sp)
+            Text(editorText("FLOATING MONITOR & LIVE BUBBLE", EditorEnglish), color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(editorText("Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali.", EditorEnglish), color = Muted, fontSize = 10.sp)
             Surface(color = Color(0xFF101722), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("LIVE PREVIEW • SIMULASI", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(editorText("LIVE PREVIEW • SIMULASI", EditorEnglish), color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(bubbleSize.dp).background(Color(0xFFE0B15A).copy(alpha = bubbleIdleAlpha), RoundedCornerShape(50)).border(1.dp, Accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.GraphicEq, "Live bubble preview", tint = Color(0xFF151923), modifier = Modifier.size((bubbleSize * .48f).dp))
@@ -2512,97 +2513,97 @@ private fun FloatingMonitorSettingsCard() {
                         Column(Modifier.weight(1f)) {
                             Surface(color = Color(0xEE171E2A).copy(alpha = popupBackground), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(.96f)) {
                                 Column(Modifier.padding(8.dp)) {
-                                    if (popupEnabled && popupComments) Text("Komentar • @viewer: Halo bre!", color = Color.White.copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
-                                    if (popupEnabled && popupGifts) Text("Gift • @viewer mengirim Rose", color = Color(0xFFFFD27A).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
-                                    if (popupEnabled && popupFollows) Text("Follow • @viewer mengikuti", color = Color(0xFF80D6A2).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
-                                    if (!popupEnabled || (!popupComments && !popupGifts && !popupFollows)) Text("Popup event disembunyikan", color = Muted, fontSize = 9.sp)
+                                    if (popupEnabled && popupComments) Text(editorText("Komentar • @viewer: Halo bre!", EditorEnglish), color = Color.White.copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (popupEnabled && popupGifts) Text(editorText("Gift • @viewer mengirim Rose", EditorEnglish), color = Color(0xFFFFD27A).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (popupEnabled && popupFollows) Text(editorText("Follow • @viewer mengikuti", EditorEnglish), color = Color(0xFF80D6A2).copy(alpha = popupOpacity), fontSize = popupTextSize.sp, maxLines = 1)
+                                    if (!popupEnabled || (!popupComments && !popupGifts && !popupFollows)) Text(editorText("Popup event disembunyikan", EditorEnglish), color = Muted, fontSize = 9.sp)
                                 }
                             }
-                            Text("Durasi ${popupDuration.toInt()} dtk • lebar ${popupWidth.toInt()} dp", color = Muted, fontSize = 8.sp)
+                            Text(editorText(if (EditorEnglish) "Duration ${popupDuration.toInt()} sec • width ${popupWidth.toInt()} dp" else "Durasi ${popupDuration.toInt()} dtk • lebar ${popupWidth.toInt()} dp", EditorEnglish), color = Muted, fontSize = 8.sp)
                         }
                     }
                     Surface(color = Color(0xEE171E2A).copy(alpha = masterOpacity), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("GEOZEN • LIVE MONITOR", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text("Komentar masuk: Halo, suaranya jelas!", color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
-                            Text("Gift: Rose  •  Follow: @viewer", color = Color.White.copy(alpha = .85f), fontSize = masterTextSize.sp, maxLines = 1)
-                            Text("Preview ${maxEvents.toInt()} event • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp", color = Muted, fontSize = 8.sp)
+                            Text(editorText("GEOZEN • LIVE MONITOR", EditorEnglish), color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(editorText("Komentar masuk: Halo, suaranya jelas!", EditorEnglish), color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
+                            Text(editorText("Gift: Rose  •  Follow: @viewer", EditorEnglish), color = Color.White.copy(alpha = .85f), fontSize = masterTextSize.sp, maxLines = 1)
+                            Text(editorText(if (EditorEnglish) "Preview ${maxEvents.toInt()} events • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp" else "Preview ${maxEvents.toInt()} event • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp", EditorEnglish), color = Muted, fontSize = 8.sp)
                         }
                     }
-                    Text("Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan.", color = Muted, fontSize = 8.sp)
+                    Text(editorText("Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan.", EditorEnglish), color = Muted, fontSize = 8.sp)
                 }
             }
-            MonitorSettingsGroup("Gelembung LIVE", "Ukuran dan keterlihatan ikon GEOZEN yang mengambang.") {
-                SettingSlider("Ukuran gelembung", bubbleSize, 42f, 82f, {
+            MonitorSettingsGroup(editorText("Gelembung LIVE"), editorText("Ukuran dan keterlihatan ikon GEOZEN yang mengambang.")) {
+                SettingSlider(editorText("Ukuran gelembung"), bubbleSize, 42f, 82f, {
                     bubbleSize = it
                     prefs.edit().putInt("bubble_size_dp", it.toInt()).apply()
                 }, " dp", "Atur besar kecil ikon LIVE.")
-                SettingSlider("Opacity saat diam", bubbleIdleAlpha, .15f, 1f, {
+                SettingSlider(editorText("Opacity saat diam"), bubbleIdleAlpha, .15f, 1f, {
                     bubbleIdleAlpha = it
                     prefs.edit().putFloat("bubble_idle_alpha", it).apply()
                 }, "%", "Saat tidak disentuh, gelembung meredup sesuai nilai ini.")
             }
-            MonitorSettingsGroup("Notifikasi komentar, gift & follow", "Popup singkat yang muncul dekat gelembung saat event diterima.") {
-                EventSetting("Tampilkan popup event", popupEnabled, "Matikan jika tidak ingin notifikasi kecil muncul di layar.") {
+            MonitorSettingsGroup(editorText("Notifikasi komentar, gift & follow"), editorText("Popup singkat yang muncul dekat gelembung saat event diterima.")) {
+                EventSetting(editorText("Tampilkan popup event"), popupEnabled, "Matikan jika tidak ingin notifikasi kecil muncul di layar.") {
                     popupEnabled = it
                     prefs.edit().putBoolean("popup_enabled", it).apply()
                 }
-                EventSetting("Popup komentar", popupComments, "Tampilkan pemberitahuan saat komentar masuk.") {
+                EventSetting(editorText("Popup komentar"), popupComments, "Tampilkan pemberitahuan saat komentar masuk.") {
                     popupComments = it
                     prefs.edit().putBoolean("popup_comment_enabled", it).apply()
                 }
-                EventSetting("Popup gift", popupGifts, "Tampilkan pemberitahuan saat penonton mengirim gift.") {
+                EventSetting(editorText("Popup gift"), popupGifts, "Tampilkan pemberitahuan saat penonton mengirim gift.") {
                     popupGifts = it
                     prefs.edit().putBoolean("popup_gift_enabled", it).apply()
                 }
-                EventSetting("Popup follow", popupFollows, "Tampilkan pemberitahuan saat ada follower baru.") {
+                EventSetting(editorText("Popup follow"), popupFollows, "Tampilkan pemberitahuan saat ada follower baru.") {
                     popupFollows = it
                     prefs.edit().putBoolean("popup_follow_enabled", it).apply()
                 }
-                SettingSlider("Lama tampil", popupDuration, 1f, 12f, {
+                SettingSlider(editorText("Lama tampil"), popupDuration, 1f, 12f, {
                     popupDuration = it
                     prefs.edit().putInt("popup_duration_sec", it.toInt()).apply()
                 }, " dtk", "Berapa lama popup bertahan sebelum menghilang.", percentageIsFraction = false)
-                SettingSlider("Lebar popup", popupWidth, 160f, 340f, {
+                SettingSlider(editorText("Lebar popup"), popupWidth, 160f, 340f, {
                     popupWidth = it
                     prefs.edit().putInt("popup_width_dp", it.toInt()).apply()
                 }, " dp", "Lebar lebih besar menampilkan teks event lebih banyak.", percentageIsFraction = false)
-                SettingSlider("Ukuran teks popup", popupTextSize, 9f, 18f, {
+                SettingSlider(editorText("Ukuran teks popup"), popupTextSize, 9f, 18f, {
                     popupTextSize = it
                     prefs.edit().putFloat("popup_text_sp", it).apply()
                 }, " sp", "Besarkan teks agar komentar dan detail gift lebih mudah dibaca.", percentageIsFraction = false)
-                SettingSlider("Kejelasan popup", popupOpacity, .35f, 1f, {
+                SettingSlider(editorText("Kejelasan popup"), popupOpacity, .35f, 1f, {
                     popupOpacity = it
                     prefs.edit().putFloat("popup_opacity", it).apply()
                 }, "%", "Mengatur transparansi keseluruhan popup.")
-                SettingSlider("Kekuatan latar popup", popupBackground, .35f, 1f, {
+                SettingSlider(editorText("Kekuatan latar popup"), popupBackground, .35f, 1f, {
                     popupBackground = it
                     prefs.edit().putFloat("popup_background_alpha", it).apply()
                 }, "%", "Latar lebih pekat membuat tulisan lebih kontras.")
             }
-            MonitorSettingsGroup("Panel master LIVE", "Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama.") {
-                SettingSlider("Lebar panel", masterWidth, 280f, 520f, {
+            MonitorSettingsGroup(editorText("Panel master LIVE"), editorText("Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama.")) {
+                SettingSlider(editorText("Lebar panel"), masterWidth, 280f, 520f, {
                     masterWidth = it
                     prefs.edit().putInt("master_width_dp", it.toInt()).apply()
                 }, " dp", "Ukuran awal panel; tetap bisa diubah manual dengan pegangan sudut.", percentageIsFraction = false)
-                SettingSlider("Tinggi panel", masterHeight, 320f, 720f, {
+                SettingSlider(editorText("Tinggi panel"), masterHeight, 320f, 720f, {
                     masterHeight = it
                     prefs.edit().putInt("master_height_dp", it.toInt()).apply()
                 }, " dp", "Ukuran awal panel master.", percentageIsFraction = false)
-                SettingSlider("Opacity panel", masterOpacity, .55f, 1f, {
+                SettingSlider(editorText("Opacity panel"), masterOpacity, .55f, 1f, {
                     masterOpacity = it
                     prefs.edit().putFloat("master_opacity", it).apply()
                 }, "%", "Mengatur kekuatan latar panel.")
-                SettingSlider("Ukuran teks panel", masterTextSize, 9f, 16f, {
+                SettingSlider(editorText("Ukuran teks panel"), masterTextSize, 9f, 16f, {
                     masterTextSize = it
                     prefs.edit().putFloat("master_text_sp", it).apply()
                 }, " sp", "Mengatur ukuran teks komentar dan informasi panel.", percentageIsFraction = false)
-                SettingSlider("Jumlah event terlihat", maxEvents, 5f, 25f, {
+                SettingSlider(editorText("Jumlah event terlihat"), maxEvents, 5f, 25f, {
                     maxEvents = it
                     prefs.edit().putInt("master_max_events", it.toInt()).apply()
                 }, " event", "Jumlah baris aktivitas yang ditampilkan sekaligus.", percentageIsFraction = false)
             }
-            Text("Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan.", color = Muted, fontSize = 9.sp)
+            Text(editorText("Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan.", EditorEnglish), color = Muted, fontSize = 9.sp)
         }
     }
 }
@@ -2684,7 +2685,7 @@ private fun OutputSettingsPanel(
                         Text(broadcastMessage, color = Muted, fontSize = 10.sp)
                     }
                     Button(onClick = if (isActive) onStopLive else onGoLive) {
-                        Text(if (isActive) "STOP LIVE" else "MULAI LIVE")
+                        Text(if (isActive) "STOP LIVE" else if (isEnglish) "START LIVE" else "MULAI LIVE")
                     }
                 }
                 Text(
@@ -2695,55 +2696,55 @@ private fun OutputSettingsPanel(
             }
         }
 
-        OutputSection("DESTINASI SIARAN", "URL dan stream key RTMP/RTMPS.") {
+        OutputSection(editorText("DESTINASI SIARAN", isEnglish), editorText("URL dan stream key RTMP/RTMPS.", isEnglish)) {
             OutlinedTextField(
                 value = rtmpUrl,
                 onValueChange = onRtmpUrlChange,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Server URL (rtmp:// atau rtmps://)") }
+                label = { Text(editorText("Server URL (rtmp:// atau rtmps://)", isEnglish)) }
             )
             OutlinedTextField(
                 value = streamKey,
                 onValueChange = onStreamKeyChange,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Stream key") },
+                label = { Text(editorText("Stream key", isEnglish)) },
                 visualTransformation = if (revealKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     TextButton(onClick = { onRevealKey(!revealKey) }) {
-                        Text(if (revealKey) "Sembunyikan" else "Tampilkan")
+                        Text(if (revealKey) (if (isEnglish) "Hide" else "Sembunyikan") else (if (isEnglish) "Show" else "Tampilkan"))
                     }
                 }
             )
             Button(onClick = onSaveRtmp, modifier = Modifier.fillMaxWidth()) {
-                Text(if (rtmpConfigSaved) "OUTPUT TERSIMPAN" else "SIMPAN OUTPUT RTMP")
+                Text(if (rtmpConfigSaved) (if (isEnglish) "OUTPUT SAVED" else "OUTPUT TERSIMPAN") else (if (isEnglish) "SAVE RTMP OUTPUT" else "SIMPAN OUTPUT RTMP"))
             }
         }
 
-        OutputSection("CAPTURE & CANVAS", "Ukuran desain overlay dan izin capture layar.") {
+        OutputSection(editorText("CAPTURE & CANVAS", isEnglish), editorText("Ukuran desain overlay dan izin capture layar.", isEnglish)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Canvas overlay", color = textColor, fontWeight = FontWeight.SemiBold)
-                    Text("$canvasWidth × $canvasHeight px", color = Muted, fontSize = 10.sp)
+                    Text(editorText("Canvas overlay", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold)
+                    Text(editorText("$canvasWidth × $canvasHeight px", isEnglish), color = Muted, fontSize = 10.sp)
                 }
                 TextButton(onClick = {
                     canvasWidthText = canvasWidth.toString()
                     canvasHeightText = canvasHeight.toString()
                     canvasDialog = true
-                }) { Text("UKURAN") }
+                }) { Text(editorText("UKURAN", isEnglish)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Capture layar", color = textColor, fontWeight = FontWeight.SemiBold)
-                    Text(if (captureReady) "Izin sesi aktif; Android meminta ulang pada sesi LIVE berikutnya." else "Android meminta izin setiap kali sesi LIVE baru dimulai.", color = Muted, fontSize = 9.sp)
+                    Text(editorText("Capture layar", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold)
+                    Text(if (captureReady) (if (isEnglish) "Session permission approved; Android will request it again for the next LIVE session." else "Izin sesi aktif; Android meminta ulang pada sesi LIVE berikutnya.") else (if (isEnglish) "Android requests screen-capture consent for every new LIVE session." else "Android meminta izin setiap kali sesi LIVE baru dimulai."), color = Muted, fontSize = 9.sp)
                 }
-                OutlinedButton(onClick = onPrepareCapture) { Text("SIAPKAN") }
+                OutlinedButton(onClick = onPrepareCapture) { Text(editorText("SIAPKAN", isEnglish)) }
             }
         }
 
-        OutputSection("VIDEO", "Profil awal yang lebih ringan untuk mengurangi panas dan putus siaran.") {
-            Text("Orientasi output", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        OutputSection(editorText("VIDEO", isEnglish), editorText("Profil awal yang lebih ringan untuk mengurangi panas dan putus siaran.", isEnglish)) {
+            Text(editorText("Orientasi output", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("Portrait", "Landscape", "Follow preset").forEach { option ->
                     FilterChip(
@@ -2753,22 +2754,22 @@ private fun OutputSettingsPanel(
                     )
                 }
             }
-            Text("Kualitas", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text(editorText("Kualitas", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("Automatic", "Light", "Heavy").forEach { mode ->
-                    FilterChip(selected = qualityMode == mode, onClick = { onQualityModeChange(mode) }, label = { Text(when(mode) { "Light" -> "Ringan"; "Heavy" -> "Tinggi"; else -> "Otomatis" }) })
+                    FilterChip(selected = qualityMode == mode, onClick = { onQualityModeChange(mode) }, label = { Text(when(mode) { "Light" -> if (isEnglish) "Light" else "Ringan"; "Heavy" -> if (isEnglish) "High" else "Tinggi"; else -> if (isEnglish) "Automatic" else "Otomatis" }) })
                 }
             }
-            Text("Resolusi output", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text(editorText("Resolusi output", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("480p", "720p", "1080p").forEach { option ->
                     FilterChip(selected = outputResolution == option, onClick = { onResolutionChange(option) }, label = { Text(option) })
                 }
             }
-            Text("FPS", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text(editorText("FPS", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("30", "60").forEach { option ->
-                    FilterChip(selected = fps == option, onClick = { onFpsChange(option) }, label = { Text("$option FPS") })
+                    FilterChip(selected = fps == option, onClick = { onFpsChange(option) }, label = { Text(editorText("$option FPS", isEnglish)) })
                 }
             }
             OutlinedTextField(
@@ -2776,38 +2777,39 @@ private fun OutputSettingsPanel(
                 onValueChange = onBitrateChange,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Bitrate (kbps)") },
+                label = { Text(editorText("Bitrate (kbps)", isEnglish)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
-            Text("Codec", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text(editorText("Codec", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("H.264", "H.265").forEach { option ->
                     FilterChip(selected = codec == option, onClick = { onCodecChange(option) }, label = { Text(option) })
                 }
             }
-            Text("Encoder", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Text(editorText("Encoder", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("Auto", "Hardware", "Software").forEach { option ->
                     FilterChip(selected = encoder == option, onClick = { onEncoderChange(option) }, label = { Text(option) })
                 }
             }
             val warnings = buildList {
-                if (outputResolution == "1080p" && fps == "60") add("1080p60 berat untuk banyak HP; mulai dengan 720p30.")
-                if (encoder == "Software") add("Software encoder dapat membuat HP cepat panas.")
-                if (codec == "H.265") add("H.265 belum didukung semua tujuan LIVE; H.264 lebih kompatibel.")
+                if (outputResolution == "1080p" && fps == "60") add(if (isEnglish) "1080p60 is demanding for many phones; start with 720p30." else "1080p60 berat untuk banyak HP; mulai dengan 720p30.")
+                if (encoder == "Software") add(if (isEnglish) "Software encoding may heat up the phone quickly." else "Software encoder dapat membuat HP cepat panas.")
+                if (codec == "H.265") add(if (isEnglish) "H.265 is not supported by every LIVE destination; H.264 is more compatible." else "H.265 belum didukung semua tujuan LIVE; H.264 lebih kompatibel.")
                 val value = bitrate.toIntOrNull() ?: 0
-                if (value > 8000) add("Bitrate di atas 8000 kbps bisa ditolak atau membebani upload.")
-                if (value in 1..999) add("Bitrate sangat rendah; kualitas video bisa turun.")
+                if (value > 8000) add(if (isEnglish) "Bitrate above 8000 kbps may be rejected or overload the upload connection." else "Bitrate di atas 8000 kbps bisa ditolak atau membebani upload.")
+                if (value in 1..999) add(if (isEnglish) "The bitrate is very low; video quality may drop." else "Bitrate sangat rendah; kualitas video bisa turun.")
             }
-            warnings.forEach { Text("• $it", color = Color(0xFFFFC16B), fontSize = 9.sp) }
+            warnings.forEach { Text(editorText("• $it", isEnglish), color = Color(0xFFFFC16B), fontSize = 9.sp) }
         }
 
-        OutputSection("AUDIO OUTPUT & MIXER", "Level musik siaran berbeda dari level monitor headphone.") {
+        OutputSection(editorText("AUDIO OUTPUT & MIXER", isEnglish), editorText("Level musik siaran berbeda dari level monitor headphone.", isEnglish)) {
             OutputAudioMixerCard()
         }
 
         DeviceRuntimePanel(language)
         NetworkSpeedTest(
+            language = language,
             onDeviceTest = onDeviceTest,
             onDeviceReport = onDeviceReport,
             onRecommendation = onRecommendation
@@ -2815,16 +2817,16 @@ private fun OutputSettingsPanel(
         if (hasNetworkRecommendation) {
             Surface(color = Color(0xFF30291D), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("SARAN PERANGKAT & JARINGAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                    Text("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", color = textColor, fontWeight = FontWeight.SemiBold)
-                    Button(onClick = onApplyRecommendation, modifier = Modifier.fillMaxWidth()) { Text("PAKAI REKOMENDASI") }
+                    Text(editorText("SARAN PERANGKAT & JARINGAN", isEnglish), color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text(editorText("$recommendedResolution • $recommendedFps FPS • $recommendedBitrate kbps", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold)
+                    Button(onClick = onApplyRecommendation, modifier = Modifier.fillMaxWidth()) { Text(editorText("PAKAI REKOMENDASI", isEnglish)) }
                 }
             }
         } else if (deviceReport.isNotEmpty()) {
-            Text("Pemindaian encoder selesai. Jalankan tes jaringan untuk mendapat rekomendasi bitrate.", color = Muted, fontSize = 9.sp)
+            Text(editorText(if (isEnglish) "Encoder scan is complete. Run the network test to get a bitrate recommendation." else "Pemindaian encoder selesai. Jalankan tes jaringan untuk mendapat rekomendasi bitrate.", isEnglish), color = Muted, fontSize = 9.sp)
         }
 
-        OutputSection("LIVE MONITOR MENGAMBANG", "Bubble untuk komentar, event, statistik, dan kontrol cepat saat membuka aplikasi lain.") {
+        OutputSection(editorText("LIVE MONITOR MENGAMBANG", isEnglish), editorText("Bubble untuk komentar, event, statistik, dan kontrol cepat saat membuka aplikasi lain.", isEnglish)) {
             FloatingMonitorSettingsCard()
         }
     }
@@ -2832,19 +2834,19 @@ private fun OutputSettingsPanel(
     if (canvasDialog) {
         AlertDialog(
             onDismissRequest = { canvasDialog = false },
-            title = { Text("Ukuran canvas overlay") },
+            title = { Text(editorText("Ukuran canvas overlay", isEnglish)) },
             text = {
                 Column {
                     OutlinedTextField(
                         canvasWidthText,
                         { canvasWidthText = it.filter(Char::isDigit).take(4) },
-                        label = { Text("Lebar (px)") },
+                        label = { Text(editorText("Lebar (px)", isEnglish)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     OutlinedTextField(
                         canvasHeightText,
                         { canvasHeightText = it.filter(Char::isDigit).take(4) },
-                        label = { Text("Tinggi (px)") },
+                        label = { Text(editorText("Tinggi (px)", isEnglish)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                 }
@@ -2857,9 +2859,9 @@ private fun OutputSettingsPanel(
                         onCanvasSizeChange(width, height)
                         canvasDialog = false
                     }
-                }) { Text("SIMPAN") }
+                }) { Text(editorText("SIMPAN", isEnglish)) }
             },
-            dismissButton = { TextButton(onClick = { canvasDialog = false }) { Text("BATAL") } },
+            dismissButton = { TextButton(onClick = { canvasDialog = false }) { Text(editorText("BATAL", isEnglish)) } },
             containerColor = Panel
         )
     }
@@ -2869,8 +2871,8 @@ private fun OutputSettingsPanel(
 private fun OutputSection(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(description, color = Muted, fontSize = 9.sp)
+            Text(editorText(title), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(editorText(description), color = Muted, fontSize = 9.sp)
             content()
         }
     }
@@ -2936,14 +2938,14 @@ private fun OutputAudioMixerCard() {
         }
     }
 
-    AudioLevelControl("Mikrofon", microphone, { microphone = it }, { applyLevel("microphone", it) }, enabled = true)
+    AudioLevelControl(editorText("Mikrofon"), microphone, { microphone = it }, { applyLevel("microphone", it) }, enabled = true)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        AudioLevelControl("Audio perangkat / game", gameAudio, { gameAudio = it }, { applyLevel("game", it) }, enabled = true)
+        AudioLevelControl(editorText("Audio perangkat / game"), gameAudio, { gameAudio = it }, { applyLevel("game", it) }, enabled = true)
     } else {
-        Text("Audio internal perangkat memerlukan Android 10 atau lebih baru.", color = Muted, fontSize = 9.sp)
+        Text(editorText("Audio internal perangkat memerlukan Android 10 atau lebih baru."), color = Muted, fontSize = 9.sp)
     }
-    AudioLevelControl("Musik ke siaran", liveMusic, { liveMusic = it }, { applyLevel("music", it) }, enabled = true)
-    AudioLevelControl("Monitor musik di HP", localMusic, { localMusic = it }, { applyLevel("monitor", it) }, enabled = true)
+    AudioLevelControl(editorText("Musik ke siaran"), liveMusic, { liveMusic = it }, { applyLevel("music", it) }, enabled = true)
+    AudioLevelControl(editorText("Monitor musik di HP"), localMusic, { localMusic = it }, { applyLevel("monitor", it) }, enabled = true)
     EventSetting("Echo cancellation", echoCancellation, "Mengurangi gema mikrofon.") {
         echoCancellation = it
         prefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
@@ -2964,7 +2966,7 @@ private fun AudioLevelControl(
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = UiText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text(editorText(label), color = UiText, fontSize = 10.sp, modifier = Modifier.weight(1f))
             Text("${(level * 100).toInt()}%", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Slider(
@@ -2984,8 +2986,8 @@ private fun MonitorSettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = UiText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(description, color = Muted, fontSize = 11.sp)
+                    Text(editorText(title), color = UiText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(editorText(description), color = Muted, fontSize = 11.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
             }
@@ -3445,7 +3447,105 @@ private val editorEnglishText = mapOf(
     "Jumlah antrean" to "Queue count",
     "lagu" to "tracks",
     "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean." to "Set how many upcoming tracks to show; 0 hides the queue.",
-    "Warna aksen player" to "Player accent color"
+    "Warna aksen player" to "Player accent color,
+    "DESTINASI SIARAN" to "STREAM DESTINATION",
+    "URL dan stream key RTMP/RTMPS." to "RTMP/RTMPS server URL and stream key.",
+    "CAPTURE & CANVAS" to "CAPTURE & CANVAS",
+    "Ukuran desain overlay dan izin capture layar." to "Overlay design size and screen-capture permission.",
+    "Ukuran canvas overlay" to "Overlay canvas size",
+    "Lebar (px)" to "Width (px)",
+    "Tinggi (px)" to "Height (px)",
+    "VIDEO" to "VIDEO",
+    "Profil awal yang lebih ringan untuk mengurangi panas dan putus siaran." to "A lighter starting profile to reduce heat and stream interruptions.",
+    "AUDIO OUTPUT & MIXER" to "AUDIO OUTPUT & MIXER",
+    "Level musik siaran berbeda dari level monitor headphone." to "Stream music level is separate from local headphone monitoring.",
+    "LIVE MONITOR MENGAMBANG" to "FLOATING LIVE MONITOR",
+    "Bubble untuk komentar, event, statistik, dan kontrol cepat saat membuka aplikasi lain." to "Bubble for comments, events, statistics, and quick controls while using other apps.",
+    "OUTPUT TERSIMPAN" to "OUTPUT SAVED",
+    "SIMPAN OUTPUT RTMP" to "SAVE RTMP OUTPUT",
+    "Sembunyikan" to "Hide",
+    "Tampilkan" to "Show",
+    "Canvas overlay" to "Overlay canvas",
+    "UKURAN" to "SIZE",
+    "Capture layar" to "Screen capture",
+    "Izin sesi aktif; Android meminta ulang pada sesi LIVE berikutnya." to "Session permission approved; Android will request it again for the next LIVE session.",
+    "Android meminta izin setiap kali sesi LIVE baru dimulai." to "Android requests screen-capture consent for every new LIVE session.",
+    "SIAPKAN" to "PREPARE",
+    "Orientasi output" to "Output orientation",
+    "Vertikal" to "Portrait",
+    "Horizontal" to "Landscape",
+    "Ikuti canvas" to "Follow canvas",
+    "Kualitas" to "Quality",
+    "Ringan" to "Light",
+    "Tinggi" to "High",
+    "Otomatis" to "Automatic",
+    "Resolusi output" to "Output resolution",
+    "Bitrate sangat rendah; kualitas video bisa turun." to "The bitrate is very low; video quality may drop.",
+    "1080p60 berat untuk banyak HP; mulai dengan 720p30." to "1080p60 is demanding for many phones; start with 720p30.",
+    "Software encoder dapat membuat HP cepat panas." to "Software encoding may heat up the phone quickly.",
+    "H.265 belum didukung semua tujuan LIVE; H.264 lebih kompatibel." to "H.265 is not supported by every LIVE destination; H.264 is more compatible.",
+    "Bitrate di atas 8000 kbps bisa ditolak atau membebani upload." to "Bitrate above 8000 kbps may be rejected or overload the upload connection.",
+    "SARAN PERANGKAT & JARINGAN" to "DEVICE & NETWORK RECOMMENDATION",
+    "PAKAI REKOMENDASI" to "APPLY RECOMMENDATION",
+    "Pemindaian encoder selesai. Jalankan tes jaringan untuk mendapat rekomendasi bitrate." to "Encoder scan is complete. Run the network test to get a bitrate recommendation.",
+    "FLOATING MONITOR & LIVE BUBBLE" to "FLOATING MONITOR & LIVE BUBBLE",
+    "Atur tampilan monitor yang muncul di atas aplikasi saat LIVE. Perubahan disimpan di HP dan diterapkan saat monitor diperbarui atau dibuka kembali." to "Configure the monitor shown over other apps during LIVE. Changes are saved on this phone and applied when the monitor is refreshed or reopened.",
+    "LIVE PREVIEW • SIMULASI" to "LIVE PREVIEW • SIMULATION",
+    "Komentar • @viewer: Halo bre!" to "Comment • @viewer: Hello!",
+    "Gift • @viewer mengirim Rose" to "Gift • @viewer sent a Rose",
+    "Follow • @viewer mengikuti" to "Follow • @viewer followed",
+    "Popup event disembunyikan" to "Event popups are hidden",
+    "Komentar masuk: Halo, suaranya jelas!" to "Incoming comment: Hello, audio sounds clear!",
+    "Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan." to "Preview based on these settings. This is not a real LIVE event.",
+    "Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan." to "Panel size can also be adjusted with the ↘ handle. These settings define its initial size and appearance.",
+    "Gelembung LIVE" to "LIVE bubble",
+    "Ukuran dan keterlihatan ikon GEOZEN yang mengambang." to "Size and visibility of the floating GEOZEN icon.",
+    "Ukuran gelembung" to "Bubble size",
+    "Atur besar kecil ikon LIVE." to "Set the size of the LIVE icon.",
+    "Opacity saat diam" to "Idle opacity",
+    "Saat tidak disentuh, gelembung meredup sesuai nilai ini." to "The bubble dims to this level when it is not being touched.",
+    "Notifikasi komentar, gift & follow" to "Comment, gift & follow notifications",
+    "Popup singkat yang muncul dekat gelembung saat event diterima." to "Short popups shown beside the bubble when an event arrives.",
+    "Tampilkan popup event" to "Show event popups",
+    "Matikan jika tidak ingin notifikasi kecil muncul di layar." to "Turn this off to hide small on-screen notifications.",
+    "Popup komentar" to "Comment popup",
+    "Tampilkan pemberitahuan saat komentar masuk." to "Show a notification when a comment arrives.",
+    "Popup gift" to "Gift popup",
+    "Tampilkan pemberitahuan saat penonton mengirim gift." to "Show a notification when a viewer sends a gift.",
+    "Popup follow" to "Follow popup",
+    "Tampilkan pemberitahuan saat ada follower baru." to "Show a notification when a new follower arrives.",
+    "Lama tampil" to "Display duration",
+    "Berapa lama popup bertahan sebelum menghilang." to "How long a popup stays visible before it disappears.",
+    "Lebar popup" to "Popup width",
+    "Lebar lebih besar menampilkan teks event lebih banyak." to "A wider popup shows more event text.",
+    "Ukuran teks popup" to "Popup text size",
+    "Besarkan teks agar komentar dan detail gift lebih mudah dibaca." to "Increase the text size to make comments and gift details easier to read.",
+    "Kejelasan popup" to "Popup opacity",
+    "Mengatur transparansi keseluruhan popup." to "Controls the transparency of the entire popup.",
+    "Kekuatan latar popup" to "Popup background strength",
+    "Latar lebih pekat membuat tulisan lebih kontras." to "A stronger background improves text contrast.",
+    "Panel master LIVE" to "LIVE master panel",
+    "Atur ukuran awal, transparansi, kepadatan, dan keterbacaan panel utama." to "Set the main panel's initial size, opacity, density, and readability.",
+    "Lebar panel" to "Panel width",
+    "Ukuran awal panel; tetap bisa diubah manual dengan pegangan sudut." to "Initial panel width; it can still be resized manually with the corner handle.",
+    "Tinggi panel" to "Panel height",
+    "Ukuran awal panel master." to "Initial size of the master panel.",
+    "Opacity panel" to "Panel opacity",
+    "Mengatur kekuatan latar panel." to "Controls panel background opacity.",
+    "Ukuran teks panel" to "Panel text size",
+    "Mengatur ukuran teks komentar dan informasi panel." to "Controls the size of comments and panel information.",
+    "Jumlah event terlihat" to "Visible event count",
+    "Jumlah baris aktivitas yang ditampilkan sekaligus." to "Number of activity rows shown at once.",
+    "Tes performa & kompatibilitas" to "Performance & compatibility test",
+    "Tes upload selesai. Rekomendasi memakai 65% upload sebagai cadangan." to "Upload test complete. The recommendation reserves 35% of measured upload as headroom.",
+    "Gagal menerapkan level audio: " to "Failed to apply audio level: ",
+    "Audio internal perangkat memerlukan Android 10 atau lebih baru." to "Device audio capture requires Android 10 or later.",
+    "Mikrofon" to "Microphone",
+    "Audio perangkat / game" to "Device / game audio",
+    "Musik ke siaran" to "Music to stream",
+    "Monitor musik di HP" to "Local music monitor",
+    "Mengurangi gema mikrofon." to "Reduces microphone echo.",
+    "Mengurangi suara latar mikrofon." to "Reduces microphone background noise.""
 )
 
 @OptIn(ExperimentalFoundationApi::class)
