@@ -2,6 +2,7 @@ package com.geozen.live
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -28,6 +29,8 @@ import androidx.lifecycle.LifecycleRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import java.net.URL
+import java.util.concurrent.Executors
 
 internal fun setWebSourceTransparentBackground(webView: WebView, enabled: Boolean) {
     val background = JSONObject.quote(if (enabled) "transparent" else "")
@@ -56,6 +59,8 @@ internal class OverlayCanvasRenderer(
 ) : FrameLayout(context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val imageExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "geozen-overlay-images").apply { isDaemon = true } }
+    private val remoteImageRequests = mutableSetOf<String>()
     private val webViews = mutableListOf<WebView>()
     private val cameraBindings = mutableListOf<Pair<ProcessCameraProvider, Preview>>()
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
@@ -132,12 +137,16 @@ internal class OverlayCanvasRenderer(
                     .ifBlank { "GEOZEN • RUNNING TEXT" }
             )
             "Image / Logo" -> {
-                if (!detail.startsWith("content://") && !detail.startsWith("data:image/", ignoreCase = true)) {
-                    return placeholder("IMAGE / LOGO")
-                }
                 OverlayImageView(context).apply {
-                    if (detail.startsWith("data:image/", ignoreCase = true)) loadDataUri(detail)
-                    else load(Uri.parse(detail))
+                    if (detail.startsWith("data:image/", ignoreCase = true)) {
+                        loadDataUri(detail)
+                    } else if (detail.startsWith("content://", ignoreCase = true)) {
+                        load(Uri.parse(detail))
+                    } else if (isValidHttpsSourceUrl(detail)) {
+                        loadRemoteImage(detail, this)
+                    } else {
+                        return placeholder("IMAGE / LOGO")
+                    }
                     scaleType = when (layer.optString("imageFit", "Fit").trim().lowercase()) {
                         // Fill stretches the full image into the layer bounds; Crop preserves
                         // aspect ratio while filling the bounds and clipping the excess.
@@ -354,10 +363,10 @@ internal class OverlayCanvasRenderer(
 
     private fun layerBackground(layer: JSONObject): GradientDrawable {
         val start = parseColor(layer.optString("backgroundColor", "#101827"), Color.rgb(16, 24, 39))
-        val end = if (layer.optString("type") == "Shape / Panel" && layer.optString("imageFit") != "Gradient") {
-            start
-        } else {
+        val end = if (layer.optString("type") == "Shape / Panel" && layer.optString("imageFit") == "Gradient") {
             parseColor(layer.optString("gradientEndColor", "#26364D"), start)
+        } else {
+            start
         }
         val borderWidth = layer.optDouble("borderWidth", 0.0).toFloat().coerceIn(0f, 16f)
         val borderColor = parseColor(layer.optString("borderColor", "#E0B15A"), Color.rgb(224, 177, 90))
@@ -529,6 +538,8 @@ internal class OverlayCanvasRenderer(
         runningTextAnimators.forEach { runCatching { it.cancel() } }
         runningTextAnimators.clear()
         webViews.forEach { runCatching { it.stopLoading(); it.destroy() } }
+        imageExecutor.shutdownNow()
+        remoteImageRequests.clear()
         webViews.clear()
         cameraBindings.groupBy({ it.first }, { it.second }).forEach { (provider, useCases) ->
             runCatching { provider.unbind(*useCases.toTypedArray()) }
@@ -539,6 +550,44 @@ internal class OverlayCanvasRenderer(
         liveAlertViews.clear()
         musicViews.clear()
         removeAllViews()
+    }
+
+    private fun loadRemoteImage(url: String, target: OverlayImageView) {
+        if (!isValidHttpsSourceUrl(url) || !remoteImageRequests.add(url)) return
+        imageExecutor.execute {
+            val bitmap = runCatching {
+                val connection = URL(url).openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 8000
+                connection.readTimeout = 12000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("Accept", "image/*")
+                connection.connect()
+                try {
+                    if (connection.responseCode !in 200..299) return@runCatching null
+                    val type = connection.contentType.orEmpty().lowercase()
+                    if (!type.startsWith("image/")) return@runCatching null
+                    connection.inputStream.use { stream ->
+                        val bytes = stream.readBytes()
+                        if (bytes.isEmpty() || bytes.size > 12 * 1024 * 1024) return@runCatching null
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                        var sample = 1
+                        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 2048) sample *= 2
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                        })
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+            mainHandler.post {
+                if (bitmap != null && target.parent != null) target.setImageBitmap(bitmap)
+                remoteImageRequests.remove(url)
+            }
+        }
     }
 
     private fun parseColor(value: String, fallback: Int): Int =
