@@ -1190,7 +1190,7 @@ private fun GeoApp(
         }
     }
     fun stopLiveFlow() {
-        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_HIDE))
+        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_STOP))
         context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
         broadcastStatus = "stopping"
         broadcastMessage = "Menghentikan siaran…"
