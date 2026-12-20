@@ -1823,7 +1823,8 @@ private fun GeoApp(
                                 layers.add(index + 1, duplicate)
                                 selected = duplicate.id
                             }
-                        }
+                        },
+                        language = selectedLanguage
                     )
                     "Songs" -> SongRequestScreen(
                         language = selectedLanguage,
@@ -3267,6 +3268,148 @@ private fun SongRequestScreen(
     }
 }
 
+private var EditorEnglish by mutableStateOf(false)
+private fun editorText(value: String, english: Boolean = EditorEnglish): String = if (english) editorEnglishText[value] ?: value else value
+private val editorEnglishText = mapOf(
+    "Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya." to "Choose a preset to edit. Long-press a card for more actions.",
+    "TOTAL PRESET" to "TOTAL PRESETS",
+    "OUTPUT LIVE" to "LIVE OUTPUT",
+    "JADIKAN OUTPUT LIVE" to "SET AS LIVE OUTPUT",
+    "SIMPAN" to "SAVE",
+    "Sumber" to "Sources",
+    "Tutup" to "Close",
+    "Belum ada layer. Tekan + untuk menambahkan." to "No layers yet. Tap + to add one.",
+    "Pilih layer dari tab Layers." to "Select a layer from the Layers tab.",
+    "Masukkan URL HTTPS yang valid dan memiliki host." to "Enter a valid HTTPS URL with a host.",
+    "Muat ulang preview" to "Reload preview",
+    "Buka di browser" to "Open in browser",
+    "Tengah horizontal" to "Center horizontally",
+    "Tengah vertikal" to "Center vertically",
+    "Posisikan di tengah canvas" to "Center on canvas",
+    "Contoh format warna: #FFFFFF untuk putih atau #E0B15A untuk amber." to "Color format example: #FFFFFF for white or #E0B15A for amber.",
+    "Pemisah antarbaris" to "Line separator",
+    "Tekan Enter untuk membuat baris baru. Setiap baris akan digabung dengan pemisah ini saat berjalan; teks tidak digandakan." to "Press Enter to add a new line. Lines are joined with this separator while scrolling; text is not duplicated.",
+    "Template pesan alert" to "Alert message template",
+    "Variabel template: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Isi variabel mengikuti data yang dikirim sumber event." to "Template variables: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Values come from the connected event source.",
+    "Alert suara belum didukung; GEOZEN hanya menampilkan alert visual." to "Audio alerts are not supported yet; GEOZEN currently displays visual alerts only.",
+    "Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia." to "Home test buttons send simulated events to the preview layer, not real TikTok events. Real-time events require a valid connected event source.",
+    "WebView menjalankan JavaScript dan DOM storage. Link overlay bisa berisi token privat—jangan dibagikan." to "WebView runs JavaScript and DOM storage. Overlay links may contain private tokens; do not share them.",
+    "Sumber ini mengambil seluruh layar perangkat melalui MediaProjection Android. Tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung." to "This source captures the full device screen through Android MediaProjection. App selection and per-game cropping are not available. The preview is illustrative, not a live capture image.",
+    "Izinkan / perbarui izin capture" to "Grant / refresh capture permission",
+    "Warna border (HEX)" to "Border color (HEX)",
+    "Informasi lagu diambil dari pemutar GEOZEN dan antrean yang aktif." to "Song details come from the GEOZEN player and active queue.",
+    "Tempel URL overlay HTTPS dari SociaBuzz atau layanan widget lain." to "Paste an HTTPS overlay URL from SociaBuzz or another widget service.",
+    "Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini." to "Built-in GEOZEN templates • editable after adding. Third-party online templates are not imported in this version.",
+    "elemen" to "elements",
+    "Pakai" to "Apply",
+    "Tambah ke overlay" to "Add to overlay",
+    "Pilih sumber, lalu atur posisi dan tampilannya di canvas." to "Choose a source, then set its position and appearance on the canvas.",
+    "Konten" to "Content",
+    "Atur isi utama overlay yang sedang dipilih." to "Edit the primary content of the selected overlay.",
+    "Posisi & Ukuran" to "Position & Size",
+    "Atur letak dan ukuran elemen pada canvas output. Nilai memakai persentase canvas, bukan ukuran layar HP." to "Set the element position and size on the output canvas. Values are percentages of the canvas, not the phone screen.",
+    "Tipografi" to "Typography",
+    "Pengaturan khusus teks agar mudah dibaca di siaran." to "Text styling controls to keep stream text readable.",
+    "Tampilan Teks" to "Text Appearance",
+    "Atur gaya tulisan yang berjalan di layar." to "Set the appearance of scrolling text.",
+    "Gerakan" to "Motion",
+    "Atur arah dan kecepatan pergerakan tulisan." to "Set scrolling direction and speed.",
+    "Jenis Event" to "Event Types",
+    "Pilih event yang boleh memicu alert. Event asli hanya tersedia jika integrasi resmi mengirim datanya." to "Choose which events trigger alerts. Real events are available only when an authorized integration sends them.",
+    "Animasi & Durasi" to "Animation & Duration",
+    "Atur bagaimana alert muncul, bertahan, lalu menghilang." to "Set how an alert appears, stays visible, and disappears.",
+    "Sumber Web" to "Web Source",
+    "Tempel URL overlay dari SociaBuzz, Streamlabs, StreamElements, atau widget HTTPS lain." to "Paste an overlay URL from SociaBuzz, Streamlabs, StreamElements, or another HTTPS widget.",
+    "Sumber Capture" to "Capture Source",
+    "Screen Capture adalah sumber dasar output dan tidak bisa dipindah atau diubah ukurannya." to "Screen Capture is the base output source and cannot be moved or resized.",
+    "Tampilan Panel" to "Panel Appearance",
+    "Buat panel untuk lower-third, label, atau latar informasi." to "Create a panel for lower thirds, labels, or information backgrounds.",
+    "Gambar / Logo" to "Image / Logo",
+    "Pilih file gambar, lalu atur tampilannya." to "Choose an image file, then adjust its appearance.",
+    "Atur tampilan judul dan artis lagu." to "Set how the track title and artist are displayed.",
+    "Ukuran teks" to "Text size",
+    "Mengubah tinggi huruf running text." to "Changes the height of the scrolling text.",
+    "Ukuran huruf pada canvas output." to "Text size on the output canvas.",
+    "Warna teks" to "Text color",
+    "Jenis font" to "Font family",
+    "Pilih karakter huruf." to "Choose the font style.",
+    "Perataan" to "Alignment",
+    "Kiri" to "Left",
+    "Tengah" to "Center",
+    "Kanan" to "Right",
+    "Atur posisi teks di dalam kotak." to "Set text alignment inside its box.",
+    "Teks tebal" to "Bold text",
+    "Gunakan ketebalan huruf lebih kuat." to "Use a heavier font weight.",
+    "Outline" to "Outline",
+    "Tambahkan garis tepi agar huruf terbaca." to "Add an outline to improve readability.",
+    "Bayangan" to "Shadow",
+    "Tambahkan bayangan di belakang teks." to "Add a shadow behind the text.",
+    "Tebalkan tulisan berjalan." to "Use a heavier font weight for scrolling text.",
+    "Kecepatan" to "Speed",
+    "Nilai lebih tinggi membuat tulisan bergerak lebih cepat." to "Higher values move the text faster.",
+    "Arah gerak" to "Motion direction",
+    "Kiri ke kanan" to "Left to right",
+    "Kanan ke kiri" to "Right to left",
+    "Atas ke bawah" to "Top to bottom",
+    "Bawah ke atas" to "Bottom to top",
+    "Diam" to "Stationary",
+    "Pilih jalur gerak tulisan." to "Choose the text movement direction.",
+    "Animasi masuk" to "Entrance animation",
+    "Efek saat alert pertama kali tampil." to "Effect used when the alert first appears.",
+    "Animasi keluar" to "Exit animation",
+    "Efek saat alert selesai ditampilkan." to "Effect used when the alert disappears.",
+    "Gift / Coins" to "Gift / Coins",
+    "Tampilkan alert saat penonton mengirim gift." to "Show an alert when a viewer sends a gift.",
+    "Follower baru" to "New follower",
+    "Tampilkan alert saat ada pengikut baru." to "Show an alert when someone follows.",
+    "Tampilkan alert untuk event like jika sumber data mendukungnya." to "Show an alert for likes when supported by the event source.",
+    "Tampilkan alert saat LIVE dibagikan jika sumber data mendukungnya." to "Show an alert when the LIVE is shared, if supported by the event source.",
+    "Tampilkan komentar yang diterima dari integrasi." to "Show comments received from the integration.",
+    "Penonton baru masuk ke ruang LIVE." to "A new viewer enters the LIVE room.",
+    "Gift streak / combo selesai" to "Gift streak / combo completed",
+    "Alert saat rangkaian gift selesai; butuh data combo dari sumber event." to "Alert when a gift combo ends; requires combo data from the event source.",
+    "Alert langganan jika fitur dan data subscription tersedia." to "Subscription alert when the feature and data are available.",
+    "Pertanyaan LIVE" to "LIVE question",
+    "Alert saat penonton mengirim pertanyaan LIVE." to "Alert when a viewer submits a LIVE question.",
+    "Alert saat penonton mengirim emote atau stiker." to "Alert when a viewer sends an emote or sticker.",
+    "Goal / Target" to "Goal / Target",
+    "Alert saat progres target LIVE berubah." to "Alert when LIVE goal progress changes.",
+    "Alert level atau badge jika sumber event menyediakan datanya." to "Level or badge alert when event data is available.",
+    "Alert saat event battle/PK tersedia dari sumber event." to "Alert when battle/PK events are available from the event source.",
+    "Durasi tampil" to "Display duration",
+    "Lama alert terlihat sebelum ditutup." to "How long the alert stays visible before closing.",
+    "Minimum gift" to "Minimum gift",
+    "Filter hanya berlaku bila nilai gift tersedia." to "The filter applies only when gift value data is available.",
+    "Latar transparan" to "Transparent background",
+    "Aktifkan untuk alert overlay; matikan jika halaman memang perlu latar sendiri." to "Enable for overlay alerts; disable if the page needs its own background.",
+    "Warna utama" to "Main color",
+    "Warna aksen" to "Accent color",
+    "Warna border" to "Border color",
+    "Sudut panel" to "Panel corner radius",
+    "Atur seberapa bulat sudut panel." to "Set how rounded the panel corners are.",
+    "Ketebalan border" to "Border thickness",
+    "0 menonaktifkan border." to "0 disables the border.",
+    "Sudut membulat" to "Corner radius",
+    "Radius sudut gambar." to "Image corner radius.",
+    "0 menonaktifkan bingkai." to "0 disables the frame.",
+    "Mode gambar" to "Image mode",
+    "Fit menampilkan seluruh gambar; Fill memenuhi area dan bisa memotong." to "Fit shows the whole image; Fill occupies the area and may crop.",
+    "Tampilkan cover" to "Show cover",
+    "Artwork lagu jika metadata menyediakannya." to "Track artwork when metadata provides it.",
+    "Tampilkan judul" to "Show title",
+    "Judul lagu yang sedang diputar." to "Title of the currently playing track.",
+    "Tampilkan artis" to "Show artist",
+    "Nama artis lagu." to "Track artist name.",
+    "Tampilkan peminta" to "Show requester",
+    "Nama viewer yang meminta lagu jika tersedia." to "Name of the viewer who requested the track, if available.",
+    "Tampilkan progres" to "Show progress",
+    "Bar progres visual; posisi aktual memerlukan data pemutar." to "Visual progress bar; actual position requires player data.",
+    "Jumlah antrean" to "Queue count",
+    "lagu" to "tracks",
+    "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean." to "Set how many upcoming tracks to show; 0 hides the queue.",
+    "Warna aksen player" to "Player accent color"
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Editor(
@@ -3280,8 +3423,10 @@ private fun Editor(
     onApplyTemplate: (String, List<String>) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
     toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit,
-    duplicateLayer: (Int) -> Unit
+    duplicateLayer: (Int) -> Unit,
+    language: String
 ) {
+    val en = language == "en"
     val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     var editorTab by remember { mutableStateOf("Canvas") }
@@ -3339,7 +3484,10 @@ private fun Editor(
             onRestore(redoStack.removeAt(redoStack.lastIndex))
         }
     }
-    SideEffect { onImmersiveChange(editing) }
+    SideEffect {
+        onImmersiveChange(editing)
+        EditorEnglish = en
+    }
     BackHandler(enabled = true) {
         if (editing) editing = false else onBack()
     }
@@ -3348,11 +3496,11 @@ private fun Editor(
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Overlay presets", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", color = Muted, fontSize = 11.sp)
+                    Text(editorText("Overlay presets", en), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(editorText("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", en), color = Muted, fontSize = 11.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(onClick = { templateDialog = true }) { Icon(Icons.Default.Apps, null); Spacer(Modifier.width(5.dp)); Text("Library", fontSize = 11.sp) }
+                    FilledTonalButton(onClick = { templateDialog = true }) { Icon(Icons.Default.Apps, null); Spacer(Modifier.width(5.dp)); Text(editorText("Library", en), fontSize = 11.sp) }
                     FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
                 }
             }
@@ -3360,17 +3508,17 @@ private fun Editor(
             Surface(color = Panel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("TOTAL PRESET", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        Text("${presets.size}", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(editorText("TOTAL PRESET", en), color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(editorText("${presets.size}", en), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.width(1.dp).height(28.dp).background(Color(0xFF30394A)))
                     Column(Modifier.weight(1f)) {
-                        Text("ACTIVE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(editorText("ACTIVE", en), color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         Text(presets.getOrNull(activePresetIndex)?.name ?: "—", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     Box(Modifier.width(1.dp).height(28.dp).background(Color(0xFF30394A)))
                     Column(Modifier.weight(1f)) {
-                        Text("OUTPUT LIVE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(editorText("OUTPUT LIVE", en), color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         Text(presets.getOrNull(outputPresetIndex)?.name ?: "—", color = Color(0xFF80D6A2), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
@@ -3397,15 +3545,15 @@ private fun Editor(
                                                     Text(when (layer.type) { "Text" -> "TXT"; "Browser Source" -> "WEB"; "Screen Capture", "Game Capture" -> "LIVE"; "Shape / Panel" -> "SHAPE"; else -> "OBJ" }, color = Color.White, fontSize = 5.sp, maxLines = 1)
                                                 }
                                             }
-                                            if (preset.layers.isEmpty()) Text("EMPTY", color = Muted, fontSize = 6.sp, modifier = Modifier.align(Alignment.Center))
+                                            if (preset.layers.isEmpty()) Text(editorText("EMPTY", en), color = Muted, fontSize = 6.sp, modifier = Modifier.align(Alignment.Center))
                                         }
                                     }
                                     Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-                                    Text("${preset.width} × ${preset.height} px", color = Muted, fontSize = 9.sp)
-                                    Text("${preset.layers.size} overlay elements", color = Muted, fontSize = 9.sp)
+                                    Text(editorText("${preset.width} × ${preset.height} px", en), color = Muted, fontSize = 9.sp)
+                                    Text(editorText("${preset.layers.size} overlay elements", en), color = Muted, fontSize = 9.sp)
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        if (i == activePresetIndex) Text("EDITING", color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                        if (i == outputPresetIndex) Text("OUTPUT", color = Color(0xFF70D6A3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        if (i == activePresetIndex) Text(editorText("EDITING", en), color = Accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                        if (i == outputPresetIndex) Text(editorText("OUTPUT", en), color = Color(0xFF70D6A3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                     }
                                     TextButton(
                                         onClick = { onSetOutputPreset(i) },
@@ -3441,7 +3589,7 @@ private fun Editor(
                 val cw = canvasWidth
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
-                    Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
+                    Text(editorText("$width × $height", en), color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
                     (layers.filter { it.type == "Screen Capture" || it.type == "Game Capture" } +
                         layers.filterNot { it.type == "Screen Capture" || it.type == "Game Capture" })
                         .forEach { layer -> if (layer.visible || layer.type == "Screen Capture" || layer.type == "Game Capture") {
@@ -3644,7 +3792,7 @@ private fun Editor(
                     }
                     if (showVerticalCenterGuide) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp).background(Color(0xFFFFC857)))
                     if (showHorizontalCenterGuide) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(Color(0xFFFFC857)))
-                    if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
+                    if (layers.isEmpty()) Text(editorText("Tap + to add overlay elements", en), color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
 
@@ -3659,12 +3807,12 @@ private fun Editor(
                         IconButton(onClick = { editing = false }) { Icon(Icons.Default.ArrowBack, "Kembali ke preset", tint = Color.White) }
                         Column(Modifier.weight(1f)) {
                             Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text("Canvas output • $width × $height", color = Muted, fontSize = 9.sp)
+                            Text(editorText("Canvas output • $width × $height", en), color = Muted, fontSize = 9.sp)
                         }
                         TextButton(onClick = { onSave(); saveStatus = "Preset berhasil disimpan di perangkat." }) {
                             Icon(Icons.Default.Save, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("SIMPAN", fontSize = 9.sp)
+                            Text(editorText("SIMPAN", en), fontSize = 9.sp)
                         }
                     }
                     Row(
@@ -3680,12 +3828,12 @@ private fun Editor(
                         FilledTonalButton(onClick = { checkpoint(); addDialog = true }) {
                             Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Sumber", fontSize = 10.sp)
+                            Text(editorText("Sumber", en), fontSize = 10.sp)
                         }
                         TextButton(onClick = { showSafeGuides = !showSafeGuides }) {
                             Icon(Icons.Default.GridOn, null, tint = if (showSafeGuides) Accent else Muted, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Grid", color = if (showSafeGuides) Accent else Muted, fontSize = 10.sp)
+                            Text(editorText("Grid", en), color = if (showSafeGuides) Accent else Muted, fontSize = 10.sp)
                         }
                         IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) {
                             Icon(Icons.Default.AspectRatio, "Ukuran canvas", tint = Accent)
@@ -3704,7 +3852,7 @@ private fun Editor(
                             IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
                                 Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
                             }
-                            TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text("Tutup") }
+                            TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text(editorText("Tutup", en)) }
                         }
                         if (!layerPanelMinimized && editorTab == "Layers") {
                             layers.forEachIndexed { i, layer ->
@@ -3728,10 +3876,10 @@ private fun Editor(
                                     }
                                 }
                             }
-                            if (layers.isEmpty()) Text("Belum ada layer. Tekan + untuk menambahkan.", color = Muted, fontSize = 10.sp)
+                            if (layers.isEmpty()) Text(editorText("Belum ada layer. Tekan + untuk menambahkan.", en), color = Muted, fontSize = 10.sp)
                         } else if (!layerPanelMinimized) {
                             val item = layers.firstOrNull { it.id == selected }
-                            if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
+                            if (item == null) Text(editorText("Pilih layer dari tab Layers.", en), color = Muted, fontSize = 10.sp)
                             else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -3757,7 +3905,7 @@ private fun Editor(
                                             modifier = Modifier.fillMaxWidth(), singleLine = item.type != "Text" && item.type != "Running Text",
                                             isError = invalidBrowserUrl,
                                             supportingText = if (invalidBrowserUrl) {
-                                                { Text("Masukkan URL HTTPS yang valid dan memiliki host.") }
+                                                { Text(editorText("Masukkan URL HTTPS yang valid dan memiliki host.", en)) }
                                             } else null)
                                         if (item.type == "Browser Source") {
                                             Row(
@@ -3776,7 +3924,7 @@ private fun Editor(
                                                 ) {
                                                     Icon(Icons.Default.Refresh, null, modifier = Modifier.size(14.dp))
                                                     Spacer(Modifier.width(5.dp))
-                                                    Text("Muat ulang preview", fontSize = 10.sp)
+                                                    Text(editorText("Muat ulang preview", en), fontSize = 10.sp)
                                                 }
                                                 OutlinedButton(
                                                     onClick = {
@@ -3794,7 +3942,7 @@ private fun Editor(
                                                 ) {
                                                     Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(14.dp))
                                                     Spacer(Modifier.width(5.dp))
-                                                    Text("Buka di browser", fontSize = 10.sp)
+                                                    Text(editorText("Buka di browser", en), fontSize = 10.sp)
                                                 }
                                             }
                                             Text(
@@ -3817,11 +3965,11 @@ private fun Editor(
                                     SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%", "Atur tingkat transparansi elemen.")
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text("Tengah horizontal", fontSize = 9.sp) }
-                                    OutlinedButton(onClick = { checkpoint(); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text("Tengah vertikal", fontSize = 9.sp) }
+                                    OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text(editorText("Tengah horizontal", en), fontSize = 9.sp) }
+                                    OutlinedButton(onClick = { checkpoint(); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text(editorText("Tengah vertikal", en), fontSize = 9.sp) }
                                 }
                                 OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Default.CenterFocusStrong, null); Spacer(Modifier.width(6.dp)); Text("Posisikan di tengah canvas")
+                                    Icon(Icons.Default.CenterFocusStrong, null); Spacer(Modifier.width(6.dp)); Text(editorText("Posisikan di tengah canvas", en))
                                 }
                                 when (item.type) {
                                     "Text" -> {
@@ -3833,7 +3981,7 @@ private fun Editor(
                                             EventSetting("Teks tebal", item.textBold, "Gunakan ketebalan huruf lebih kuat.") { item.textBold = it }
                                             EventSetting("Outline", item.textOutline, "Tambahkan garis tepi agar huruf terbaca.") { item.textOutline = it }
                                             EventSetting("Bayangan", item.textShadow, "Tambahkan bayangan di belakang teks.") { item.textShadow = it }
-                                            Text("Contoh format warna: #FFFFFF untuk putih atau #E0B15A untuk amber.", color = Muted, fontSize = 9.sp)
+                                            Text(editorText("Contoh format warna: #FFFFFF untuk putih atau #E0B15A untuk amber.", en), color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Running Text" -> {
@@ -3842,8 +3990,8 @@ private fun Editor(
                                             ColorPaletteSetting("Warna teks", item.textColor) { item.textColor = it }
                                             ChoiceSetting("Jenis font", item.fontFamily, listOf("Default", "Serif", "Monospace", "Sans Serif"), "Pilih karakter huruf.") { item.fontFamily = it }
                                             EventSetting("Teks tebal", item.textBold, "Tebalkan tulisan berjalan.") { item.textBold = it }
-                                            OutlinedTextField(item.marqueeSeparator, { item.marqueeSeparator = it }, label = { Text("Pemisah antarbaris") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                            Text("Tekan Enter untuk membuat baris baru. Setiap baris akan digabung dengan pemisah ini saat berjalan; teks tidak digandakan.", color = Muted, fontSize = 9.sp)
+                                            OutlinedTextField(item.marqueeSeparator, { item.marqueeSeparator = it }, label = { Text(editorText("Pemisah antarbaris", en)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            Text(editorText("Tekan Enter untuk membuat baris baru. Setiap baris akan digabung dengan pemisah ini saat berjalan; teks tidak digandakan.", en), color = Muted, fontSize = 9.sp)
                                         }
                                         OverlaySettingsGroup("Gerakan", "Atur arah dan kecepatan pergerakan tulisan.") {
                                             SettingSlider("Kecepatan", item.scrollSpeed, 1f, 100f, { item.scrollSpeed = it }, "%", "Nilai lebih tinggi membuat tulisan bergerak lebih cepat.", percentageIsFraction = false)
@@ -3871,11 +4019,11 @@ private fun Editor(
                                             ChoiceSetting("Animasi keluar", item.exitAnimation, listOf("Fade", "Slide", "Scale"), "Efek saat alert selesai ditampilkan.") { item.exitAnimation = it }
                                             SettingSlider("Durasi tampil", item.durationSeconds, 1f, 30f, { item.durationSeconds = it }, "s", "Lama alert terlihat sebelum ditutup.")
                                         }
-                                        OutlinedTextField(item.alertMessageTemplate, { item.alertMessageTemplate = it }, label = { Text("Template pesan alert") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                                        Text("Variabel template: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Isi variabel mengikuti data yang dikirim sumber event.", color = Muted, fontSize = 9.sp)
+                                        OutlinedTextField(item.alertMessageTemplate, { item.alertMessageTemplate = it }, label = { Text(editorText("Template pesan alert", en)) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                                        Text(editorText("Variabel template: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Isi variabel mengikuti data yang dikirim sumber event.", en), color = Muted, fontSize = 9.sp)
                                         SettingSlider("Minimum gift", item.minimumGiftValue, 1f, 10000f, { item.minimumGiftValue = it }, "coins", "Filter hanya berlaku bila nilai gift tersedia.")
-                                        Text("Alert suara belum didukung; GEOZEN hanya menampilkan alert visual.", color = Muted, fontSize = 9.sp)
-                                        Text("Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia.", color = Muted, fontSize = 9.sp)
+                                        Text(editorText("Alert suara belum didukung; GEOZEN hanya menampilkan alert visual.", en), color = Muted, fontSize = 9.sp)
+                                        Text(editorText("Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia.", en), color = Muted, fontSize = 9.sp)
                                     }
                                     "Browser Source" -> {
                                         OverlaySettingsGroup("Sumber Web", "Tempel URL overlay dari SociaBuzz, Streamlabs, StreamElements, atau widget HTTPS lain.") {
@@ -3889,16 +4037,16 @@ private fun Editor(
                                             ) {
                                                 Icon(Icons.Default.Refresh, null)
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Muat ulang preview")
+                                                Text(editorText("Muat ulang preview", en))
                                             }
-                                            Text("WebView menjalankan JavaScript dan DOM storage. Link overlay bisa berisi token privat—jangan dibagikan.", color = Muted, fontSize = 9.sp)
+                                            Text(editorText("WebView menjalankan JavaScript dan DOM storage. Link overlay bisa berisi token privat—jangan dibagikan.", en), color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Screen Capture", "Game Capture" -> {
                                         OverlaySettingsGroup("Sumber Capture", "Screen Capture adalah sumber dasar output dan tidak bisa dipindah atau diubah ukurannya.") {
-                                            Text("Sumber ini mengambil seluruh layar perangkat melalui MediaProjection Android. Tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung.", color = Muted, fontSize = 9.sp)
+                                            Text(editorText("Sumber ini mengambil seluruh layar perangkat melalui MediaProjection Android. Tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung.", en), color = Muted, fontSize = 9.sp)
                                         }
-                                        Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) { Text("Izinkan / perbarui izin capture") }
+                                        Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) { Text(editorText("Izinkan / perbarui izin capture", en)) }
                                     }
                                     "Shape / Panel" -> {
                                         OverlaySettingsGroup("Tampilan Panel", "Buat panel untuk lower-third, label, atau latar informasi.") {
@@ -3919,7 +4067,7 @@ private fun Editor(
                                             ChoiceSetting("Mode gambar", item.imageFit, listOf("Fit", "Fill", "Crop"), "Fit menampilkan seluruh gambar; Fill memenuhi area dan bisa memotong.") { item.imageFit = it }
                                             SettingSlider("Sudut membulat", item.cornerRadius, 0f, 48f, { item.cornerRadius = it }, "dp", "Radius sudut gambar.")
                                             SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
-                                            OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text("Warna border (HEX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text(editorText("Warna border (HEX)", en)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                             Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                                                 Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text(if (item.detail.startsWith("content://")) "Ganti gambar dari galeri" else "Pilih gambar dari galeri")
                                             }
@@ -3936,11 +4084,11 @@ private fun Editor(
                                             ColorPaletteSetting("Warna aksen player", item.musicAccentColor) { item.musicAccentColor = it }
                                             EventSetting("Tampilkan progres", item.musicShowProgress, "Bar progres visual; posisi aktual memerlukan data pemutar.") { item.musicShowProgress = it }
                                             SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 0f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean.")
-                                            Text("Informasi lagu diambil dari pemutar GEOZEN dan antrean yang aktif.", color = Muted, fontSize = 9.sp)
+                                            Text(editorText("Informasi lagu diambil dari pemutar GEOZEN dan antrean yang aktif.", en), color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
+                                Row(verticalAlignment = Alignment.CenterVertically) { Text(editorText("Lock layer", en), color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
                                 val isCaptureSource = item.type == "Screen Capture" || item.type == "Game Capture"
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (isCaptureSource) "Capture selalu aktif" else "Visible", color = Color.White, modifier = Modifier.weight(1f))
@@ -3980,22 +4128,22 @@ private fun Editor(
     }
     if (menuIndex >= 0) AlertDialog(onDismissRequest = { menuIndex = -1 }, title = { Text(presets.getOrNull(menuIndex)?.name ?: "Preset options") },
         text = { Column {
-            TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text("Set as output preset") }
-            TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text("Edit preset") }
-            TextButton(onClick = { renameIndex = menuIndex; renameText = presets.getOrNull(menuIndex)?.name ?: ""; renameDialog = true; menuIndex = -1 }) { Text("Rename") }
-            TextButton(onClick = { onPreset(menuIndex); onDuplicate(); menuIndex = -1 }) { Text("Duplicate") }
-            TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text("Delete", color = Color(0xFFFF8585)) }
-        } }, confirmButton = { TextButton(onClick = { menuIndex = -1 }) { Text("Close") } }, containerColor = Panel)
+            TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text(editorText("Set as output preset", en)) }
+            TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text(editorText("Edit preset", en)) }
+            TextButton(onClick = { renameIndex = menuIndex; renameText = presets.getOrNull(menuIndex)?.name ?: ""; renameDialog = true; menuIndex = -1 }) { Text(editorText("Rename", en)) }
+            TextButton(onClick = { onPreset(menuIndex); onDuplicate(); menuIndex = -1 }) { Text(editorText("Duplicate", en)) }
+            TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text(editorText("Delete", en), color = Color(0xFFFF8585)) }
+        } }, confirmButton = { TextButton(onClick = { menuIndex = -1 }) { Text(editorText("Close", en)) } }, containerColor = Panel)
     if (browserDialog) AlertDialog(
         onDismissRequest = { browserDialog = false },
-        title = { Text("Add Browser Source") },
+        title = { Text(editorText("Add Browser Source", en)) },
         text = {
             Column {
-                Text("Tempel URL overlay HTTPS dari SociaBuzz atau layanan widget lain.", color = Muted, fontSize = 11.sp)
+                Text(editorText("Tempel URL overlay HTTPS dari SociaBuzz atau layanan widget lain.", en), color = Muted, fontSize = 11.sp)
                 OutlinedTextField(
                     browserUrl,
                     { browserUrl = it; browserUrlError = "" },
-                    label = { Text("Browser URL") },
+                    label = { Text(editorText("Browser URL", en)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     isError = browserUrlError.isNotBlank(),
@@ -4013,17 +4161,17 @@ private fun Editor(
                 } else {
                     browserUrlError = "Masukkan URL HTTPS yang valid dan memiliki host."
                 }
-            }) { Text("Add Source") }
+            }) { Text(editorText("Add Source", en)) }
         },
-        dismissButton = { TextButton(onClick = { browserDialog = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { browserDialog = false }) { Text(editorText("Cancel", en)) } },
         containerColor = Panel
     )
     if (templateDialog) AlertDialog(
         onDismissRequest = { templateDialog = false },
-        title = { Text("GEOZEN Template Library") },
+        title = { Text(editorText("GEOZEN Template Library", en)) },
         text = {
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", color = Muted, fontSize = 10.sp)
+                Text(editorText("Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", en), color = Muted, fontSize = 10.sp)
                 val templates = listOf(
                     Triple("LIVE Minimal", "Screen Capture + running text + LIVE alert", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
                     Triple("Chat Focus", "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
@@ -4039,41 +4187,41 @@ private fun Editor(
                             Column(Modifier.weight(1f)) {
                                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 Text(description, color = Muted, fontSize = 9.sp)
-                                Text("${elements.size} elemen", color = Accent, fontSize = 9.sp)
+                                Text(editorText("${elements.size} elemen", en), color = Accent, fontSize = 9.sp)
                             }
-                            TextButton(onClick = { onApplyTemplate(name, elements); templateDialog = false }) { Text("Pakai") }
+                            TextButton(onClick = { onApplyTemplate(name, elements); templateDialog = false }) { Text(editorText("Pakai", en)) }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { templateDialog = false }) { Text("Tutup") } },
+        confirmButton = { TextButton(onClick = { templateDialog = false }) { Text(editorText("Tutup", en)) } },
         containerColor = Panel
     )
-    if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text("Create overlay preset") },
-        text = { OutlinedTextField(presetName, { presetName = it }, label = { Text("Preset name") }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onNewPreset(presetName); presetDialog = false }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = { presetDialog = false }) { Text("Cancel") } }, containerColor = Panel)
-    if (renameDialog) AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename preset") },
-        text = { OutlinedTextField(renameText, { renameText = it }, label = { Text("Preset name") }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { if (renameText.isNotBlank()) onRenamePreset(renameIndex, renameText.trim()); renameDialog = false }) { Text("Save name") } },
-        dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } }, containerColor = Panel)
-    if (sizeDialog) AlertDialog(onDismissRequest = { sizeDialog = false }, title = { Text("Canvas size") },
+    if (presetDialog) AlertDialog(onDismissRequest = { presetDialog = false }, title = { Text(editorText("Create overlay preset", en)) },
+        text = { OutlinedTextField(presetName, { presetName = it }, label = { Text(editorText("Preset name", en)) }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { onNewPreset(presetName); presetDialog = false }) { Text(editorText("Create", en)) } },
+        dismissButton = { TextButton(onClick = { presetDialog = false }) { Text(editorText("Cancel", en)) } }, containerColor = Panel)
+    if (renameDialog) AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text(editorText("Rename preset", en)) },
+        text = { OutlinedTextField(renameText, { renameText = it }, label = { Text(editorText("Preset name", en)) }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { if (renameText.isNotBlank()) onRenamePreset(renameIndex, renameText.trim()); renameDialog = false }) { Text(editorText("Save name", en)) } },
+        dismissButton = { TextButton(onClick = { renameDialog = false }) { Text(editorText("Cancel", en)) } }, containerColor = Panel)
+    if (sizeDialog) AlertDialog(onDismissRequest = { sizeDialog = false }, title = { Text(editorText("Canvas size", en)) },
         text = { Column {
-            OutlinedTextField(widthText, { widthText = it.filter(Char::isDigit).take(4) }, label = { Text("Width") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(heightText, { heightText = it.filter(Char::isDigit).take(4) }, label = { Text("Height") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(widthText, { widthText = it.filter(Char::isDigit).take(4) }, label = { Text(editorText("Width", en)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(heightText, { heightText = it.filter(Char::isDigit).take(4) }, label = { Text(editorText("Height", en)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         } },
-        confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { checkpoint(); onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
+        confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { checkpoint(); onResolution(nw, nh); sizeDialog = false } }) { Text(editorText("Apply", en)) } },
+        dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text(editorText("Cancel", en)) } }, containerColor = Panel)
     if (addDialog) AlertDialog(
         onDismissRequest = { addDialog = false },
-        title = { Text("Tambah ke overlay") },
+        title = { Text(editorText("Tambah ke overlay", en)) },
         text = {
             Column(
                 Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Text("Pilih sumber, lalu atur posisi dan tampilannya di canvas.", color = Muted, fontSize = 10.sp)
+                Text(editorText("Pilih sumber, lalu atur posisi dan tampilannya di canvas.", en), color = Muted, fontSize = 10.sp)
                 sourceTypes.forEach { type ->
                     Surface(
                         color = Color(0xFF202938),
@@ -4111,7 +4259,7 @@ private fun Editor(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Tutup") } },
+        confirmButton = { TextButton(onClick = { addDialog = false }) { Text(editorText("Tutup", en)) } },
         containerColor = Panel
     )
 }
@@ -4145,11 +4293,11 @@ private fun sourceDescription(type: String) = when (type) {
 private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "", percentageIsFraction: Boolean = true) {
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text(editorText(label), color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
             val shownValue = (value * if (suffix == "%" && percentageIsFraction) 100 else 1).toInt()
-            Text("$shownValue$suffix", color = Accent, fontSize = 10.sp)
+            Text("$shownValue${if (EditorEnglish && suffix == "lagu") " tracks" else suffix}", color = Accent, fontSize = 10.sp)
         }
-        if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
+        if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
         Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
     }
 }
@@ -4158,15 +4306,15 @@ private fun ChoiceSetting(label: String, value: String, options: List<String>, d
     var expanded by remember(label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text(editorText(label), color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
             Box {
-                OutlinedButton(onClick = { expanded = true }) { Text(value, fontSize = 10.sp); Icon(Icons.Default.ArrowDropDown, null) }
+                OutlinedButton(onClick = { expanded = true }) { Text(editorText(value), fontSize = 10.sp); Icon(Icons.Default.ArrowDropDown, null) }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
+                    options.forEach { option -> DropdownMenuItem(text = { Text(editorText(option)) }, onClick = { onSelect(option); expanded = false }) }
                 }
             }
         }
-        if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
+        if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
     }
 }
 @Composable
@@ -4174,7 +4322,7 @@ private fun EventSetting(label: String, checked: Boolean, description: String = 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Column(Modifier.weight(1f)) {
             Text(label, color = Color.White, fontSize = 10.sp)
-            if (description.isNotBlank()) Text(description, color = Muted, fontSize = 9.sp)
+            if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
         }
         Switch(checked = checked, onCheckedChange = onChecked)
     }
@@ -4187,7 +4335,7 @@ private fun OverlaySettingsGroup(title: String, description: String, content: @C
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(editorText(title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(description, color = Muted, fontSize = 9.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
@@ -4277,7 +4425,7 @@ private fun LiveAlertPreview(layer: Layer, testEvent: String) {
 private fun ColorPaletteSetting(title: String, selected: String, onSelect: (String) -> Unit) {
     val colors = listOf("#FFFFFF", "#E0B15A", "#1DB954", "#FF4D6D", "#38BDF8", "#A78BFA", "#F97316", "#111827", "#000000")
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(editorText(title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             colors.forEach { hex ->
                 val color = Color(android.graphics.Color.parseColor(hex))
@@ -4424,7 +4572,7 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
     fun permissionRow(title: String, description: String, granted: Boolean) {
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(editorText(title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Text(description, color = Muted, fontSize = 10.sp)
             }
             Text(if (granted) (if (isEnglish) "Allowed" else "Diizinkan") else (if (isEnglish) "Not allowed" else "Belum diizinkan"),
