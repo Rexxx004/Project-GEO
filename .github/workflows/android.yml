@@ -49,12 +49,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build Song Request backend container
-        run: docker build -t geozen-song-request backend/song-request
-
-      - name: Build TikTok LIVE listener container
-        run: docker build -t geozen-tiktok-live-listener backend/tiktok-live-listener
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -96,3 +90,9 @@ jobs:
         with:
           name: GEOZEN-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Build Song Request backend container
+        run: docker build -t geozen-song-request backend/song-request
+
+      - name: Build TikTok LIVE listener container
+        run: docker build -t geozen-tiktok-live-listener backend/tiktok-live-listener
