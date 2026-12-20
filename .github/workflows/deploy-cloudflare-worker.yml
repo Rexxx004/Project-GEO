@@ -1,0 +1,43 @@
+name: GEOZEN Cloudflare Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "geozen/native-uiux-polish" ]
+    paths:
+      - "backend/cloudflare-worker/**"
+      - ".github/workflows/deploy-cloudflare-worker.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geozen-cloudflare-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/cloudflare-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate Worker
+        run: |
+          npm run check
+          npm test
+
+      - name: Deploy to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
