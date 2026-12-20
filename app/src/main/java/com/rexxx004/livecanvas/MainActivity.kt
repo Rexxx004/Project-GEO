@@ -576,6 +576,7 @@ class MainActivity : ComponentActivity() {
                 tiktokConnected = tiktokConnectedState.value,
                 tiktokDisplayName = tiktokDisplayNameState.value,
                 tiktokUsername = tiktokUsernameState.value,
+                tiktokSessionToken = readEncryptedSessionToken().orEmpty(),
                 tiktokStatus = tiktokStatusState.value,
                 onTikTokLiveConnect = { username -> controlTikTokListener(username, true) },
                 onTikTokLiveDisconnect = { controlTikTokListener("", false) },
@@ -900,6 +901,7 @@ private fun GeoApp(
     tiktokConnected: Boolean,
     tiktokDisplayName: String,
     tiktokUsername: String,
+    tiktokSessionToken: String,
     tiktokStatus: String,
     onTikTokLiveConnect: (String) -> Unit,
     onTikTokLiveDisconnect: () -> Unit,
@@ -1660,6 +1662,7 @@ private fun GeoApp(
     var songMaxQueue by remember { mutableIntStateOf(setupPrefs.getInt("song_max_queue", 20).coerceIn(1, 20)) }
     var songCooldown by remember { mutableIntStateOf(setupPrefs.getInt("song_cooldown", 10).coerceIn(0, 120)) }
     var songRejectDuplicates by remember { mutableStateOf(setupPrefs.getBoolean("song_reject_duplicates", true)) }
+    var songSettingsSyncStatus by remember { mutableStateOf("") }
     LaunchedEffect(songRequestsEnabled, songMaxQueue, songCooldown, songRejectDuplicates) {
         setupPrefs.edit()
             .putBoolean("song_requests_enabled", songRequestsEnabled)
@@ -1667,6 +1670,57 @@ private fun GeoApp(
             .putInt("song_cooldown", songCooldown)
             .putBoolean("song_reject_duplicates", songRejectDuplicates)
             .apply()
+    }
+    LaunchedEffect(tiktokSessionToken, songRequestsEnabled, songMaxQueue, songCooldown, songRejectDuplicates) {
+        if (tiktokSessionToken.isBlank()) {
+            songSettingsSyncStatus = if (selectedLanguage == "en") "Connect TikTok to sync LIVE request settings." else "Hubungkan TikTok untuk menyinkronkan pengaturan request LIVE."
+        } else {
+            delay(450)
+            val endpointBase = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+            if (!endpointBase.startsWith("https://")) {
+                songSettingsSyncStatus = if (selectedLanguage == "en") "LIVE backend URL is not configured." else "URL backend LIVE belum dikonfigurasi."
+            } else {
+                songSettingsSyncStatus = if (selectedLanguage == "en") "Syncing settings…" else "Menyinkronkan pengaturan…" 
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val connection = (URL("$endpointBase/api/song-settings").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "PUT"
+                            connectTimeout = 10000
+                            readTimeout = 12000
+                            doOutput = true
+                            setRequestProperty("Authorization", "Bearer $tiktokSessionToken")
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Accept", "application/json")
+                        }
+                        try {
+                            val payload = JSONObject()
+                                .put("enabled", songRequestsEnabled)
+                                .put("maxQueue", songMaxQueue)
+                                .put("cooldownSeconds", songCooldown)
+                                .put("rejectDuplicates", songRejectDuplicates)
+                                .toString()
+                            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                            val status = connection.responseCode
+                            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                            val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            if (status !in 200..299) {
+                                val error = runCatching { JSONObject(responseBody).optString("error") }.getOrNull().orEmpty()
+                                throw IllegalStateException(if (error.isBlank()) "HTTP $status" else "$error (HTTP $status)")
+                            }
+                            true
+                        } finally { connection.disconnect() }
+                    }.fold(
+                        onSuccess = { true to "" },
+                        onFailure = { false to (it.message ?: "network error") }
+                    )
+                }
+                songSettingsSyncStatus = if (result.first) {
+                    if (selectedLanguage == "en") "Settings synced to this TikTok account’s LIVE listener." else "Pengaturan tersinkron ke listener LIVE akun TikTok ini."
+                } else {
+                    (if (selectedLanguage == "en") "Settings sync failed: " else "Gagal sinkron pengaturan: ") + result.second
+                }
+            }
+        }
     }
 
     if (splashVisible) {
@@ -1926,6 +1980,7 @@ private fun GeoApp(
                     )
                     "Songs" -> SongRequestScreen(
                         language = selectedLanguage,
+                        settingsSyncStatus = songSettingsSyncStatus,
                         queue = songQueue.toList(), nowPlaying = songNowPlaying,
                         commandInput = songCommandInput, onCommandInput = { songCommandInput = it }, commandResult = songCommandResult,
                         role = songRole, onRole = { songRole = it }, playing = songPlaying,
@@ -3075,6 +3130,7 @@ private fun MonitorSettingsGroup(title: String, description: String, content: @C
 @Composable
 private fun SongRequestScreen(
     language: String,
+    settingsSyncStatus: String,
     queue: List<SongRequest>, nowPlaying: SongRequest?,
     commandInput: String, onCommandInput: (String) -> Unit, commandResult: String,
     role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
@@ -3227,9 +3283,11 @@ private fun SongRequestScreen(
                     Text(if (en) "Choose local audio file" else "Pilih file musik dari perangkat")
                 }
                 Text(
-                    if (en) "Song requests use the Audius catalog. Queue limits, cooldown, and duplicate rules are currently saved locally for testing; they are not synchronized with the LIVE listener backend."
-                    else "Request lagu memakai katalog Audius. Pengaturan batas, cooldown, dan duplikat di layar ini tersimpan di perangkat untuk simulasi; belum tersinkron ke listener backend.",
-                    color = Muted, fontSize = 10.sp
+                    if (settingsSyncStatus.isNotBlank()) settingsSyncStatus
+                    else if (en) "Settings are saved locally. Connect TikTok to apply queue limits, cooldown and duplicate rules to LIVE chat requests."
+                    else "Pengaturan disimpan di perangkat. Hubungkan TikTok untuk menerapkan batas antrean, cooldown, dan aturan duplikat ke request komentar LIVE.",
+                    color = if (settingsSyncStatus.contains("failed", true) || settingsSyncStatus.contains("gagal", true)) Color(0xFFFFC16B) else Muted,
+                    fontSize = 10.sp
                 )
                 Box(
                     Modifier.fillMaxWidth().height(5.dp)
