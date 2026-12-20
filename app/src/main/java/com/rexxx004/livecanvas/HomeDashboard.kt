@@ -88,6 +88,7 @@ fun HomeDashboard(
     broadcastMessage: String,
     onGoLive: () -> Unit,
     onStopLive: () -> Unit,
+    onOpenTikTokLiveMonitor: () -> Unit,
     onOpenEditor: () -> Unit,
     onOpenOutputSettings: () -> Unit
 ) {
@@ -297,6 +298,21 @@ fun HomeDashboard(
                             Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
+                }
+                if (broadcastStatus == "live") {
+                    Button(
+                        onClick = onOpenTikTokLiveMonitor,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252B35), contentColor = HomeText)
+                    ) {
+                        Icon(Icons.Default.Edit, null, tint = HomeAccent)
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (language == "en") "EDIT LIVE TITLE IN TIKTOK" else "UBAH JUDUL LIVE DI TIKTOK", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    Text(
+                        if (language == "en") "Opens TikTok LIVE Monitor in your browser. Sign in to the TikTok account currently hosting the LIVE to edit its title." else "Membuka Pantau LIVE TikTok di browser. Pastikan browser login ke akun TikTok yang sedang menyiarkan LIVE untuk mengubah judulnya.",
+                        color = HomeMuted, fontSize = 9.sp
+                    )
                 }
                 Surface(color = if (broadcastStatus == "live") Color(0xFF173629) else Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
