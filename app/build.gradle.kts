@@ -62,6 +62,14 @@ dependencies {
     // AndroidX Media3 ExoPlayer: native music playback engine.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+    // CameraX engine for native camera sources and camera lifecycle integration.
+    implementation("androidx.camera:camera-core:1.4.1")
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
+    // Media3 streaming extensions for HLS/DASH playback sources used by Songs.
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     // TikTokLiveJava runs in the backend JVM worker; Android only consumes relay status/events.
     // RootEncoder remains the single screen/audio encoding and RTMP transport engine.
     implementation("com.github.pedroSG94.RootEncoder:library:2.7.0")
