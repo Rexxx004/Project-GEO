@@ -18,6 +18,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -50,6 +57,8 @@ internal class OverlayCanvasRenderer(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableListOf<WebView>()
+    private val cameraProviders = mutableListOf<ProcessCameraProvider>()
+    private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
     private data class MusicBinding(val root: LinearLayout, val cover: TextView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
@@ -175,12 +184,69 @@ internal class OverlayCanvasRenderer(
             }
             "Music Widget" -> createMusicWidget(layer)
             "Shape / Panel" -> View(context).apply { background = layerBackground(layer) }
-            "Camera" -> null
+            "Camera" -> createCameraSource(layer)
             "Background" -> View(context).apply {
                 background = layerBackground(layer)
             }
             else -> null
         }
+    }
+
+    private class CameraLifecycleOwner : LifecycleOwner {
+        private val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle get() = registry
+        init {
+            registry.currentState = Lifecycle.State.CREATED
+            registry.currentState = Lifecycle.State.STARTED
+        }
+        fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
+    }
+
+    private fun createCameraSource(layer: JSONObject): View {
+        val preview = PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.CAMERA
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return placeholder("CAMERA • IZIN DIPERLUKAN")
+        }
+
+        val owner = CameraLifecycleOwner()
+        cameraOwners.add(owner)
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            if (owner.lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
+            runCatching {
+                val provider = future.get()
+                val selector = if (layer.optString("detail").equals("back", true) ||
+                    layer.optString("detail").equals("rear", true)
+                ) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                val useCase = Preview.Builder().build().also {
+                    it.setSurfaceProvider(preview.surfaceProvider)
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(owner, selector, useCase)
+                cameraProviders.add(provider)
+            }.onFailure {
+                android.util.Log.e("OverlayCanvasRenderer", "CameraX source failed to bind", it)
+                preview.post {
+                    if (preview.parent != null) {
+                        (preview.parent as? ViewGroup)?.let { parent ->
+                            val error = placeholder("CAMERA • GAGAL MEMULAI")
+                            val index = parent.indexOfChild(preview)
+                            val params = preview.layoutParams
+                            parent.removeView(preview)
+                            parent.addView(error, index, params)
+                        }
+                    }
+                }
+            }
+        }, androidx.core.content.ContextCompat.getMainExecutor(context))
+        return preview
     }
 
     private fun styledText(layer: JSONObject, value: String, marquee: Boolean): TextView =
@@ -465,6 +531,10 @@ internal class OverlayCanvasRenderer(
         runningTextAnimators.clear()
         webViews.forEach { runCatching { it.stopLoading(); it.destroy() } }
         webViews.clear()
+        cameraProviders.forEach { provider -> runCatching { provider.unbindAll() } }
+        cameraProviders.clear()
+        cameraOwners.forEach { runCatching { it.destroy() } }
+        cameraOwners.clear()
         liveAlertViews.clear()
         musicViews.clear()
         removeAllViews()
