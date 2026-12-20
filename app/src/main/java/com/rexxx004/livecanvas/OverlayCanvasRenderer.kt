@@ -57,7 +57,7 @@ internal class OverlayCanvasRenderer(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableListOf<WebView>()
-    private val cameraProviders = mutableListOf<ProcessCameraProvider>()
+    private val cameraBindings = mutableListOf<Pair<ProcessCameraProvider, Preview>>()
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
@@ -228,9 +228,8 @@ internal class OverlayCanvasRenderer(
                 val useCase = Preview.Builder().build().also {
                     it.setSurfaceProvider(preview.surfaceProvider)
                 }
-                provider.unbindAll()
                 provider.bindToLifecycle(owner, selector, useCase)
-                cameraProviders.add(provider)
+                cameraBindings.add(provider to useCase)
             }.onFailure {
                 android.util.Log.e("OverlayCanvasRenderer", "CameraX source failed to bind", it)
                 preview.post {
@@ -531,8 +530,10 @@ internal class OverlayCanvasRenderer(
         runningTextAnimators.clear()
         webViews.forEach { runCatching { it.stopLoading(); it.destroy() } }
         webViews.clear()
-        cameraProviders.forEach { provider -> runCatching { provider.unbindAll() } }
-        cameraProviders.clear()
+        cameraBindings.groupBy({ it.first }, { it.second }).forEach { (provider, useCases) ->
+            runCatching { provider.unbind(*useCases.toTypedArray()) }
+        }
+        cameraBindings.clear()
         cameraOwners.forEach { runCatching { it.destroy() } }
         cameraOwners.clear()
         liveAlertViews.clear()
