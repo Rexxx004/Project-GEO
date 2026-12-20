@@ -905,6 +905,22 @@ private fun GeoApp(
             tab = "Editor"
             return
         }
+        if (!android.provider.Settings.canDrawOverlays(context)) {
+            broadcastStatus = "permission_required"
+            broadcastMessage = "Izin tampil di atas aplikasi diperlukan agar bubble dan panel LIVE Monitor muncul."
+            Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:${context.packageName}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure { error ->
+                Toast.makeText(context, "Tidak dapat membuka izin overlay: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val data = capturePermissionData
         if (data == null || capturePermissionResultCode != Activity.RESULT_OK) {
             broadcastStatus = "permission_required"
@@ -938,13 +954,15 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
             .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
         try {
+            // Start the overlay monitor first so a missing/failed monitor cannot be silently ignored.
+            context.startForegroundService(
+                Intent(context, FloatingMonitorService::class.java)
+                    .setAction(FloatingMonitorService.ACTION_SHOW)
+            )
             context.startForegroundService(serviceIntent)
             capturePermissionData = null
             capturePermissionResultCode = 0
             capturePermissionGranted = false
-            if (android.provider.Settings.canDrawOverlays(context)) {
-                context.startForegroundService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW))
-            }
             broadcastStatus = "connecting"
             broadcastMessage = "Izin sudah lolos validasi. Menghubungkan encoder ke endpoint RTMP fallback…"
         } catch (error: Exception) {
