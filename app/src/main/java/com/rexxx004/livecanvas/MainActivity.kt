@@ -4808,8 +4808,8 @@ private fun GeozenFirstLaunchSetup(
                     color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (isEnglish) "Choose your language and finish the initial app setup. GEOZEN will request microphone and notification permissions on this screen."
-                    else "Pilih bahasa dan selesaikan pengaturan awal. GEOZEN akan meminta izin mikrofon dan notifikasi saat halaman ini dibuka.",
+                    if (isEnglish) "Choose your language and finish the initial app setup. GEOZEN will request microphone, camera and notification permissions on this screen."
+                    else "Pilih bahasa dan selesaikan pengaturan awal. GEOZEN akan meminta izin mikrofon, kamera, dan notifikasi saat halaman ini dibuka.",
                     color = Muted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(18.dp))
