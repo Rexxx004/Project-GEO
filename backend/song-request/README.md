@@ -2,7 +2,7 @@
 
 Node.js relay and song-request service:
 
-- Authenticated server-to-server TikTok LIVE event ingestion from the JVM TikTokLiveJava sidecar in `backend/tiktok-live-listener`
+- Optional authenticated server-to-server TikTok LIVE event ingestion from the JVM TikTokLiveJava sidecar in `backend/tiktok-live-listener`
 - `!play` as the primary request command, with aliases `!req`, `!request`, `!lagu`, `!song`, and `!sr`
 - Audius track search and stream URLs for tracks marked streamable
 - FIFO queue, duplicate checks, and a 20-item limit
@@ -28,7 +28,7 @@ Required configuration:
 - `GEOZEN_OAUTH_BASE_URL`: GEOZEN Cloudflare Worker base URL.
 - `GEOZEN_CLOUDFLARE_RELAY_URL`: same Worker base URL; the backend appends `/v1/internal/live/event`.
 - `GEOZEN_CLOUDFLARE_RELAY_SECRET`: must match the Worker secret binding `RELAY_INGEST_SECRET`; do not put it in the Android app.
-- `GEOZEN_LIVE_RELAY_URL`: public HTTPS URL of this Node backend; set the same value as the GitHub Actions repository variable so Android can check backend health and attach its signed-in account. Do not set it to the Cloudflare Worker URL.
+- `GEOZEN_LIVE_RELAY_URL`: public HTTPS URL of this Node backend; set the same value as the GitHub Actions repository variable so Android can attach its signed-in account and use Node-backed queue features. Do not set it to the Cloudflare Worker URL.
 - `EULER_API_KEY`: Euler Stream API key, used only by the JVM listener container. Never expose it to Android, commit it, or paste it into chat.
 - `GEOZEN_LISTENER_CONTROL_URL`: private URL used by the Node relay to control the JVM listener; for Docker Compose use `http://tiktok-live-listener:8788`.
 
@@ -55,7 +55,7 @@ The Node service and JVM listener need a host that can run persistent containers
    ```
 
 3. Configure the HTTPS reverse proxy to send the backend hostname to `127.0.0.1:8787`. Set the GitHub Actions variable `GEOZEN_LIVE_RELAY_URL` to that public HTTPS base URL. Keep `GEOZEN_OAUTH_BASE_URL` pointed at the Cloudflare Worker. For queue controls to sync back to the Node service, set the Worker variable `NODE_CONTROL_URL` to the same backend URL.
-4. Configure `EULER_API_KEY` in the private backend `.env`, deploy/restart the stack, then sign in to GEOZEN and enter the LIVE host's public TikTok username in Settings. Tap **Hubungkan LIVE** to start the listener; `/health` should report the listener state and selected username. The backend currently allows one attached GEOZEN account/listener at a time.
+4. The Android floating monitor connects directly to Euler Stream using a short-lived creator-scoped JWT issued by the Cloudflare Worker. Configure `EULER_API_KEY` as a Worker secret, grant the connected TikTok account the required profile scope, and use **Hubungkan LIVE** in GEOZEN to start that monitor. The public username is taken from the authorized TikTok profile and is not manually overridden in the app. The separate Node sidecar remains optional and can be controlled through the authenticated backend listener endpoints.
 
 The Java container uses `http://song-request:8787` internally. Its `GEOZEN_LIVE_RELAY_URL` is intentionally different from the public URL compiled into Android.
 
@@ -83,7 +83,7 @@ Socket.IO clients authenticate with `auth: { token }`. The backend accepts the s
 
 The backend searches Audius tracks through the Audius API, filters out tracks that are not streamable or exceed the configured ten-minute limit, and returns the track metadata plus the Audius stream URL. The Android app consumes that URL with its internal AndroidX Media3 ExoPlayer; playback does not rely on YouTube Music Web. Availability depends on Audius track rights, streamability, and network access. This does not download tracks or bypass DRM.
 
-The JVM sidecar runs TikTokLiveJava with Euler Stream WebSocket enabled and obtains its API key from the backend-only `EULER_API_KEY` environment variable. The Android app submits the public TikTok username and a validated GEOZEN session to the Node relay; the relay calls the sidecar over the private Docker network with the server host token. The listener forwards events with the attached account ID to the private `/internal/native-event` endpoint. The Android app does not open a TikTok Webcast connection; its listener service polls `/health` so the app and floating monitor can show backend listener status. This event listener remains separate from the Android RTMP broadcast engine.
+The optional JVM sidecar runs TikTokLiveJava with Euler Stream WebSocket enabled and obtains its API key from the backend-only `EULER_API_KEY` environment variable. It can forward events with the attached account ID to `/internal/native-event`. Separately, the Android floating monitor can obtain a creator-scoped JWT from the Cloudflare Worker and connect directly to Euler Stream; its API key never enters the APK. Both event paths are separate from the Android RTMP broadcast engine.
 
 ## TikTokLiveJava caveat
 

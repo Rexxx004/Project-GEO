@@ -10,9 +10,10 @@
 | Android microphone and `MixAudioSource` | Mixes microphone and supported internal playback audio into the broadcast. The microphone is optional at the platform level but currently required by GEOZEN before starting LIVE. |
 | AndroidX Media3 ExoPlayer | Plays supported music stream URLs on-device; the backend currently supplies Audius search/stream results. |
 | `OverlayCanvasRenderer` and Android `WebView` | Renders text, running text, images, visual LIVE alerts, music widgets, and HTTPS browser sources over the captured display. |
-| Cloudflare Worker + D1 | TikTok Login Kit OAuth exchange/session handling and the configured HTTPS relay integration. It does not grant LIVE publishing or event access by itself. |
+| Cloudflare Worker + D1 + Durable Objects | TikTok Login Kit OAuth/session handling, short-lived creator-scoped Euler credentials, and the authenticated per-account event/queue relay. It does not grant LIVE publishing or event access by itself. |
+| Euler Stream WebSocket | The Android floating monitor connects to the configured TikTok account using a short-lived JWT issued by the Worker. The long-lived Euler API key stays in the Worker. |
 | Node.js/Express + Socket.IO | Song-request queue/search, normalized event relay, host controls, and the backend API. |
-| JVM TikTokLiveJava sidecar | Connects to the configured public LIVE username on the backend, then forwards normalized events to the Node relay. It is an unofficial client for TikTok's internal Webcast service, not an official TikTok API. The Android app only polls backend listener health. |
+| Optional JVM TikTokLiveJava sidecar | Can connect to a configured public LIVE username and forward normalized events to the Node relay. It is an unofficial client for TikTok's internal Webcast service, not an official TikTok API. It is separate from the Android monitor's direct Euler Stream connection. |
 | OkHttp | Android HTTP calls and relay/WebSocket networking. |
 | ZXing | QR-code generation for supported integration flows. |
 | Android document picker | Lets the user select image files without broad media/storage access. |
@@ -38,6 +39,6 @@
 | `POST_NOTIFICATIONS` (Android 13+) | Makes the foreground-service notifications visible in the notification drawer. |
 | `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PROJECTION` | Keeps screen capture/broadcast running as a foreground service while the user is streaming. |
 | `FOREGROUND_SERVICE_MICROPHONE` | Declares microphone use by the foreground broadcast service on supported Android versions. |
-| `FOREGROUND_SERVICE_SPECIAL_USE` | Declares the persistent floating monitor and listener-status bridge services. |
+| `FOREGROUND_SERVICE_SPECIAL_USE` | Declares the persistent floating monitor service. |
 
 Screen capture uses Android's system `MediaProjection` consent dialog; it is not a manifest runtime permission. The floating panel needs the separate “Display over other apps” special access. Images use the system document picker. There is no `CAMERA`, contacts, location, or broad media-storage permission in the manifest.

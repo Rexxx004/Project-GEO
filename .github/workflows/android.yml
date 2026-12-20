@@ -37,8 +37,11 @@ jobs:
 
       - name: Validate Cloudflare Worker syntax
         working-directory: backend/cloudflare-worker
-        run: |
-          node --check src/index.js
+        run: npm run check
+
+      - name: Test Cloudflare session error handling
+        working-directory: backend/cloudflare-worker
+        run: npm test
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -69,7 +72,7 @@ jobs:
       - name: Verify Gradle Wrapper
         run: ./gradlew --version
 
-      - name: Run audio mixer unit tests
+      - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Build debug APK

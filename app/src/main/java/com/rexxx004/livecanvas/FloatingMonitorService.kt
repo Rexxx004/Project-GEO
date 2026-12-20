@@ -22,8 +22,6 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import android.content.Context
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -71,7 +69,6 @@ class FloatingMonitorService : Service() {
     private var relaySocket: WebSocket? = null
     private var eulerConnection: EulerLiveConnection? = null
     private var eulerReconnectTask: Runnable? = null
-    private var nativeReceiverRegistered = false
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
     @Volatile private var relayConnected = false
     @Volatile private var backendAttachInFlight = false
@@ -107,6 +104,7 @@ class FloatingMonitorService : Service() {
         override fun run() {
             try {
                 applyUiPreferences()
+                updateBubbleStatus()
                 if (expanded) {
                     updatePanelMetrics()
                     if (activeSubpage == null) {
@@ -122,31 +120,12 @@ class FloatingMonitorService : Service() {
             }
         }
     }
-    private val nativeListenerReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            intent ?: return
-            when (intent.action) {
-                TikTokLiveListenerService.ACTION_STATUS -> {
-                    val state = intent.getStringExtra("state").orEmpty()
-                    val message = intent.getStringExtra("message").orEmpty()
-                    backendListenerState = state
-                    listenerLabel?.text = "TikTok listener: $state"
-                    if (message.isNotBlank()) latestEvent = message
-                    runCatching { refreshPanel() }.onFailure { error ->
-                        android.util.Log.e("FloatingMonitorService", "Failed to refresh panel after listener status update", error)
-                    }
-                }
-            }
-        }
-    }
     private val prefs by lazy { getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE) }
     private val uiPrefs by lazy { getSharedPreferences("geozen_monitor_ui", Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        if (nativeReceiverRegistered) runCatching { unregisterReceiver(nativeListenerReceiver) }
-        nativeReceiverRegistered = false
         backendAttachRetryTask?.let(mainHandler::removeCallbacks)
         backendAttachRetryTask = null
         eulerReconnectTask?.let(mainHandler::removeCallbacks)
@@ -207,16 +186,6 @@ class FloatingMonitorService : Service() {
                 return START_NOT_STICKY
             }
         }
-        val nativeFilter = IntentFilter().apply {
-            addAction(TikTokLiveListenerService.ACTION_STATUS)
-        }
-        if (!nativeReceiverRegistered) {
-            runCatching {
-                if (Build.VERSION.SDK_INT >= 33) registerReceiver(nativeListenerReceiver, nativeFilter, Context.RECEIVER_NOT_EXPORTED)
-                else registerReceiver(nativeListenerReceiver, nativeFilter)
-                nativeReceiverRegistered = true
-            }
-        }
         runCatching { connectEventRelay() }.onFailure { error ->
             latestEvent = "Monitor aktif, koneksi event gagal: ${error.message ?: error.javaClass.simpleName}"
         }
@@ -259,6 +228,7 @@ class FloatingMonitorService : Service() {
         val bp = params(dp(bubbleSize), dp(bubbleSize))
         bubble = b
         bubbleParams = bp
+        updateBubbleStatus()
         b.setOnTouchListener(object : View.OnTouchListener {
             var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false
             override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -344,6 +314,24 @@ class FloatingMonitorService : Service() {
     private fun scheduleBubbleDim() {
         mainHandler.removeCallbacks(bubbleIdleTask)
         mainHandler.postDelayed(bubbleIdleTask, 4500L)
+    }
+
+    private fun updateBubbleStatus() {
+        val view = bubble as? ImageView ?: return
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline")
+            ?.lowercase(java.util.Locale.ROOT) ?: "offline"
+        val (label, color) = when (status) {
+            "live" -> "LIVE" to Color.rgb(80, 220, 135)
+            "connecting" -> "CONNECTING" to Color.rgb(255, 190, 80)
+            "error", "permission_required" -> "ERROR" to Color.rgb(245, 100, 100)
+            else -> "STANDBY" to Color.rgb(150, 158, 172)
+        }
+        view.contentDescription = "GEOZEN LIVE monitor — $label"
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.rgb(190, 150, 65))
+            setStroke(dp(3), color)
+        }
     }
 
     private fun hideBubble() {
@@ -571,9 +559,9 @@ class FloatingMonitorService : Service() {
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
                 text = when {
-                    !relayConnected -> "Relay belum terhubung. Komentar, gift, dan follow belum tersedia."
-                    backendListenerState != "connected" -> "Relay terhubung; menunggu listener TikTok LIVE di server."
-                    else -> "Listener aktif. Menunggu komentar dan aktivitas LIVE…"
+                    !relayConnected -> "Relay Cloudflare belum terhubung. Komentar dan event belum tersedia."
+                    backendListenerState != "connected" -> "Menunggu koneksi Euler Stream untuk akun TikTok ini."
+                    else -> "Monitor aktif. Menunggu komentar dan aktivitas LIVE…"
                 }
                 textSize = 10f; setTextColor(muted); setPadding(0, dp(8), 0, dp(8))
             })
@@ -1099,14 +1087,14 @@ class FloatingMonitorService : Service() {
                     durationView.text = "Durasi LIVE: $duration"
                     bitrateView.text = "Bitrate encoder: $bitrateText"
                     relayView.text = "Event relay: ${if (relayIsConnected) "TERHUBUNG" else "TERPUTUS"}"
-                    listenerView.text = "TikTok listener: $backendListenerState"
+                    listenerView.text = "Euler Stream: $backendListenerState"
                     viewerView.text = "Penonton (snapshot): $viewerCount"
                     likesView.text = "Total likes: ${compactNumber(likeTotal)}"
                     val warnings = mutableListOf<String>()
                     if (!state.equals("live", true)) warnings.add("Output siaran belum berstatus LIVE.")
                     if (!relayIsConnected) warnings.add("Event relay belum tersambung.")
-                    if (backendListenerState == "account_unlinked") warnings.add("Akun TikTok belum ditautkan ke backend listener.")
-                    if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("TikTok listener berstatus $backendListenerState.")
+                    if (backendListenerState == "account_unlinked") warnings.add("Akun TikTok belum ditautkan ke relay.")
+                    if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("Euler Stream berstatus $backendListenerState.")
                     warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\\n• " + warnings.joinToString("\\n• ")
                     eventView.text = "Aktivitas terakhir: $latestEvent"
                     mainHandler.postDelayed(this, 1000L)

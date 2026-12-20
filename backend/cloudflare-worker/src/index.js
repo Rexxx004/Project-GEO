@@ -1,5 +1,7 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
+class TikTokSessionExpiredError extends Error {}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
@@ -68,6 +70,9 @@ async function getProfile(accessToken, includeProfile = false) {
     headers: { authorization: `Bearer ${accessToken}` }
   });
   const data = await response.json();
+  if (response.status === 401 || response.status === 403) {
+    throw new TikTokSessionExpiredError("TikTok authorization expired; reconnect account");
+  }
   if (!response.ok || data.error?.code && data.error.code !== "ok") throw new Error("TikTok profile request failed");
   return data.data?.user || {};
 }
@@ -100,7 +105,12 @@ async function refreshIfNeeded(env, row, tokenData) {
     body: form
   });
   const next = await response.json();
-  if (!response.ok || next.error || !next.access_token) throw new Error("TikTok token refresh failed; reconnect account");
+  if (!response.ok || next.error || !next.access_token) {
+    if (response.status === 401 || response.status === 403 || next.error === "invalid_grant") {
+      throw new TikTokSessionExpiredError("TikTok authorization expired; reconnect account");
+    }
+    throw new Error("TikTok token refresh failed");
+  }
   return { ...tokenData, ...next, scope: next.scope || tokenData.scope };
 }
 async function requireSession(request, env) {
@@ -339,7 +349,13 @@ export default {
     if (request.method === "POST" && url.pathname === "/v1/live/euler-token") {
       if (!env.EULER_API_KEY) return json({ error: "euler_not_configured" }, 503);
       let session;
-      try { session = await requireSession(request, env); } catch { session = null; }
+      try {
+        session = await requireSession(request, env);
+      } catch (error) {
+        return json({
+          error: error instanceof TikTokSessionExpiredError ? "session_invalid" : "session_validation_failed"
+        }, error instanceof TikTokSessionExpiredError ? 401 : 502);
+      }
       if (!session?.tokens?.access_token) return json({ error: "session_invalid" }, 401);
       try {
         const profile = await getProfile(session.tokens.access_token, hasScope(session.tokens, "user.info.profile"));
@@ -387,7 +403,13 @@ export default {
       }
       if (!env.LIVE_ROOMS || !env.DB || !env.TOKEN_ENCRYPTION_KEY) return json({ error: "live_relay_not_configured" }, 503);
       let session;
-      try { session = await requireSession(request, env); } catch { session = null; }
+      try {
+        session = await requireSession(request, env);
+      } catch (error) {
+        return json({
+          error: error instanceof TikTokSessionExpiredError ? "session_invalid" : "session_validation_failed"
+        }, error instanceof TikTokSessionExpiredError ? 401 : 502);
+      }
       if (!session?.tokens?.open_id) return json({ error: "session_invalid" }, 401);
       const id = env.LIVE_ROOMS.idFromName(String(session.tokens.open_id));
       return env.LIVE_ROOMS.get(id).fetch(request);
@@ -444,7 +466,11 @@ export default {
         const profile = await getProfile(session.tokens.access_token, hasScope(session.tokens, "user.info.profile"));
         return json({ connected: true, profile: { openId: profile.open_id || session.tokens.open_id, displayName: profile.display_name || "", avatarUrl: profile.avatar_url || "", username: getTikTokUsername(profile) }, scopes: session.tokens.scope || "" });
       } catch (error) {
-        return json({ error: "session_check_failed", detail: error instanceof Error ? error.message : "Unexpected error" }, 401);
+        const expired = error instanceof TikTokSessionExpiredError;
+        return json({
+          error: expired ? "session_invalid" : "session_check_failed",
+          detail: expired ? "TikTok authorization expired; reconnect account." : "Session service temporarily unavailable."
+        }, expired ? 401 : 502);
       }
     }
     if (request.method === "POST" && url.pathname === "/v1/tiktok/logout") {

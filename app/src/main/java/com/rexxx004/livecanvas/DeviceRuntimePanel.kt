@@ -36,7 +36,8 @@ private data class RuntimeDeviceStatus(
     val thermalWarning: Boolean
 )
 
-private fun readRuntimeDeviceStatus(context: Context): RuntimeDeviceStatus {
+private fun readRuntimeDeviceStatus(context: Context, language: String): RuntimeDeviceStatus {
+    val english = language == "en"
     val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val memory = ActivityManager.MemoryInfo()
     activityManager.getMemoryInfo(memory)
@@ -45,20 +46,20 @@ private fun readRuntimeDeviceStatus(context: Context): RuntimeDeviceStatus {
     val rawTemperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
     val batteryTemperature = if (rawTemperature > 0) rawTemperature / 10f else null
 
-    var thermalLabel = "Tidak tersedia"
+    var thermalLabel = if (english) "Unavailable" else "Tidak tersedia"
     var thermalWarning = false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val status = powerManager.currentThermalStatus
         thermalLabel = when (status) {
             PowerManager.THERMAL_STATUS_NONE -> "Normal"
-            PowerManager.THERMAL_STATUS_LIGHT -> "Ringan"
-            PowerManager.THERMAL_STATUS_MODERATE -> "Sedang"
-            PowerManager.THERMAL_STATUS_SEVERE -> "Berat"
-            PowerManager.THERMAL_STATUS_CRITICAL -> "Kritis"
-            PowerManager.THERMAL_STATUS_EMERGENCY -> "Darurat"
+            PowerManager.THERMAL_STATUS_LIGHT -> if (english) "Light" else "Ringan"
+            PowerManager.THERMAL_STATUS_MODERATE -> if (english) "Moderate" else "Sedang"
+            PowerManager.THERMAL_STATUS_SEVERE -> if (english) "Severe" else "Berat"
+            PowerManager.THERMAL_STATUS_CRITICAL -> if (english) "Critical" else "Kritis"
+            PowerManager.THERMAL_STATUS_EMERGENCY -> if (english) "Emergency" else "Darurat"
             PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
-            else -> "Tidak diketahui"
+            else -> if (english) "Unknown" else "Tidak diketahui"
         }
         thermalWarning = status >= PowerManager.THERMAL_STATUS_MODERATE
     }
@@ -73,13 +74,14 @@ private fun readRuntimeDeviceStatus(context: Context): RuntimeDeviceStatus {
 }
 
 @Composable
-internal fun DeviceRuntimePanel() {
+internal fun DeviceRuntimePanel(language: String) {
     val context = LocalContext.current
-    var status by remember { mutableStateOf(readRuntimeDeviceStatus(context)) }
+    val english = language == "en"
+    var status by remember(language) { mutableStateOf(readRuntimeDeviceStatus(context, language)) }
 
-    LaunchedEffect(context) {
+    LaunchedEffect(context, language) {
         while (true) {
-            status = readRuntimeDeviceStatus(context)
+            status = readRuntimeDeviceStatus(context, language)
             delay(5_000)
         }
     }
@@ -92,25 +94,37 @@ internal fun DeviceRuntimePanel() {
 
     Surface(color = panelColor, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("KONDISI HP SAAT INI", color = titleColor, fontSize = 10.sp)
+            Text(if (english) "DEVICE HEALTH" else "KONDISI HP SAAT INI", color = titleColor, fontSize = 10.sp)
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("RAM tersedia", color = Color.White, fontSize = 10.sp)
+                Text(if (english) "Available RAM" else "RAM tersedia", color = Color.White, fontSize = 10.sp)
                 Text("${status.availableRamMb} MB / ${status.totalRamMb} MB", color = Color.White, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Status termal Android", color = Color.White, fontSize = 10.sp)
+                Text(if (english) "Android thermal status" else "Status termal Android", color = Color.White, fontSize = 10.sp)
                 Text(status.thermalLabel, color = if (status.thermalWarning) titleColor else Color.White, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Suhu baterai", color = Color.White, fontSize = 10.sp)
-                Text(status.batteryTemperatureC?.let { String.format(java.util.Locale.US, "%.1f°C", it) } ?: "Tidak tersedia", color = if (hotBattery) titleColor else Color.White, fontSize = 10.sp)
+                Text(if (english) "Battery temperature" else "Suhu baterai", color = Color.White, fontSize = 10.sp)
+                Text(status.batteryTemperatureC?.let { String.format(java.util.Locale.US, "%.1f°C", it) } ?: if (english) "Unavailable" else "Tidak tersedia", color = if (hotBattery) titleColor else Color.White, fontSize = 10.sp)
             }
             if (warning) {
-                Text("HP sedang memiliki indikasi beban, suhu, atau tekanan memori. Turunkan resolusi/FPS dan tutup aplikasi berat sebelum LIVE.", color = Color.White, fontSize = 9.sp)
+                Text(
+                    if (english) "The device shows elevated thermal or memory pressure. Lower resolution/FPS and close demanding apps before going LIVE."
+                    else "HP menunjukkan beban suhu atau memori. Turunkan resolusi/FPS dan tutup aplikasi berat sebelum LIVE.",
+                    color = Color.White, fontSize = 9.sp
+                )
             } else {
-                Text("Belum ada peringatan dari indikator sistem. Ini bukan pengukuran FPS encoder atau suhu permukaan perangkat.", color = Color(0xFFB7C1D0), fontSize = 9.sp)
+                Text(
+                    if (english) "No system warning is reported. This does not measure encoder FPS or device surface temperature."
+                    else "Belum ada peringatan dari sistem. Ini bukan pengukuran FPS encoder atau suhu permukaan perangkat.",
+                    color = Color(0xFFB7C1D0), fontSize = 9.sp
+                )
             }
-            Text("Diperbarui otomatis tiap 5 detik saat panel ini terbuka.", color = Color(0xFF929DB0), fontSize = 8.sp)
+            Text(
+                if (english) "Refreshes every 5 seconds while this panel is open."
+                else "Diperbarui tiap 5 detik saat panel ini terbuka.",
+                color = Color(0xFF929DB0), fontSize = 8.sp
+            )
         }
     }
 }

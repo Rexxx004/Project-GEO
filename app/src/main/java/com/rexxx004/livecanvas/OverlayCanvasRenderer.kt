@@ -20,6 +20,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
+internal fun setWebSourceTransparentBackground(webView: WebView, enabled: Boolean) {
+    val background = JSONObject.quote(if (enabled) "transparent" else "")
+    webView.evaluateJavascript(
+        "(function(){document.documentElement.style.backgroundColor=$background;" +
+            "if(document.body)document.body.style.backgroundColor=$background;})()",
+        null
+    )
+}
+
+internal fun isValidHttpsSourceUrl(value: String): Boolean {
+    val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null
+}
+
 /**
  * Renders the selected GEOZEN output preset as a real Android view tree.
  * RootEncoder's ViewSurfaceFilterRender composites this view over the captured
@@ -105,8 +119,8 @@ internal class OverlayCanvasRenderer(
             )
             "Image / Logo" -> {
                 if (!detail.startsWith("content://")) return placeholder("IMAGE / LOGO")
-                ImageView(context).apply {
-                    setImageURI(Uri.parse(detail))
+                OverlayImageView(context).apply {
+                    load(Uri.parse(detail))
                     scaleType = when (layer.optString("imageFit", "Fit")) {
                         "Fill", "Crop" -> ImageView.ScaleType.CENTER_CROP
                         else -> ImageView.ScaleType.FIT_CENTER
@@ -115,14 +129,31 @@ internal class OverlayCanvasRenderer(
                 }
             }
             "Browser Source" -> {
-                if (!detail.startsWith("https://")) return placeholder("BROWSER SOURCE")
+                if (!isValidHttpsSourceUrl(detail)) return placeholder("BROWSER SOURCE")
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.loadsImagesAutomatically = true
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
                     setBackgroundColor(Color.TRANSPARENT)
                     overScrollMode = View.OVER_SCROLL_NEVER
-                    loadUrl(detail)
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView,
+                            request: android.webkit.WebResourceRequest
+                        ): Boolean =
+                            request.isForMainFrame && !isValidHttpsSourceUrl(request.url.toString())
+
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            setWebSourceTransparentBackground(
+                                view,
+                                layer.optBoolean("webTransparentBackground", true)
+                            )
+                        }
+                    }
+                    loadUrl(detail.trim())
                     webViews.add(this)
                     applyLayerBackground(layer, this)
                 }

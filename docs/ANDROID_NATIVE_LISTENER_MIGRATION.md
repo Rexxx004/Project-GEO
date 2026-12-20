@@ -1,17 +1,18 @@
-# GEOZEN TikTok LIVE listener architecture
+# GEOZEN TikTok LIVE event architecture
 
-The listener is split between a JVM backend sidecar and the Android status UI. TikTokLiveJava `1.13.1-Release` must run on the server JVM; it is not an Android library.
+The Android floating monitor connects to Euler Stream using a short-lived creator-scoped JWT from the Cloudflare Worker. TikTokLiveJava, when separately deployed, is an optional JVM backend sidecar and is not an Android library.
 
 ## Current implementation
 
-- `backend/tiktok-live-listener` runs TikTokLiveJava using the backend's `TIKTOK_USERNAME`, forwards normalized event payloads, and reports connection state to the Node relay using the private `GEOZEN_SONG_REQUEST_TOKEN`.
-- `backend/song-request` receives those private `/internal/native-event` and `/internal/native-status` calls, handles song commands, and broadcasts events/state through Socket.IO and the configured Cloudflare relay.
-- `TikTokLiveListenerService` on Android only polls the relay `/health` endpoint and exposes the server's status to the app and floating monitor. It does not open a TikTok Webcast connection and does not configure the target username.
-- TikTok account OAuth is separate from Webcast event access and from RTMP publishing. Sandbox Login Kit credentials do not establish production LIVE publishing/event permissions.
+- `FloatingMonitorService` connects to the authenticated Cloudflare Durable Object relay and obtains an Euler JWT from `/v1/live/euler-token`; the Worker derives the creator username from the connected TikTok profile.
+- `EulerLiveConnection` opens the short-lived WebSocket and normalizes supported chat, gift, like, join, share/follow, and question events for the monitor.
+- `backend/song-request` handles song search/queue controls and can forward events through the Cloudflare relay. Its Node listener API remains a separate optional deployment.
+- `backend/tiktok-live-listener` can run TikTokLiveJava on the server JVM and forward normalized event payloads to the Node relay. The Android app does not load TikTokLiveJava.
+- TikTok account OAuth, event access, and RTMP publishing are separate capabilities. Login Kit alone does not grant production LIVE publishing or event permissions.
 
 ## Operator configuration and validation
 
-Configure `TIKTOK_USERNAME`, `GEOZEN_LIVE_RELAY_URL`, and `GEOZEN_SONG_REQUEST_TOKEN` in the backend deployment environment. The Android app's build requires the public relay/OAuth URLs for the corresponding features. Confirm deployment health and permissions with the service operator; repository contents alone do not prove a Cloudflare Worker or backend deployment is active.
+Configure `EULER_API_KEY` as a Cloudflare Worker secret for the Android monitor's direct connection. For the optional Node sidecar, configure `TIKTOK_USERNAME`, `GEOZEN_LIVE_RELAY_URL`, and `GEOZEN_SONG_REQUEST_TOKEN` in the backend deployment. Confirm deployment health and permissions with the service operator; repository contents alone do not prove a Cloudflare Worker or backend deployment is active.
 
 Validate the pinned library's event mappings and reconnection behavior against a real, authorized LIVE session. CI compilation is not proof of real event delivery, platform approval, or reliable Android background operation.
 

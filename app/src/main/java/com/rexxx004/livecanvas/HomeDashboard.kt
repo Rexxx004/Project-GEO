@@ -160,7 +160,11 @@ fun HomeDashboard(
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(if (language == "en") "LIVE CONTROL CENTER" else "PUSAT KONTROL LIVE", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(if (language == "en") "Ready to go LIVE?" else "Siap untuk LIVE?", color = HomeText, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Text(if (language == "en") "Set your session details before starting." else "Atur informasi sesi sebelum mulai siaran.", color = HomeMuted, fontSize = 10.sp)
+                Text(
+                    if (language == "en") "Session notes are stored on this device; RTMP destinations do not receive this metadata."
+                    else "Catatan sesi disimpan di perangkat ini; tujuan RTMP tidak menerima metadata ini.",
+                    color = HomeMuted, fontSize = 10.sp
+                )
                 OutlinedTextField(
                     value = liveTitle, onValueChange = onLiveTitleChange,
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -225,7 +229,7 @@ fun HomeDashboard(
                             Text(if (language == "en") "END LIVE" else "AKHIRI LIVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     } else {
-                        Button(onClick = onGoLive, modifier = Modifier.weight(1f), enabled = liveTitle.isNotBlank() && broadcastStatus != "stopping") {
+                        Button(onClick = onGoLive, modifier = Modifier.weight(1f), enabled = broadcastStatus != "stopping") {
                             Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(5.dp))
                             Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
@@ -282,24 +286,7 @@ fun HomeDashboard(
             }
         }
 
-        Text(if (language == "en") "SYSTEM STATUS" else "STATUS SISTEM", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Surface(color = HomePanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                StatusLine("Perangkat", "Terdeteksi")
-                StatusLine("Koneksi Wi-Fi", "Belum dimonitor")
-                StatusLine("Preset overlay", outputName)
-                StatusLine("Integrasi LIVE", "Menunggu otorisasi resmi")
-            }
-        }
         Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-    }
-}
-
-@Composable
-private fun StatusLine(label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = HomeMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Text(value, color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

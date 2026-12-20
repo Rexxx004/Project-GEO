@@ -21,14 +21,6 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <service
-            android:name=".TikTokLiveListenerService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Polls the GEOZEN backend listener health status for the LIVE monitor." />
-        </service>
-        <service
             android:name=".FloatingMonitorService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -40,10 +32,6 @@
             android:name=".LiveBroadcastService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
-        <service
-            android:name=".ScreenCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
