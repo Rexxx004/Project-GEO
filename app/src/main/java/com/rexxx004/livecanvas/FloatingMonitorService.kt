@@ -178,13 +178,23 @@ class FloatingMonitorService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startMonitorForeground()
-        if (bubble == null) {
+        // Keep monitor startup isolated: a foreground-notification or overlay failure
+        // must not crash the broadcast activity or prevent the stream service from running.
+        try {
+            startMonitorForeground()
+        } catch (error: Throwable) {
+            latestEvent = "Monitor gagal memulai layanan latar: ${error.message ?: error.javaClass.simpleName}"
+            runCatching { stopForeground(true) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (bubble == null || !bubbleAttached) {
             try {
                 showBubble()
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 latestEvent = "Gagal menampilkan bubble LIVE Monitor: ${error.message ?: error.javaClass.simpleName}"
                 runCatching { removeViews() }
+                runCatching { stopForeground(true) }
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -199,7 +209,9 @@ class FloatingMonitorService : Service() {
                 nativeReceiverRegistered = true
             }
         }
-        connectEventRelay()
+        runCatching { connectEventRelay() }.onFailure { error ->
+            latestEvent = "Monitor aktif, koneksi event gagal: ${error.message ?: error.javaClass.simpleName}"
+        }
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
         refreshPanel()
@@ -1417,32 +1429,43 @@ class FloatingMonitorService : Service() {
 
     private fun connectEulerStream(base: String, token: String) {
         if (eulerConnection != null) return
-        eulerConnection = EulerLiveConnection(
-            workerBaseUrl = base,
-            sessionToken = token,
-            onState = { state, message ->
-                mainHandler.post {
-                    backendListenerState = state
-                    latestEvent = message
-                    listenerLabel?.text = "Euler Stream: $state"
-                    if (state == "connected") {
-                        eulerReconnectTask?.let(mainHandler::removeCallbacks)
-                        eulerReconnectTask = null
-                    } else if (state == "error" || state == "disconnected") {
-                        eulerConnection?.close()
-                        eulerConnection = null
-                        if (eulerReconnectTask == null) {
-                            eulerReconnectTask = Runnable {
-                                eulerReconnectTask = null
-                                readSessionToken()?.let { connectEulerStream(base, it) }
-                            }.also { mainHandler.postDelayed(it, 5000L) }
+        try {
+            val connection = EulerLiveConnection(
+                workerBaseUrl = base,
+                sessionToken = token,
+                onState = { state, message ->
+                    mainHandler.post {
+                        backendListenerState = state
+                        latestEvent = message
+                        listenerLabel?.text = "Euler Stream: $state"
+                        if (state == "connected") {
+                            eulerReconnectTask?.let(mainHandler::removeCallbacks)
+                            eulerReconnectTask = null
+                        } else if (state == "error" || state == "disconnected") {
+                            eulerConnection?.close()
+                            eulerConnection = null
+                            if (eulerReconnectTask == null) {
+                                eulerReconnectTask = Runnable {
+                                    eulerReconnectTask = null
+                                    readSessionToken()?.let { connectEulerStream(base, it) }
+                                }.also { mainHandler.postDelayed(it, 5000L) }
+                            }
                         }
+                        runCatching { refreshPanel() }
                     }
-                    refreshPanel()
+                },
+                onEvent = { packet ->
+                    mainHandler.post { runCatching { handleRelayPacket(packet) } }
                 }
-            },
-            onEvent = { packet -> mainHandler.post { handleRelayPacket(packet) } }
-        ).also { it.connect() }
+            )
+            eulerConnection = connection
+            connection.connect()
+        } catch (error: Throwable) {
+            eulerConnection = null
+            backendListenerState = "error"
+            latestEvent = "Euler gagal dimulai: ${error.message ?: error.javaClass.simpleName}"
+            listenerLabel?.text = "Euler Stream: error"
+        }
     }
 
     private fun scheduleRelayReconnect(message: String) {
