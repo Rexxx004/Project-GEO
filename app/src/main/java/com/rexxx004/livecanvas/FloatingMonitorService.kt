@@ -744,47 +744,55 @@ class FloatingMonitorService : Service() {
 
     private fun openSubpage(page: String, title: String, build: (LinearLayout) -> Unit) {
         val root = panelContent ?: return
-        activeSubpage = page
-        monitorRefreshTask?.let(mainHandler::removeCallbacks)
-        monitorRefreshTask = null
-        root.removeAllViews()
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(8))
+        try {
+            activeSubpage = page
+            monitorRefreshTask?.let(mainHandler::removeCallbacks)
+            monitorRefreshTask = null
+            root.removeAllViews()
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(8))
+            }
+            header.addView(actionText("‹", Color.rgb(226, 190, 111)) { navigateBack() })
+            header.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(10), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            header.addView(actionText("×", Color.LTGRAY) { navigateBack() })
+            root.addView(header)
+            addDivider(root, Color.rgb(57, 64, 78))
+            val scroll = ScrollView(this)
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(8), dp(8), dp(12))
+            }
+            build(body)
+            scroll.addView(body)
+            root.addView(scroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            root.isFocusableInTouchMode = true
+            root.requestFocus()
+        } catch (error: Exception) {
+            android.util.Log.e("FloatingMonitorService", "Failed to open monitor subpage: $page", error)
+            monitorRefreshTask?.let(mainHandler::removeCallbacks)
+            monitorRefreshTask = null
+            activeSubpage = null
+            audioMixerSync.clear()
+            latestEvent = "Panel $title gagal dibuka: ${error.message ?: error.javaClass.simpleName}"
+            // Restore the monitor dashboard rather than allowing a subpage UI error
+            // to take down the foreground service or leave the panel empty.
+            runCatching { refreshPanel() }
+            Toast.makeText(
+                this,
+                "GEOZEN: panel $title gagal dibuka. Monitor dipulihkan.",
+                Toast.LENGTH_LONG
+            ).show()
         }
-        header.addView(actionText("‹", Color.rgb(226, 190, 111)) { navigateBack() })
-        header.addView(TextView(this).apply {
-            text = title
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(10), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(actionText("×", Color.LTGRAY) { navigateBack() })
-        root.addView(header)
-        addDivider(root, Color.rgb(57, 64, 78))
-        val scroll = ScrollView(this)
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(12))
-        }
-        runCatching { build(body) }.onFailure { error ->
-            body.removeAllViews()
-            body.addView(TextView(this).apply {
-                text = "Panel gagal dibuka: ${error.message ?: "kesalahan tidak diketahui"}"
-                textSize = 11f
-                setTextColor(Color.rgb(240, 170, 110))
-                setPadding(0, dp(8), 0, dp(8))
-            })
-            Toast.makeText(this, "GEOZEN: panel ${title.lowercase(java.util.Locale.ROOT)} gagal dibuka.", Toast.LENGTH_LONG).show()
-        }
-        scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        root.isFocusableInTouchMode = true
-        root.requestFocus()
     }
 
     private fun showViewerDetails() {
