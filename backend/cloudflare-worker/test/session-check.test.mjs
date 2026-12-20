@@ -32,20 +32,12 @@ test("session backend failures are not reported as expired sessions", async () =
   assert.equal((await response.json()).error, "session_check_failed");
 });
 
-test("Euler credential requests report session backend failures as temporary", async () => {
-  const env = {
-    EULER_API_KEY: "test-key",
-    DB: {
-      prepare() {
-        throw new Error("database unavailable");
-      }
-    }
-  };
+test("legacy direct Euler token endpoint is removed", async () => {
   const response = await worker.fetch(new Request("https://geozen.example/v1/live/euler-token", {
     method: "POST",
     headers: { authorization: `Bearer ${"s".repeat(40)}` },
     body: "{}"
-  }), env);
-  assert.equal(response.status, 502);
-  assert.equal((await response.json()).error, "session_validation_failed");
+  }), {});
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error, "not_found");
 });
