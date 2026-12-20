@@ -3531,6 +3531,50 @@ private fun Editor(
                                             supportingText = if (invalidBrowserUrl) {
                                                 { Text("Masukkan URL HTTPS yang valid dan memiliki host.") }
                                             } else null)
+                                        if (item.type == "Browser Source") {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (isValidHttpsSourceUrl(item.detail)) {
+                                                            checkpoint()
+                                                            item.browserReloadToken += 1
+                                                        }
+                                                    },
+                                                    enabled = isValidHttpsSourceUrl(item.detail),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(5.dp))
+                                                    Text("Muat ulang preview", fontSize = 10.sp)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (isValidHttpsSourceUrl(item.detail)) {
+                                                            runCatching {
+                                                                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(item.detail.trim()))
+                                                                context.startActivity(intent)
+                                                            }.onFailure {
+                                                                Toast.makeText(context, "Tidak dapat membuka URL ini.", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    },
+                                                    enabled = isValidHttpsSourceUrl(item.detail),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(5.dp))
+                                                    Text("Buka di browser", fontSize = 10.sp)
+                                                }
+                                            }
+                                            Text(
+                                                "Jika widget tidak memperbarui tampilan setelah URL atau pengaturannya berubah, muat ulang preview.",
+                                                color = Muted,
+                                                fontSize = 9.sp
+                                            )
+                                        }
                                     }
                                 }
                                 OverlaySettingsGroup("Posisi & Ukuran", "Atur letak dan ukuran elemen pada canvas output. Nilai memakai persentase canvas, bukan ukuran layar HP.") {
