@@ -173,11 +173,22 @@ class FloatingMonitorService : Service() {
             return START_NOT_STICKY
         }
         if (!android.provider.Settings.canDrawOverlays(this)) {
+            latestEvent = "Izin tampil di atas aplikasi belum diberikan. Bubble LIVE Monitor tidak dapat ditampilkan."
+            stopForeground(true)
             stopSelf()
             return START_NOT_STICKY
         }
         startMonitorForeground()
-        if (bubble == null) showBubble()
+        if (bubble == null) {
+            try {
+                showBubble()
+            } catch (error: Exception) {
+                latestEvent = "Gagal menampilkan bubble LIVE Monitor: ${error.message ?: error.javaClass.simpleName}"
+                runCatching { removeViews() }
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
         val nativeFilter = IntentFilter().apply {
             addAction(TikTokLiveListenerService.ACTION_STATUS)
         }
