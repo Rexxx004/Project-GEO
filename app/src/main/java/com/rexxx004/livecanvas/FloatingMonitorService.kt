@@ -69,6 +69,8 @@ class FloatingMonitorService : Service() {
     private var panelAttached = false
     private var activeSubpage: String? = null
     private var relaySocket: WebSocket? = null
+    private var eulerConnection: EulerLiveConnection? = null
+    private var eulerReconnectTask: Runnable? = null
     private var nativeReceiverRegistered = false
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
     @Volatile private var relayConnected = false
@@ -139,6 +141,10 @@ class FloatingMonitorService : Service() {
         nativeReceiverRegistered = false
         backendAttachRetryTask?.let(mainHandler::removeCallbacks)
         backendAttachRetryTask = null
+        eulerReconnectTask?.let(mainHandler::removeCallbacks)
+        eulerReconnectTask = null
+        eulerConnection?.close()
+        eulerConnection = null
         removeViews()
         super.onDestroy()
     }
@@ -182,9 +188,6 @@ class FloatingMonitorService : Service() {
                 nativeReceiverRegistered = true
             }
         }
-        val listenerIntent = Intent(this, TikTokLiveListenerService::class.java)
-            .setAction(TikTokLiveListenerService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(listenerIntent) else startService(listenerIntent)
         connectEventRelay()
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
@@ -1345,13 +1348,13 @@ class FloatingMonitorService : Service() {
             relayLabel?.text = "Relay: akun TikTok belum terhubung"
             return
         }
-        attachBackendSession(token)
         val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
             latestEvent = "Konfigurasi server Cloudflare tidak valid."
             relayLabel?.text = "Relay: konfigurasi server tidak valid"
             return
         }
+        connectEulerStream(base, token)
         val wsUrl = base.replaceFirst("https://", "wss://") + "/v1/live/ws"
         val request = Request.Builder().url(wsUrl).header("Authorization", "Bearer $token").build()
         relaySocket = relayClient.newWebSocket(request, object : WebSocketListener() {
@@ -1399,6 +1402,36 @@ class FloatingMonitorService : Service() {
                 scheduleRelayReconnect("Relay Cloudflare: $detail")
             }
         })
+    }
+
+    private fun connectEulerStream(base: String, token: String) {
+        if (eulerConnection != null) return
+        eulerConnection = EulerLiveConnection(
+            workerBaseUrl = base,
+            sessionToken = token,
+            onState = { state, message ->
+                mainHandler.post {
+                    backendListenerState = state
+                    latestEvent = message
+                    listenerLabel?.text = "Euler Stream: $state"
+                    if (state == "connected") {
+                        eulerReconnectTask?.let(mainHandler::removeCallbacks)
+                        eulerReconnectTask = null
+                    } else if (state == "error" || state == "disconnected") {
+                        eulerConnection?.close()
+                        eulerConnection = null
+                        if (eulerReconnectTask == null) {
+                            eulerReconnectTask = Runnable {
+                                eulerReconnectTask = null
+                                readSessionToken()?.let { connectEulerStream(base, it) }
+                            }.also { mainHandler.postDelayed(it, 5000L) }
+                        }
+                    }
+                    refreshPanel()
+                }
+            },
+            onEvent = { packet -> mainHandler.post { handleRelayPacket(packet) } }
+        ).also { it.connect() }
     }
 
     private fun scheduleRelayReconnect(message: String) {
