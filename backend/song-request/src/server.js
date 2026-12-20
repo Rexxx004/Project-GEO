@@ -98,7 +98,9 @@ const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRE
 const LISTENER_CONTROL_URL = String(process.env.GEOZEN_LISTENER_CONTROL_URL || "").replace(/\/+$/, "");
 function emitAccount(openId, event, data) {
   io.to(accountRoom(openId)).emit(event, data);
-  void publishCloudflareRelay(openId, event, data);
+  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_control"].includes(event)) {
+    void publishCloudflareRelay(openId, event, data);
+  }
 }
 async function publishCloudflareRelay(openId, event, data) {
   if (!CLOUDFLARE_RELAY_URL || CLOUDFLARE_RELAY_SECRET.length < 32 || !openId) return;
