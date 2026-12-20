@@ -779,7 +779,7 @@ private fun GeoApp(
         }
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
-    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false) && setupPrefs.getBoolean("permission_setup_v2", false)) }
+    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("onboarding_complete_v3", false)) }
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1350); splashVisible = false }
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
@@ -1323,13 +1323,20 @@ private fun GeoApp(
     if (!setupComplete) {
         GeozenFirstLaunchSetup(
             language = selectedLanguage,
+            tiktokConnected = tiktokConnected,
+            onTikTokLogin = onTikTokLogin,
             onLanguageChange = { code ->
                 selectedLanguage = code
                 setupPrefs.edit().putString("language", code).apply()
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
             onContinue = {
-                setupPrefs.edit().putString("language", selectedLanguage).putBoolean("complete", true).putBoolean("permission_setup_v2", true).apply()
+                setupPrefs.edit()
+                    .putString("language", selectedLanguage)
+                    .putBoolean("complete", true)
+                    .putBoolean("permission_setup_v2", true)
+                    .putBoolean("onboarding_complete_v3", true)
+                    .apply()
                 setupComplete = true
             }
         )
@@ -3393,6 +3400,8 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
 @Composable
 private fun GeozenFirstLaunchSetup(
     language: String,
+    tiktokConnected: Boolean,
+    onTikTokLogin: () -> Unit,
     onLanguageChange: (String) -> Unit,
     onContinue: () -> Unit
 ) {
@@ -3423,6 +3432,31 @@ private fun GeozenFirstLaunchSetup(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FilterChip(selected = language == "id", onClick = { onLanguageChange("id") }, label = { Text("Bahasa Indonesia") })
                     FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
+                }
+                Spacer(Modifier.height(18.dp))
+                if (tiktokConnected) {
+                    Text(
+                        if (isEnglish) "TikTok account connected" else "Akun TikTok sudah terhubung",
+                        color = Color(0xFF80D6A2),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = onTikTokLogin,
+                        enabled = BuildConfig.GEOZEN_OAUTH_BASE_URL.isNotBlank() &&
+                            BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() &&
+                            BuildConfig.TIKTOK_REDIRECT_URI.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isEnglish) "Connect TikTok (optional)" else "Login TikTok (opsional)")
+                    }
+                    Text(
+                        if (isEnglish) "You can connect now or do it later from Account Management."
+                        else "Bisa hubungkan sekarang atau nanti lewat Manajemen Akun.",
+                        color = Muted,
+                        fontSize = 10.sp
+                    )
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(
