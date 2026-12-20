@@ -153,10 +153,10 @@ class FloatingMonitorService : Service() {
         }
         if (intent?.action == ACTION_HIDE) {
             uiPrefs.edit().putBoolean("monitor_visible", false).apply()
-            removeViews()
-            stopForeground(true)
-            stopSelf()
-            return START_NOT_STICKY
+            hideMonitorUi()
+            // Keep the account-scoped TikTok listener and relay alive while the
+            // floating UI is hidden. LIVE alerts still need to reach the compositor.
+            return START_STICKY
         }
         if (!android.provider.Settings.canDrawOverlays(this)) {
             latestEvent = "Izin tampil di atas aplikasi belum diberikan. Bubble LIVE Monitor tidak dapat ditampilkan."
@@ -1709,6 +1709,26 @@ class FloatingMonitorService : Service() {
             eventPopup = null
             popupDismissTask = null
         }.also { mainHandler.postDelayed(it, uiPrefs.getInt("popup_duration_sec", 4).coerceIn(1, 12) * 1000L) }
+    }
+
+    private fun hideMonitorUi() {
+        mainHandler.removeCallbacks(refreshTask)
+        mainHandler.removeCallbacks(bubbleIdleTask)
+        popupDismissTask?.let(mainHandler::removeCallbacks)
+        popupDismissTask = null
+        monitorRefreshTask?.let(mainHandler::removeCallbacks)
+        monitorRefreshTask = null
+        eventPopup?.let { runCatching { windowManager.removeView(it) } }
+        eventPopup = null
+        panel?.let { runCatching { windowManager.removeView(it) } }
+        bubble?.let { runCatching { windowManager.removeView(it) } }
+        panelAttached = false
+        bubbleAttached = false
+        panel = null
+        panelContent = null
+        bubble = null
+        expanded = false
+        // Deliberately preserve relaySocket, listener heartbeat, and backend session.
     }
 
     private fun removeViews() {
