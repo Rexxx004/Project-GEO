@@ -109,6 +109,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
         if (stream != null) return START_STICKY
         val endpoint = intent?.getStringExtra(EXTRA_ENDPOINT).orEmpty()
+        val outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
         val videoWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
         val videoHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
@@ -200,7 +201,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
 
             // Composite the selected preset as a separate GL view layer over screen capture.
-            val outputCanvas = OverlayCanvasRenderer(applicationContext, videoWidth, videoHeight)
+            val outputCanvas = OverlayCanvasRenderer(applicationContext, videoWidth, videoHeight, outputPresetJson)
             val canvasFilter = ViewSurfaceFilterRender().apply {
                 setScale(100f, 100f)
                 setPosition(0f, 0f)
@@ -220,6 +221,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     if (stream !== candidate || overlayCanvas !== outputCanvas) return
                     if (canvasFilter.getSurfaceTexture() != null) {
                         canvasFilter.setView(outputCanvas)
+                        android.util.Log.i("LiveBroadcastService", "Output overlay attached: ${outputCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
+                        setStatus("connecting", "Overlay output terpasang (${outputCanvas.childCount} layer). Menghubungkan ke server siaran…")
                         overlayAttachTask = null
                         return
                     }
@@ -228,6 +231,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
                         overlayMainHandler.postDelayed(this, 50L)
                     } else {
                         android.util.Log.e("LiveBroadcastService", "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")
+                        setStatus("error", "Compositor overlay gagal terpasang ke encoder. Siaran dihentikan agar tidak mengirim layar mentah.")
+                        stopBroadcast()
+                        stopSelf()
                         overlayAttachTask = null
                     }
                 }
@@ -363,6 +369,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val EXTRA_RESULT_CODE = "broadcast_result_code"
         const val EXTRA_DATA = "broadcast_result_data"
         const val EXTRA_ENDPOINT = "broadcast_endpoint"
+        const val EXTRA_OUTPUT_PRESET_JSON = "broadcast_output_preset_json"
         const val EXTRA_WIDTH = "broadcast_width"
         const val EXTRA_HEIGHT = "broadcast_height"
         const val EXTRA_VIDEO_BITRATE = "broadcast_video_bitrate"
