@@ -127,8 +127,11 @@ internal class OverlayCanvasRenderer(
                 OverlayImageView(context).apply {
                     if (detail.startsWith("data:image/", ignoreCase = true)) loadDataUri(detail)
                     else load(Uri.parse(detail))
-                    scaleType = when (layer.optString("imageFit", "Fit")) {
-                        "Fill", "Crop" -> ImageView.ScaleType.CENTER_CROP
+                    scaleType = when (layer.optString("imageFit", "Fit").trim().lowercase()) {
+                        // Fill stretches the full image into the layer bounds; Crop preserves
+                        // aspect ratio while filling the bounds and clipping the excess.
+                        "fill" -> ImageView.ScaleType.FIT_XY
+                        "crop" -> ImageView.ScaleType.CENTER_CROP
                         else -> ImageView.ScaleType.FIT_CENTER
                     }
                     applyLayerBackground(layer, this)
