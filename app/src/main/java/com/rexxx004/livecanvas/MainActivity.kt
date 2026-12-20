@@ -282,6 +282,7 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("musicShowCover", layer.musicShowCover).put("musicShowTitle", layer.musicShowTitle).put("musicShowArtist", layer.musicShowArtist)
                     .put("musicShowRequester", layer.musicShowRequester).put("musicShowProgress", layer.musicShowProgress).put("musicQueueCount", layer.musicQueueCount)
                     .put("musicStyle", layer.musicStyle).put("musicAccentColor", layer.musicAccentColor)
+                    .put("browserReloadToken", layer.browserReloadToken)
                     .put("visible", layer.visible).put("locked", layer.locked))
             }
         }))
@@ -329,6 +330,7 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.musicShowArtist = v.optBoolean("musicShowArtist", true); it.musicShowRequester = v.optBoolean("musicShowRequester", true)
                     it.musicShowProgress = v.optBoolean("musicShowProgress", false); it.musicQueueCount = v.optInt("musicQueueCount", 3)
                     it.musicStyle = v.optString("musicStyle", "Spotify"); it.musicAccentColor = v.optString("musicAccentColor", "#1DB954")
+                    it.browserReloadToken = v.optInt("browserReloadToken", 0)
                     it.visible = v.optBoolean("visible", true); it.locked = v.optBoolean("locked", false)
                 }
                 preset.layers.add(layer)
@@ -354,7 +356,8 @@ private data class LayerSnapshot(
     val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = false, val musicQueueCount: Int = 3,
     val musicStyle: String = "Spotify", val musicAccentColor: String = "#1DB954",
     val eventGiftCombo: Boolean = false, val eventSubscribe: Boolean = false, val eventQuestion: Boolean = false,
-    val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false
+    val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false,
+    val browserReloadToken: Int = 0
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
 private fun Layer.toSnapshot() = LayerSnapshot(
@@ -366,7 +369,8 @@ private fun Layer.toSnapshot() = LayerSnapshot(
     alertMessageTemplate, minimumGiftValue,
     musicShowCover, musicShowTitle, musicShowArtist, musicShowRequester, musicShowProgress,
     musicQueueCount, musicStyle, musicAccentColor,
-    eventGiftCombo, eventSubscribe, eventQuestion, eventEmote, eventGoal, eventBattle, eventFanClub
+    eventGiftCombo, eventSubscribe, eventQuestion, eventEmote, eventGoal, eventBattle, eventFanClub,
+    browserReloadToken
 )
 
 private fun LayerSnapshot.toLayer() = Layer(id, type).also {
@@ -387,6 +391,7 @@ private fun LayerSnapshot.toLayer() = Layer(id, type).also {
     it.musicShowCover = musicShowCover; it.musicShowTitle = musicShowTitle; it.musicShowArtist = musicShowArtist
     it.musicShowRequester = musicShowRequester; it.musicShowProgress = musicShowProgress; it.musicQueueCount = musicQueueCount
     it.musicStyle = musicStyle; it.musicAccentColor = musicAccentColor
+    it.browserReloadToken = browserReloadToken
 }
 private data class SongRequest(
     val title: String,
