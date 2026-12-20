@@ -100,6 +100,53 @@ function topLikers(state) {
   return [...state.likerTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50)
     .map(([username, likes]) => ({ username, nickname: username, likes }));
 }
+// Webhook targets are account-scoped. Legacy targets without openId are allowed only
+// when the service is explicitly restricted to one account via GEOZEN_TIKTOK_OPEN_ID.
+function loadWebhookTargets() {
+  const raw = process.env.GEOZEN_WEBHOOKS_JSON || "[]";
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw new Error("GEOZEN_WEBHOOKS_JSON must be valid JSON."); }
+  if (!Array.isArray(parsed)) throw new Error("GEOZEN_WEBHOOKS_JSON must be a JSON array.");
+  return parsed.map((item, index) => {
+    const target = new URL(String(item?.url || ""));
+    if (target.protocol !== "https:" || !target.hostname || target.username || target.password) {
+      throw new Error(`Webhook target ${index + 1} must be a valid HTTPS URL without embedded credentials.`);
+    }
+    const openId = String(item?.openId || "");
+    if (openId && !/^[A-Za-z0-9_-]{4,128}$/.test(openId)) {
+      throw new Error(`Webhook target ${index + 1} has an invalid openId.`);
+    }
+    const events = Array.isArray(item.events) ? item.events.map(String) : ["*"];
+    return { openId, url: target.toString(), secret: String(item.secret || ""), events };
+  });
+}
+const webhookTargets = loadWebhookTargets();
+async function deliverWebhook(target, event) {
+  const body = JSON.stringify({ source: "GEOZEN", type: event.type, event });
+  const headers = { "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "GEOZEN-Webhook/1.0" };
+  if (target.secret) headers["X-GEOZEN-Signature"] = "sha256=" + crypto.createHmac("sha256", target.secret).update(body).digest("hex");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(target.url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(7000) });
+      if (response.status >= 200 && response.status < 300) return;
+      if (response.status >= 300 && response.status < 500) {
+        process.stderr.write(`GEOZEN webhook rejected event (${response.status}) at ${new URL(target.url).host}\\n`);
+        return;
+      }
+    } catch (error) {
+      if (attempt === 1) process.stderr.write(`GEOZEN webhook delivery failed: ${error?.message || "network error"}\\n`);
+    }
+    if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 500));
+  }
+}
+function dispatchWebhooks(openId, event) {
+  const account = String(openId || "");
+  const targets = webhookTargets.filter(target => {
+    const ownerMatches = target.openId ? target.openId === account : CONFIGURED_TIKTOK_OPEN_ID === account;
+    return ownerMatches && (target.events.includes("*") || target.events.includes(event.type));
+  });
+  for (const target of targets) void deliverWebhook(target, event);
+}
 const CLOUDFLARE_RELAY_URL = String(process.env.GEOZEN_CLOUDFLARE_RELAY_URL || "").replace(/\/+$/, "");
 const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
 const LISTENER_CONTROL_URL = String(process.env.GEOZEN_LISTENER_CONTROL_URL || "").replace(/\/+$/, "");
@@ -130,6 +177,7 @@ function publishLiveEvent(openId, type, data = {}) {
     likeCount: Number(data.likeCount || 0), viewerCount: data.viewerCount ?? null, likeTotal: data.likeTotal ?? null };
   state.liveEvents.unshift(event);
   if (state.liveEvents.length > MAX_LIVE_EVENTS) state.liveEvents.length = MAX_LIVE_EVENTS;
+  dispatchWebhooks(openId, event);
   emitAccount(openId, "live_event", event);
   emitAccount(openId, "live_history", state.liveEvents.slice(0, 20));
   if (type === "viewer" && event.viewerCount !== null) state.viewerCount = event.viewerCount;
