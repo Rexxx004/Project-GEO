@@ -151,6 +151,13 @@ class FloatingMonitorService : Service() {
             }
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_STOP) {
+            uiPrefs.edit().putBoolean("monitor_visible", false).apply()
+            removeViews()
+            stopForeground(true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_HIDE) {
             uiPrefs.edit().putBoolean("monitor_visible", false).apply()
             hideMonitorUi()
@@ -1788,6 +1795,7 @@ class FloatingMonitorService : Service() {
 
     companion object {
         const val ACTION_HIDE = "com.geozen.live.action.HIDE_MONITOR"
+        const val ACTION_STOP = "com.geozen.live.action.STOP_MONITOR"
         const val ACTION_HOST_SKIP = "com.geozen.live.action.HOST_SKIP"
         const val ACTION_HOST_CLEAR = "com.geozen.live.action.HOST_CLEAR"
         const val ACTION_SHOW = "com.geozen.live.action.SHOW_MONITOR"
