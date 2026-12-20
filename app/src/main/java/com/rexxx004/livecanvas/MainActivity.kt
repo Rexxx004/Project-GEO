@@ -4394,7 +4394,7 @@ private fun Editor(
                                             ChoiceSetting("Mode gambar", item.imageFit, listOf("Fit", "Fill", "Crop"), "Fit menampilkan seluruh gambar; Fill memenuhi area dan bisa memotong.") { item.imageFit = it }
                                             SettingSlider("Sudut membulat", item.cornerRadius, 0f, 48f, { item.cornerRadius = it }, "dp", "Radius sudut gambar.")
                                             SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan bingkai.")
-                                            OutlinedTextField(item.borderColor, { item.borderColor = it }, label = { Text(editorText("Warna border (HEX)", en)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                            ColorPaletteSetting("Warna border", item.borderColor) { item.borderColor = it }
                                             Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                                                 Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(7.dp)); Text(if (item.detail.startsWith("content://")) "Ganti gambar dari galeri" else "Pilih gambar dari galeri")
                                             }
@@ -4750,16 +4750,65 @@ private fun LiveAlertPreview(layer: Layer, testEvent: String) {
 
 @Composable
 private fun ColorPaletteSetting(title: String, selected: String, onSelect: (String) -> Unit) {
-    val colors = listOf("#FFFFFF", "#E0B15A", "#1DB954", "#FF4D6D", "#38BDF8", "#A78BFA", "#F97316", "#111827", "#000000")
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    // Keep the native palette aligned with the web editor, while allowing a
+    // creator to enter any HEX color instead of being limited to preset swatches.
+    val colors = listOf(
+        "#E0B15A", "#FFFFFF", "#1DB954", "#64B5F6", "#B39DDB",
+        "#FF6B6B", "#4ECDC4", "#101827", "#1B2635", "#334155"
+    )
+    var hexInput by remember(selected) { mutableStateOf(selected.uppercase()) }
+    val candidate = hexInput.trim().uppercase().let { if (it.startsWith("#")) it else "#$it" }
+    val validHex = candidate.matches(Regex("^#[0-9A-F]{6}$"))
+    val previewColor = if (validHex) {
+        runCatching { Color(android.graphics.Color.parseColor(candidate)) }.getOrDefault(Accent)
+    } else Accent
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(editorText(title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        ) {
             colors.forEach { hex ->
                 val color = Color(android.graphics.Color.parseColor(hex))
-                Box(Modifier.size(27.dp).clip(RoundedCornerShape(50)).background(color)
-                    .border(if (selected.equals(hex, true)) 3.dp else 1.dp, if (selected.equals(hex, true)) Accent else Color.White.copy(alpha = .35f), RoundedCornerShape(50))
-                    .clickable { onSelect(hex) })
+                Box(
+                    Modifier.size(27.dp).clip(RoundedCornerShape(50)).background(color)
+                        .border(
+                            if (selected.equals(hex, true)) 3.dp else 1.dp,
+                            if (selected.equals(hex, true)) Accent else Color.White.copy(alpha = .35f),
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { hexInput = hex; onSelect(hex) }
+                )
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            OutlinedTextField(
+                value = hexInput,
+                onValueChange = { raw ->
+                    val cleaned = raw.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                    hexInput = cleaned
+                    val value = cleaned.trim().let { if (it.startsWith("#")) it else "#$it" }
+                    if (value.matches(Regex("^#[0-9A-F]{6}$"))) onSelect(value)
+                },
+                label = { Text(if (EditorEnglish) "Custom HEX color" else "Warna HEX khusus") },
+                supportingText = {
+                    Text(
+                        if (validHex) {
+                            if (EditorEnglish) "Applied to the selected overlay." else "Diterapkan ke overlay yang dipilih."
+                        } else {
+                            if (EditorEnglish) "Enter 6 digits, for example #E0B15A." else "Masukkan 6 digit, contoh #E0B15A."
+                        }
+                    )
+                },
+                isError = hexInput.isNotBlank() && !validHex,
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)).background(previewColor)
+                    .border(1.dp, Color.White.copy(alpha = .45f), RoundedCornerShape(9.dp))
+            )
         }
     }
 }
