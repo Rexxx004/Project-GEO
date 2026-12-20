@@ -4,36 +4,53 @@ import http from "node:http";
 import { once } from "node:events";
 import test from "node:test";
 
-test("authenticated TikTok session attaches one account to the relay", async () => {
+test("multiple authenticated TikTok accounts get isolated LIVE listener sessions", async () => {
   const sessions = new Map([
-    ["s".repeat(40), "open-id-one"],
-    ["t".repeat(40), "open-id-two"]
+    ["s".repeat(40), { openId: "open-id-one", username: "geozen_live" }],
+    ["t".repeat(40), { openId: "open-id-two", username: "second_account" }]
   ]);
   const oauth = http.createServer((request, response) => {
-    const token = String(request.headers.authorization || "").replace(/^Bearer\s+/, "");
-    const openId = sessions.get(token);
-    response.writeHead(openId ? 200 : 401, { "content-type": "application/json" });
-    response.end(JSON.stringify(openId
-      ? { connected: true, profile: { openId, displayName: "Test" } }
+    const token = String(request.headers.authorization || "").replace(/^Bearer\\s+/, "");
+    const profile = sessions.get(token);
+    response.writeHead(profile ? 200 : 401, { "content-type": "application/json" });
+    response.end(JSON.stringify(profile
+      ? { connected: true, profile: { ...profile, displayName: "Test" } }
       : { connected: false }));
   });
   oauth.listen(0, "127.0.0.1");
   await once(oauth, "listening");
-  const oauthPort = oauth.address().port;
+
   const listenerCalls = [];
   const listener = http.createServer(async (request, response) => {
-    const body = JSON.parse(await new Promise(resolve => {
-      let raw = "";
-      request.setEncoding("utf8").on("data", chunk => { raw += chunk; }).on("end", () => resolve(raw));
-    }));
+    let raw = "";
+    request.setEncoding("utf8").on("data", chunk => { raw += chunk; });
+    await once(request, "end");
+    const body = raw ? JSON.parse(raw) : {};
     listenerCalls.push({ path: request.url, authorization: request.headers.authorization, body });
-    response.writeHead(request.url.endsWith("/connect") ? 202 : 200, { "content-type": "application/json" });
+    const status = request.url.endsWith("/connect") ? 202 : 200;
+    response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify({ state: request.url.endsWith("/connect") ? "connecting" : "stopped" }));
   });
   listener.listen(0, "127.0.0.1");
   await once(listener, "listening");
+
+  const relayPackets = [];
+  const relay = http.createServer(async (request, response) => {
+    let raw = "";
+    request.setEncoding("utf8").on("data", chunk => { raw += chunk; });
+    await once(request, "end");
+    relayPackets.push({ path: request.url, authorization: request.headers.authorization, body: JSON.parse(raw || "{}") });
+    response.writeHead(204);
+    response.end();
+  });
+  relay.listen(0, "127.0.0.1");
+  await once(relay, "listening");
+
+  const oauthPort = oauth.address().port;
   const listenerPort = listener.address().port;
+  const relayPort = relay.address().port;
   const hostToken = "h".repeat(40);
+  const relaySecret = "r".repeat(40);
   const child = spawn(process.execPath, ["src/server.js"], {
     env: {
       ...process.env,
@@ -41,8 +58,9 @@ test("authenticated TikTok session attaches one account to the relay", async () 
       GEOZEN_SONG_REQUEST_TOKEN: hostToken,
       GEOZEN_OAUTH_BASE_URL: `http://127.0.0.1:${oauthPort}`,
       GEOZEN_LISTENER_CONTROL_URL: `http://127.0.0.1:${listenerPort}`,
-      GEOZEN_CLOUDFLARE_RELAY_URL: "",
-      GEOZEN_CLOUDFLARE_RELAY_SECRET: "",
+      GEOZEN_CLOUDFLARE_RELAY_URL: `http://127.0.0.1:${relayPort}`,
+      GEOZEN_CLOUDFLARE_RELAY_SECRET: relaySecret,
+      GEOZEN_EULER_MAX_CONCURRENT_LISTENERS: "2",
       GEOZEN_TIKTOK_OPEN_ID: ""
     },
     stdio: ["ignore", "pipe", "pipe"]
@@ -54,58 +72,74 @@ test("authenticated TikTok session attaches one account to the relay", async () 
   try {
     let backendUrl;
     for (let attempt = 0; attempt < 100 && !backendUrl; attempt++) {
-      const port = output.match(/listening on :(\d+)/)?.[1];
-      if (port) {
-        backendUrl = `http://127.0.0.1:${port}`;
-        break;
+      const port = output.match(/listening on :(\\d+)/)?.[1];
+      if (port) backendUrl = `http://127.0.0.1:${port}`;
+      else {
+        if (child.exitCode !== null) throw new Error(`Backend exited before startup: ${output}`);
+        await new Promise(resolve => setTimeout(resolve, 50));
       }
-      if (child.exitCode !== null) throw new Error(`Backend exited before startup: ${output}`);
-      await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.ok(backendUrl, `Backend did not start: ${output}`);
-
+    const headers = token => ({ authorization: `Bearer ${token}` });
     const health = async () => (await fetch(`${backendUrl}/health`)).json();
-    assert.equal((await health()).relayLinked, false);
+    const attach = token => fetch(`${backendUrl}/api/session/attach`, { method: "POST", headers: headers(token) });
+    const connect = token => fetch(`${backendUrl}/api/live/connect`, { method: "POST", headers: headers(token) });
+    const disconnect = token => fetch(`${backendUrl}/api/live/disconnect`, { method: "POST", headers: headers(token) });
+    const heartbeat = token => fetch(`${backendUrl}/api/live/heartbeat`, { method: "POST", headers: headers(token) });
 
-    const attach = token => fetch(`${backendUrl}/api/session/attach`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` }
-    });
     assert.equal((await attach("s".repeat(40))).status, 200);
-    assert.equal((await health()).relayLinked, true);
-    assert.equal((await attach("s".repeat(40))).status, 200);
+    assert.equal((await attach("t".repeat(40))).status, 200);
     assert.equal((await attach("invalid")).status, 401);
-    assert.equal((await attach("t".repeat(40))).status, 409);
 
-    const connect = (token, username) => fetch(`${backendUrl}/api/live/connect`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ username })
-    });
-    const connected = await connect("s".repeat(40), "@geozen_live");
-    assert.equal(connected.status, 202);
-    assert.equal((await connected.json()).listener, "connecting");
-    assert.equal((await health()).listenerUsername, "geozen_live");
-    assert.equal((await connect("s".repeat(40), "bad username")).status, 400);
-    assert.equal((await connect("t".repeat(40), "second_account")).status, 409);
+    const first = await connect("s".repeat(40));
+    assert.equal(first.status, 202);
+    assert.equal((await first.json()).listener, "connecting");
+    const second = await connect("t".repeat(40));
+    assert.equal(second.status, 202);
+    assert.equal((await second.json()).listener, "connecting");
+    assert.equal((await health()).activeListeners, 2);
 
-    const disconnected = await fetch(`${backendUrl}/api/live/disconnect`, {
+    assert.equal((await heartbeat("s".repeat(40))).status, 200);
+    assert.equal((await heartbeat("t".repeat(40))).status, 200);
+
+    const sendEvent = async (token, hostUsername, text) => fetch(`${backendUrl}/internal/native-event`, {
       method: "POST",
-      headers: { authorization: `Bearer ${"s".repeat(40)}` }
+      headers: { authorization: `Bearer ${hostToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ openId: sessions.get(token).openId, hostUsername, type: "comment", username: "viewer", nickname: "Viewer", text })
     });
-    assert.equal(disconnected.status, 200);
-    assert.equal((await disconnected.json()).state, "stopped");
-    assert.deepEqual(listenerCalls.map(call => call.path), ["/internal/connect", "/internal/disconnect"]);
+    assert.equal((await sendEvent("s".repeat(40), "geozen_live", "hello one")).status, 200);
+    assert.equal((await sendEvent("t".repeat(40), "second_account", "hello two")).status, 200);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const eventPackets = relayPackets.filter(packet => packet.path === "/v1/internal/live/event" && packet.body.event === "live_event");
+    assert.deepEqual(eventPackets.map(packet => packet.body.openId).sort(), ["open-id-one", "open-id-two"]);
+    assert.ok(eventPackets.every(packet => packet.authorization === `Bearer ${relaySecret}`));
+    assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-one").body.data.text, "hello one");
+    assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-two").body.data.text, "hello two");
+
+    assert.equal((await disconnect("s".repeat(40))).status, 200);
+    assert.equal((await health()).activeListeners, 1);
+    assert.equal((await heartbeat("s".repeat(40))).status, 409);
+    assert.equal((await heartbeat("t".repeat(40))).status, 200);
+    assert.equal((await disconnect("t".repeat(40))).status, 200);
+    assert.equal((await health()).activeListeners, 0);
+
+    const connectCalls = listenerCalls.filter(call => call.path === "/internal/connect");
+    const disconnectCalls = listenerCalls.filter(call => call.path === "/internal/disconnect");
+    const heartbeatCalls = listenerCalls.filter(call => call.path === "/internal/heartbeat");
+    assert.equal(connectCalls.length, 2);
+    assert.equal(disconnectCalls.length, 2);
+    assert.ok(heartbeatCalls.length >= 2);
     assert.ok(listenerCalls.every(call => call.authorization === `Bearer ${hostToken}`));
-    assert.equal(listenerCalls[0].body.openId, "open-id-one");
-    assert.equal(listenerCalls[0].body.username, "geozen_live");
+    assert.deepEqual(connectCalls.map(call => [call.body.openId, call.body.username]).sort(), [
+      ["open-id-one", "geozen_live"], ["open-id-two", "second_account"]
+    ].sort());
   } finally {
     if (child.exitCode === null) {
       const exited = once(child, "exit");
       child.kill("SIGTERM");
       await exited;
     }
-    await Promise.all([oauth, listener].map(server => new Promise(resolve => {
+    await Promise.all([oauth, listener, relay].map(server => new Promise(resolve => {
       server.close(resolve);
       server.closeAllConnections();
     })));
