@@ -83,13 +83,11 @@ The Durable Object binding and first SQLite-class migration are declared in
 Wrangler workflow; Cloudflare applies the Durable Object class migration on
 deployment. No new secret or new D1 database is required.
 
-**Current integration status:** the Android floating monitor now uses a native
-authenticated WebSocket connection to `GEOZEN_OAUTH_BASE_URL` at `/v1/live/ws`.
-The legacy Render relay URL is no longer used by this monitor. The Node.js
-listener still supplies upstream TikTok LIVE events through an optional,
-authenticated bridge; configure its environment values and the Worker secret
-before expecting real LIVE events. TikTok Login Kit basic profile access alone
-does not grant TikTok LIVE event access.
+**Current integration status:** the Android floating monitor connects to the
+account-isolated WebSocket at `GEOZEN_OAUTH_BASE_URL/v1/live/ws`. The Node.js
+and JVM services provide the upstream TikTok LIVE listener and must be deployed
+with the Worker relay secret before real LIVE events are available. TikTok
+Login Kit profile access alone does not grant TikTok LIVE event access.
 
 ### Server-managed multi-account Euler LIVE listener
 
@@ -125,6 +123,6 @@ For host queue controls sent through the Cloudflare Durable Object, set the Work
 
 EulerStream's terms distinguish a product-integrated feature from exposing a raw or open-ended API feed. GEOZEN should expose only its own monitor, overlay, and song-request functionality, not an arbitrary Euler proxy or user-facing API passthrough. GEOZEN remains responsible for usage under its Euler account. Review the current subscription terms and contact EulerStream to confirm the concurrency allowance before public launch.
 
-`POST /v1/live/euler-token` is retained only as a legacy credential endpoint for older builds; the current Android path must use the server-managed listener described above.
+The legacy `/v1/live/euler-token` endpoint has been removed. Upstream Euler credentials and connections are handled by the private backend listener only.
 
 <!-- Trigger Cloudflare deployment -->
