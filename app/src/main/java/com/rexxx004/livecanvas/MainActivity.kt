@@ -18,6 +18,7 @@ import com.google.zxing.BarcodeFormat
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import android.provider.MediaStore
 import android.content.ContentValues
 import android.net.Uri
@@ -71,6 +72,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -171,15 +175,15 @@ private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private var Muted by mutableStateOf(Color(0xFF929DB0))
 private var UiText by mutableStateOf(Color.White)
-private val sourceTypes = listOf("Screen Capture", "Game Capture", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget")
+private val sourceTypes = listOf("Screen Capture", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Shape / Panel")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
     val title get() = when (type) {
         "Text" -> "Your text"
         "Screen Capture", "Game Capture" -> "$type • MediaProjection permission required"
+        "Shape / Panel" -> "Shape panel"
         "Browser Source" -> if (detail.isBlank()) "BROWSER • URL belum diatur" else detail
-        "Camera" -> "CAMERA • sumber kamera belum tersedia di engine saat ini"
         "Image / Logo" -> "IMAGE • choose file next"
         "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share / Comment / Join / Subscribe / Goal / PK"
         "Running Text" -> if (detail.isBlank()) "GEOZEN • Running Text" else detail
@@ -213,11 +217,6 @@ private class Layer(val id: Int, val type: String) {
     var eventGoal by mutableStateOf(false)
     var eventBattle by mutableStateOf(false)
     var eventFanClub by mutableStateOf(false)
-    var cameraFacing by mutableStateOf("Back")
-    var cameraShape by mutableStateOf("Rectangle")
-    var browserRefreshSeconds by mutableFloatStateOf(0f)
-    var captureArea by mutableStateOf("Seluruh layar")
-    var captureFitMode by mutableStateOf("Fit")
     var fontFamily by mutableStateOf("Default")
     var textBold by mutableStateOf(false)
     var textAlignment by mutableStateOf("Kiri")
@@ -232,12 +231,6 @@ private class Layer(val id: Int, val type: String) {
     var gradientEndColor by mutableStateOf("#26364D")
     var alertMessageTemplate by mutableStateOf("{username} • {event}")
     var minimumGiftValue by mutableFloatStateOf(1f)
-    var alertSoundEnabled by mutableStateOf(false)
-    var alertSoundVolume by mutableFloatStateOf(70f)
-    var cameraMirror by mutableStateOf(false)
-    var cameraFps by mutableIntStateOf(30)
-    var browserRefreshOnActivate by mutableStateOf(true)
-    var browserStopWhenHidden by mutableStateOf(true)
     var musicShowCover by mutableStateOf(true)
     var musicShowTitle by mutableStateOf(true)
     var musicShowArtist by mutableStateOf(true)
@@ -265,15 +258,11 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("eventGiftCombo", layer.eventGiftCombo).put("eventSubscribe", layer.eventSubscribe)
                     .put("eventQuestion", layer.eventQuestion).put("eventEmote", layer.eventEmote)
                     .put("eventGoal", layer.eventGoal).put("eventBattle", layer.eventBattle).put("eventFanClub", layer.eventFanClub)
-                    .put("cameraFacing", layer.cameraFacing).put("cameraShape", layer.cameraShape).put("browserRefreshSeconds", layer.browserRefreshSeconds.toDouble()).put("captureArea", layer.captureArea).put("captureFitMode", layer.captureFitMode)
                     .put("fontFamily", layer.fontFamily).put("textBold", layer.textBold).put("textAlignment", layer.textAlignment)
                     .put("textOutline", layer.textOutline).put("textShadow", layer.textShadow).put("marqueeSeparator", layer.marqueeSeparator)
                     .put("imageFit", layer.imageFit).put("borderColor", layer.borderColor).put("borderWidth", layer.borderWidth.toDouble())
                     .put("cornerRadius", layer.cornerRadius.toDouble()).put("backgroundColor", layer.backgroundColor).put("gradientEndColor", layer.gradientEndColor)
                     .put("alertMessageTemplate", layer.alertMessageTemplate).put("minimumGiftValue", layer.minimumGiftValue.toDouble())
-                    .put("alertSoundEnabled", layer.alertSoundEnabled).put("alertSoundVolume", layer.alertSoundVolume.toDouble())
-                    .put("cameraMirror", layer.cameraMirror).put("cameraFps", layer.cameraFps)
-                    .put("browserRefreshOnActivate", layer.browserRefreshOnActivate).put("browserStopWhenHidden", layer.browserStopWhenHidden)
                     .put("musicShowCover", layer.musicShowCover).put("musicShowTitle", layer.musicShowTitle).put("musicShowArtist", layer.musicShowArtist)
                     .put("musicShowRequester", layer.musicShowRequester).put("musicShowProgress", layer.musicShowProgress).put("musicQueueCount", layer.musicQueueCount)
                     .put("musicStyle", layer.musicStyle).put("musicAccentColor", layer.musicAccentColor)
@@ -291,7 +280,14 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
             val items = obj.optJSONArray("layers") ?: org.json.JSONArray()
             for (j in 0 until items.length()) {
                 val v = items.getJSONObject(j)
-                val layer = Layer(v.optInt("id", j + 1), v.optString("type", "Text")).also {
+                val savedType = v.optString("type", "Text")
+                val type = when (savedType) {
+                    "Game Capture" -> "Screen Capture"
+                    "Background" -> "Shape / Panel"
+                    else -> savedType
+                }
+                if (type == "Camera") continue
+                val layer = Layer(v.optInt("id", j + 1), type).also {
                     it.detail = v.optString("detail", ""); it.x = v.optDouble("x", .08).toFloat(); it.y = v.optDouble("y", .12).toFloat()
                     it.width = v.optDouble("width", .42).toFloat(); it.height = v.optDouble("height", .12).toFloat()
                     it.scale = v.optDouble("scale", 1.0).toFloat(); it.rotation = v.optDouble("rotation", 0.0).toFloat(); it.opacity = v.optDouble("opacity", 1.0).toFloat()
@@ -304,9 +300,6 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.eventGiftCombo = v.optBoolean("eventGiftCombo", false); it.eventSubscribe = v.optBoolean("eventSubscribe", false)
                     it.eventQuestion = v.optBoolean("eventQuestion", false); it.eventEmote = v.optBoolean("eventEmote", false)
                     it.eventGoal = v.optBoolean("eventGoal", false); it.eventBattle = v.optBoolean("eventBattle", false); it.eventFanClub = v.optBoolean("eventFanClub", false)
-                    it.cameraFacing = v.optString("cameraFacing", "Back"); it.cameraShape = v.optString("cameraShape", "Rectangle")
-                    it.browserRefreshSeconds = v.optDouble("browserRefreshSeconds", 0.0).toFloat(); it.captureArea = v.optString("captureArea", "Seluruh layar")
-                    it.captureFitMode = v.optString("captureFitMode", "Fit")
                     it.fontFamily = v.optString("fontFamily", "Default"); it.textBold = v.optBoolean("textBold", false)
                     it.textAlignment = v.optString("textAlignment", "Kiri"); it.textOutline = v.optBoolean("textOutline", false); it.textShadow = v.optBoolean("textShadow", false)
                     it.marqueeSeparator = v.optString("marqueeSeparator", " • "); it.imageFit = v.optString("imageFit", "Fit")
@@ -316,9 +309,6 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     val savedAlertTemplate = v.optString("alertMessageTemplate", "{username} • {event}")
                     it.alertMessageTemplate = if (savedAlertTemplate == "{username} mengirim {gift}") "{username} • {event}" else savedAlertTemplate
                     it.minimumGiftValue = v.optDouble("minimumGiftValue", 1.0).toFloat()
-                    it.alertSoundEnabled = v.optBoolean("alertSoundEnabled", false); it.alertSoundVolume = v.optDouble("alertSoundVolume", 70.0).toFloat()
-                    it.cameraMirror = v.optBoolean("cameraMirror", false); it.cameraFps = v.optInt("cameraFps", 30)
-                    it.browserRefreshOnActivate = v.optBoolean("browserRefreshOnActivate", true); it.browserStopWhenHidden = v.optBoolean("browserStopWhenHidden", true)
                     it.musicShowCover = v.optBoolean("musicShowCover", true); it.musicShowTitle = v.optBoolean("musicShowTitle", true)
                     it.musicShowArtist = v.optBoolean("musicShowArtist", true); it.musicShowRequester = v.optBoolean("musicShowRequester", true)
                     it.musicShowProgress = v.optBoolean("musicShowProgress", false); it.musicQueueCount = v.optInt("musicQueueCount", 3)
@@ -338,24 +328,48 @@ private data class LayerSnapshot(
     val scrollDirection: String = "Kiri ke kanan", val entranceAnimation: String = "Fade", val exitAnimation: String = "Fade",
     val durationSeconds: Float = 5f, val eventGift: Boolean = true, val eventFollow: Boolean = true, val eventLike: Boolean = false,
     val eventShare: Boolean = false, val eventComment: Boolean = false, val eventJoin: Boolean = false,
-    val cameraFacing: String = "Back", val cameraShape: String = "Rectangle", val browserRefreshSeconds: Float = 0f,
-    val captureArea: String = "Seluruh layar",
     val fontFamily: String = "Default", val textBold: Boolean = false, val textAlignment: String = "Kiri",
     val textOutline: Boolean = false, val textShadow: Boolean = false, val marqueeSeparator: String = " • ",
     val imageFit: String = "Fit", val borderColor: String = "#E0B15A", val borderWidth: Float = 0f, val cornerRadius: Float = 0f,
     val backgroundColor: String = "#101827", val gradientEndColor: String = "#26364D",
     val alertMessageTemplate: String = "{username} • {event}", val minimumGiftValue: Float = 1f,
-    val alertSoundEnabled: Boolean = false, val alertSoundVolume: Float = 70f,
-    val cameraMirror: Boolean = false, val cameraFps: Int = 30,
-    val browserRefreshOnActivate: Boolean = true, val browserStopWhenHidden: Boolean = true,
     val musicShowCover: Boolean = true, val musicShowTitle: Boolean = true, val musicShowArtist: Boolean = true,
     val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = false, val musicQueueCount: Int = 3,
     val musicStyle: String = "Spotify", val musicAccentColor: String = "#1DB954",
-    val captureFitMode: String = "Fit",
     val eventGiftCombo: Boolean = false, val eventSubscribe: Boolean = false, val eventQuestion: Boolean = false,
     val eventEmote: Boolean = false, val eventGoal: Boolean = false, val eventBattle: Boolean = false, val eventFanClub: Boolean = false
 )
 private data class EditorSnapshot(val width: Int, val height: Int, val layers: List<LayerSnapshot>)
+private fun Layer.toSnapshot() = LayerSnapshot(
+    id, type, detail, x, y, visible, locked, width, height, scale, rotation, opacity,
+    textSize, textColor, scrollSpeed, scrollDirection, entranceAnimation, exitAnimation, durationSeconds,
+    eventGift, eventFollow, eventLike, eventShare, eventComment, eventJoin,
+    fontFamily, textBold, textAlignment, textOutline, textShadow, marqueeSeparator,
+    imageFit, borderColor, borderWidth, cornerRadius, backgroundColor, gradientEndColor,
+    alertMessageTemplate, minimumGiftValue,
+    musicShowCover, musicShowTitle, musicShowArtist, musicShowRequester, musicShowProgress,
+    musicQueueCount, musicStyle, musicAccentColor,
+    eventGiftCombo, eventSubscribe, eventQuestion, eventEmote, eventGoal, eventBattle, eventFanClub
+)
+
+private fun LayerSnapshot.toLayer() = Layer(id, type).also {
+    it.detail = detail; it.x = x; it.y = y; it.visible = visible; it.locked = locked
+    it.width = width; it.height = height; it.scale = scale; it.rotation = rotation; it.opacity = opacity
+    it.textSize = textSize; it.textColor = textColor; it.scrollSpeed = scrollSpeed; it.scrollDirection = scrollDirection
+    it.entranceAnimation = entranceAnimation; it.exitAnimation = exitAnimation; it.durationSeconds = durationSeconds
+    it.eventGift = eventGift; it.eventFollow = eventFollow; it.eventLike = eventLike
+    it.eventShare = eventShare; it.eventComment = eventComment; it.eventJoin = eventJoin
+    it.eventGiftCombo = eventGiftCombo; it.eventSubscribe = eventSubscribe; it.eventQuestion = eventQuestion
+    it.eventEmote = eventEmote; it.eventGoal = eventGoal; it.eventBattle = eventBattle; it.eventFanClub = eventFanClub
+    it.fontFamily = fontFamily; it.textBold = textBold; it.textAlignment = textAlignment
+    it.textOutline = textOutline; it.textShadow = textShadow; it.marqueeSeparator = marqueeSeparator
+    it.imageFit = imageFit; it.borderColor = borderColor; it.borderWidth = borderWidth; it.cornerRadius = cornerRadius
+    it.backgroundColor = backgroundColor; it.gradientEndColor = gradientEndColor
+    it.alertMessageTemplate = alertMessageTemplate; it.minimumGiftValue = minimumGiftValue
+    it.musicShowCover = musicShowCover; it.musicShowTitle = musicShowTitle; it.musicShowArtist = musicShowArtist
+    it.musicShowRequester = musicShowRequester; it.musicShowProgress = musicShowProgress; it.musicQueueCount = musicQueueCount
+    it.musicStyle = musicStyle; it.musicAccentColor = musicAccentColor
+}
 private data class SongRequest(val title: String, val artist: String, val requester: String, val sourceUri: String = "", val trackId: String = "")
 
 private fun createYouTubeMusicRequest(query: String, requester: String = "viewer"): SongRequest {
@@ -809,7 +823,7 @@ private fun GeoApp(
     val activePreset = presets[activePresetIndex.coerceIn(0, presets.lastIndex)]
     val outputPreset = presets[outputPresetIndex.coerceIn(0, presets.lastIndex)]
     val layers = activePreset.layers
-    var nextId by remember { mutableIntStateOf(1) }
+    var nextId by remember { mutableIntStateOf((presets.flatMap { it.layers }.maxOfOrNull { it.id } ?: 0) + 1) }
     var selected by remember { mutableIntStateOf(-1) }
     var streamMode by remember { mutableStateOf(setupPrefs.getString("stream_mode", "TikTok account") ?: "TikTok account") }
     var rtmpUrl by remember { mutableStateOf(setupPrefs.getString("rtmp_url", "") ?: "") }
@@ -866,6 +880,13 @@ private fun GeoApp(
             layer.detail = source.substringAfter("|", "")
             when (type) {
                 "Screen Capture", "Game Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
+                "Shape / Panel" -> {
+                    layer.x = .04f; layer.y = .76f; layer.width = .68f; layer.height = .16f
+                    layer.backgroundColor = "#1B2635"; layer.gradientEndColor = "#334155"
+                    layer.imageFit = "Gradient"; layer.cornerRadius = 18f
+                    layer.borderColor = "#E0B15A"; layer.borderWidth = 1f
+                }
+                "Text" -> { layer.x = .08f; layer.y = .79f; layer.width = .58f; layer.height = .1f; layer.textBold = true }
                 "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
                 "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
             }
@@ -876,6 +897,10 @@ private fun GeoApp(
         val type = source.substringBefore("|")
         val insert = { insertOverlayLayer(source) }
         if (type == "Screen Capture" || type == "Game Capture") {
+            if (layers.any { it.type == "Screen Capture" || it.type == "Game Capture" }) {
+                Toast.makeText(context, "Preset ini sudah memiliki sumber Screen Capture.", Toast.LENGTH_SHORT).show()
+                return
+            }
             if (capturePermissionData != null && capturePermissionResultCode == Activity.RESULT_OK) insert()
             else requestScreenCapture(insert)
         } else insert()
@@ -901,7 +926,7 @@ private fun GeoApp(
         val captureLayer = outputPreset.layers.firstOrNull { it.type == "Screen Capture" || it.type == "Game Capture" }
         if (captureLayer == null) {
             broadcastStatus = "permission_required"
-            broadcastMessage = "Preset output belum memiliki Screen Capture atau Game Capture. Tambahkan sumber tersebut di Editor terlebih dahulu."
+            broadcastMessage = "Preset output belum memiliki Screen Capture. Tambahkan sumber tersebut di Editor terlebih dahulu."
             Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
             activePresetIndex = outputPresetIndex
             selected = -1
@@ -927,7 +952,7 @@ private fun GeoApp(
         val data = capturePermissionData
         if (data == null || capturePermissionResultCode != Activity.RESULT_OK) {
             broadcastStatus = "permission_required"
-            broadcastMessage = "Izin capture untuk sesi baru belum disiapkan. Buka pengaturan sumber Screen Capture/Game Capture di Editor, lalu tekan tombol izin capture."
+            broadcastMessage = "Izin capture untuk sesi baru belum disiapkan. Buka pengaturan sumber Screen Capture di Editor, lalu tekan tombol izin capture."
             Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
             activePresetIndex = outputPresetIndex
             selected = captureLayer.id
@@ -1425,27 +1450,7 @@ private fun GeoApp(
                         onRestore = { snap ->
                             activePreset.width = snap.width; activePreset.height = snap.height; w = snap.width; h = snap.height
                             layers.clear()
-                            snap.layers.forEach { item -> layers.add(Layer(item.id, item.type).also {
-                                it.detail = item.detail; it.x = item.x; it.y = item.y; it.visible = item.visible; it.locked = item.locked
-                                it.width = item.width; it.height = item.height; it.scale = item.scale; it.rotation = item.rotation; it.opacity = item.opacity
-                                it.textSize = item.textSize; it.textColor = item.textColor; it.scrollSpeed = item.scrollSpeed; it.scrollDirection = item.scrollDirection
-                                it.entranceAnimation = item.entranceAnimation; it.exitAnimation = item.exitAnimation; it.durationSeconds = item.durationSeconds
-                                it.eventGift = item.eventGift; it.eventFollow = item.eventFollow; it.eventLike = item.eventLike
-                                it.eventShare = item.eventShare; it.eventComment = item.eventComment; it.eventJoin = item.eventJoin
-                                it.eventGiftCombo = item.eventGiftCombo; it.eventSubscribe = item.eventSubscribe; it.eventQuestion = item.eventQuestion
-                                it.eventEmote = item.eventEmote; it.eventGoal = item.eventGoal; it.eventBattle = item.eventBattle; it.eventFanClub = item.eventFanClub
-                                it.cameraFacing = item.cameraFacing; it.cameraShape = item.cameraShape; it.browserRefreshSeconds = item.browserRefreshSeconds
-                                it.captureArea = item.captureArea; it.captureFitMode = item.captureFitMode
-                                it.fontFamily = item.fontFamily; it.textBold = item.textBold; it.textAlignment = item.textAlignment; it.textOutline = item.textOutline; it.textShadow = item.textShadow
-                                it.marqueeSeparator = item.marqueeSeparator; it.imageFit = item.imageFit; it.borderColor = item.borderColor; it.borderWidth = item.borderWidth; it.cornerRadius = item.cornerRadius
-                                it.backgroundColor = item.backgroundColor; it.gradientEndColor = item.gradientEndColor; it.alertMessageTemplate = item.alertMessageTemplate
-                                it.minimumGiftValue = item.minimumGiftValue; it.alertSoundEnabled = item.alertSoundEnabled; it.alertSoundVolume = item.alertSoundVolume
-                                it.cameraMirror = item.cameraMirror; it.cameraFps = item.cameraFps
-                                it.browserRefreshOnActivate = item.browserRefreshOnActivate; it.browserStopWhenHidden = item.browserStopWhenHidden
-                                it.musicShowCover = item.musicShowCover; it.musicShowTitle = item.musicShowTitle; it.musicShowArtist = item.musicShowArtist
-                                it.musicShowRequester = item.musicShowRequester; it.musicShowProgress = item.musicShowProgress; it.musicQueueCount = item.musicQueueCount
-                                it.musicStyle = item.musicStyle; it.musicAccentColor = item.musicAccentColor
-                            }) }
+                            snap.layers.forEach { layers.add(it.toLayer()) }
                         },
                         onRenamePreset = { i, name -> presets.getOrNull(i)?.name = name },
                         onPreset = { i -> activePresetIndex = i; w = presets[i].width; h = presets[i].height; selected = -1 },
@@ -1454,18 +1459,7 @@ private fun GeoApp(
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
                         onDuplicate = {
                             val cp = OverlayPreset("${activePreset.name} Copy", w, h)
-                            activePreset.layers.forEach { oldLayer -> cp.layers.add(Layer(nextId++, oldLayer.type).also {
-                                it.detail = oldLayer.detail; it.x = oldLayer.x; it.y = oldLayer.y; it.visible = oldLayer.visible; it.locked = oldLayer.locked
-                                it.width = oldLayer.width; it.height = oldLayer.height; it.scale = oldLayer.scale; it.rotation = oldLayer.rotation; it.opacity = oldLayer.opacity
-                                it.textSize = oldLayer.textSize; it.textColor = oldLayer.textColor; it.scrollSpeed = oldLayer.scrollSpeed; it.scrollDirection = oldLayer.scrollDirection
-                                it.entranceAnimation = oldLayer.entranceAnimation; it.exitAnimation = oldLayer.exitAnimation; it.durationSeconds = oldLayer.durationSeconds
-                                it.eventGift = oldLayer.eventGift; it.eventFollow = oldLayer.eventFollow; it.eventLike = oldLayer.eventLike
-                                it.eventShare = oldLayer.eventShare; it.eventComment = oldLayer.eventComment; it.eventJoin = oldLayer.eventJoin
-                                it.eventGiftCombo = oldLayer.eventGiftCombo; it.eventSubscribe = oldLayer.eventSubscribe; it.eventQuestion = oldLayer.eventQuestion
-                                it.eventEmote = oldLayer.eventEmote; it.eventGoal = oldLayer.eventGoal; it.eventBattle = oldLayer.eventBattle; it.eventFanClub = oldLayer.eventFanClub
-                                it.cameraFacing = oldLayer.cameraFacing; it.cameraShape = oldLayer.cameraShape; it.browserRefreshSeconds = oldLayer.browserRefreshSeconds
-                                it.captureArea = oldLayer.captureArea; it.captureFitMode = oldLayer.captureFitMode
-                            }) }
+                            activePreset.layers.forEach { oldLayer -> cp.layers.add(oldLayer.toSnapshot().copy(id = nextId++).toLayer()) }
                             presets.add(cp); activePresetIndex = presets.lastIndex; selected = -1
                         },
                         onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
@@ -1479,6 +1473,13 @@ private fun GeoApp(
                                         layer.detail = source.substringAfter("|", "")
                                         when (type) {
                                             "Screen Capture", "Game Capture" -> { layer.x = 0f; layer.y = 0f; layer.width = 1f; layer.height = 1f }
+                                            "Shape / Panel" -> {
+                                                layer.x = .04f; layer.y = .76f; layer.width = .68f; layer.height = .16f
+                                                layer.backgroundColor = "#1B2635"; layer.gradientEndColor = "#334155"
+                                                layer.imageFit = "Gradient"; layer.cornerRadius = 18f
+                                                layer.borderColor = "#E0B15A"; layer.borderWidth = 1f
+                                            }
+                                            "Text" -> { layer.x = .08f; layer.y = .79f; layer.width = .58f; layer.height = .1f; layer.textBold = true }
                                             "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
                                             "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
                                             "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
@@ -1508,6 +1509,20 @@ private fun GeoApp(
                         reorder = { id, d ->
                             val i = layers.indexOfFirst { it.id == id }; val j = i + d
                             if (i >= 0 && j in layers.indices) { val item = layers.removeAt(i); layers.add(j, item) }
+                        },
+                        duplicateLayer = { id ->
+                            val index = layers.indexOfFirst { it.id == id }
+                            if (index >= 0) {
+                                val source = layers[index]
+                                val duplicate = source.toSnapshot().copy(
+                                    id = nextId++,
+                                    x = (source.x + .03f).coerceIn(0f, (1f - source.width).coerceAtLeast(0f)),
+                                    y = (source.y + .03f).coerceIn(0f, (1f - source.height).coerceAtLeast(0f)),
+                                    locked = false
+                                ).toLayer()
+                                layers.add(index + 1, duplicate)
+                                selected = duplicate.id
+                            }
                         }
                     )
                     "Songs" -> SongRequestScreen(
@@ -2572,13 +2587,15 @@ private fun Editor(
     onAuthorizeCapture: () -> Unit,
     onApplyTemplate: (String, List<String>) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
-    toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit
+    toggle: (Int) -> Unit, delete: (Int) -> Unit, reorder: (Int, Int) -> Unit,
+    duplicateLayer: (Int) -> Unit
 ) {
     var editing by remember { mutableStateOf(false) }
     var editorTab by remember { mutableStateOf("Canvas") }
     var layerDetailText by remember(selected) { mutableStateOf(layers.firstOrNull { it.id == selected }?.detail.orEmpty()) }
     var showVerticalCenterGuide by remember { mutableStateOf(false) }
     var showHorizontalCenterGuide by remember { mutableStateOf(false) }
+    var showSafeGuides by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
     var addDialog by remember { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
@@ -2590,10 +2607,6 @@ private fun Editor(
     var renameIndex by remember { mutableIntStateOf(-1) }
     var renameText by remember { mutableStateOf("") }
     var menuIndex by remember { mutableIntStateOf(-1) }
-    var topBarOffsetX by remember { mutableFloatStateOf(0f) }
-    var topBarOffsetY by remember { mutableFloatStateOf(0f) }
-    var layerPanelOffsetX by remember { mutableFloatStateOf(0f) }
-    var layerPanelOffsetY by remember { mutableFloatStateOf(0f) }
     var layerPanelMinimized by remember { mutableStateOf(false) }
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
@@ -2608,20 +2621,17 @@ private fun Editor(
     val density = LocalDensity.current.density
     val undoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
     val redoStack = remember(activePresetIndex) { mutableStateListOf<EditorSnapshot>() }
-    fun capture() = EditorSnapshot(width, height, layers.map { it -> LayerSnapshot(
-        it.id, it.type, it.detail, it.x, it.y, it.visible, it.locked, it.width, it.height, it.scale, it.rotation, it.opacity,
-        it.textSize, it.textColor, it.scrollSpeed, it.scrollDirection, it.entranceAnimation, it.exitAnimation, it.durationSeconds,
-        it.eventGift, it.eventFollow, it.eventLike, it.eventShare, it.eventComment, it.eventJoin, it.cameraFacing, it.cameraShape, it.browserRefreshSeconds, it.captureArea,
-        it.fontFamily, it.textBold, it.textAlignment, it.textOutline, it.textShadow, it.marqueeSeparator, it.imageFit, it.borderColor, it.borderWidth, it.cornerRadius,
-        it.backgroundColor, it.gradientEndColor, it.alertMessageTemplate, it.minimumGiftValue, it.alertSoundEnabled, it.alertSoundVolume,
-        it.cameraMirror, it.cameraFps, it.browserRefreshOnActivate, it.browserStopWhenHidden,
-        it.musicShowCover, it.musicShowTitle, it.musicShowArtist, it.musicShowRequester, it.musicShowProgress, it.musicQueueCount, it.musicStyle, it.musicAccentColor,
-        it.captureFitMode, it.eventGiftCombo, it.eventSubscribe, it.eventQuestion, it.eventEmote, it.eventGoal, it.eventBattle, it.eventFanClub
-    ) })
+    fun capture() = EditorSnapshot(width, height, layers.map(Layer::toSnapshot))
     fun checkpoint() {
         undoStack.add(capture())
         if (undoStack.size > 50) undoStack.removeAt(0)
         redoStack.clear()
+    }
+    fun inspectLayer(layer: Layer) {
+        if (selected != layer.id || editorTab != "Settings") checkpoint()
+        select(layer.id)
+        editorTab = "Settings"
+        layerDetailText = layer.detail
     }
     fun undoEdit() {
         if (undoStack.isNotEmpty()) {
@@ -2671,7 +2681,7 @@ private fun Editor(
                                         Box(Modifier.width(pw).height(ph).background(Color(0xFF1B2635), RoundedCornerShape(5.dp)).clipToBounds()) {
                                             preset.layers.filter { it.visible }.forEach { layer ->
                                                 Box(Modifier.offset(x = (layer.x * pw.value).dp, y = (layer.y * ph.value).dp).background(Accent.copy(alpha = .9f), RoundedCornerShape(2.dp)).padding(horizontal = 2.dp, vertical = 1.dp)) {
-                                                    Text(when (layer.type) { "Text" -> "TXT"; "Browser Source" -> "WEB"; "Camera" -> "CAM"; "Screen Capture", "Game Capture" -> "GAME"; else -> "OBJ" }, color = Color.White, fontSize = 5.sp, maxLines = 1)
+                                                    Text(when (layer.type) { "Text" -> "TXT"; "Browser Source" -> "WEB"; "Screen Capture", "Game Capture" -> "LIVE"; "Shape / Panel" -> "SHAPE"; else -> "OBJ" }, color = Color.White, fontSize = 5.sp, maxLines = 1)
                                                 }
                                             }
                                             if (preset.layers.isEmpty()) Text("EMPTY", color = Muted, fontSize = 6.sp, modifier = Modifier.align(Alignment.Center))
@@ -2706,33 +2716,29 @@ private fun Editor(
                 Box(Modifier.width(cw).height(ch).background(Color(0xFF1B2635), RoundedCornerShape(7.dp))
                     .border(1.dp, Accent, RoundedCornerShape(7.dp)).clipToBounds()) {
                     Text("$width × $height", color = Muted, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
-                    (layers.filter { it.type == "Background" || it.type == "Screen Capture" || it.type == "Game Capture" } +
-                        layers.filterNot { it.type == "Background" || it.type == "Screen Capture" || it.type == "Game Capture" })
+                    (layers.filter { it.type == "Screen Capture" || it.type == "Game Capture" } +
+                        layers.filterNot { it.type == "Screen Capture" || it.type == "Game Capture" })
                         .forEach { layer -> if (layer.visible || layer.type == "Screen Capture" || layer.type == "Game Capture") {
-                        val isBackground = layer.type == "Background"
                         val isCaptureSource = layer.type == "Screen Capture" || layer.type == "Game Capture"
-                        val isCanvasBase = isBackground || isCaptureSource
+                        val isCanvasBase = isCaptureSource
                         val layerShape = when {
-                            layer.type == "Camera" && layer.cameraShape == "Circle" -> androidx.compose.foundation.shape.CircleShape
-                            layer.type == "Camera" && layer.cameraShape == "Rounded" -> RoundedCornerShape(18.dp)
-                            layer.type == "Image / Logo" -> RoundedCornerShape(layer.cornerRadius.coerceIn(0f, 64f).dp)
+                            layer.type == "Image / Logo" || layer.type == "Shape / Panel" -> RoundedCornerShape(layer.cornerRadius.coerceIn(0f, 64f).dp)
                             else -> RoundedCornerShape(5.dp)
                         }
-                        val backgroundStart = runCatching { Color(android.graphics.Color.parseColor(layer.backgroundColor)) }.getOrDefault(Color(0xFF101827))
                         Surface(
-                            color = if (isBackground) backgroundStart else Color.Transparent,
+                            color = Color.Transparent,
                             shape = layerShape,
                             modifier = Modifier
                                 .then(if (isCanvasBase) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
                                     .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
                                 .then(if (!isCanvasBase && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
-                                .then(if (layer.type == "Image / Logo" && layer.borderWidth > 0f) Modifier.border(
+                                .then(if (layer.type in listOf("Image / Logo", "Shape / Panel") && layer.borderWidth > 0f) Modifier.border(
                                     layer.borderWidth.coerceIn(0f, 12f).dp,
                                     runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
                                     layerShape
                                 ) else Modifier)
-                                .clickable(enabled = !layer.locked) { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }
+                                .clickable(enabled = !layer.locked) { inspectLayer(layer) }
                                 .pointerInput(layer.id, cw, ch, layer.locked) {
                                     if (!layer.locked && !isCanvasBase) detectDragGestures(
                                         onDragStart = { checkpoint() },
@@ -2776,7 +2782,6 @@ private fun Editor(
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp), maxLines = 5)
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
                                 "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
-                                "Camera" -> SourcePlaceholder("CAMERA UNAVAILABLE", "Camera source belum didukung pada output LIVE.")
                                 "Screen Capture", "Game Capture" -> {
                                     Image(
                                         painter = painterResource(R.drawable.game_capture_preview),
@@ -2790,10 +2795,10 @@ private fun Editor(
                                     update = { view -> view.setImageURI(android.net.Uri.parse(layer.detail)); view.scaleType = when (layer.imageFit) { "Fill", "Crop" -> android.widget.ImageView.ScaleType.CENTER_CROP; else -> android.widget.ImageView.ScaleType.FIT_CENTER } },
                                     modifier = Modifier.fillMaxSize()
                                 ) else SourcePlaceholder("IMAGE / LOGO", "Pilih gambar dari galeri melalui pengaturan.")
-                                "Background" -> {
+                                "Shape / Panel" -> {
                                     val start = runCatching { Color(android.graphics.Color.parseColor(layer.backgroundColor)) }.getOrDefault(Color(0xFF101827))
-                                    val end = if (layer.imageFit == "Gradient") runCatching { Color(android.graphics.Color.parseColor(layer.gradientEndColor)) }.getOrDefault(Color(0xFF26364D)) else start
-                                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(start, end))))
+                                    val end = if (layer.imageFit == "Gradient") runCatching { Color(android.graphics.Color.parseColor(layer.gradientEndColor)) }.getOrDefault(start) else start
+                                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(start, end)), layerShape))
                                 }
                                 else -> SourcePlaceholder(layer.type.uppercase(), layer.title)
                             }
@@ -2815,53 +2820,83 @@ private fun Editor(
                             }
                         }
                     } }
+                    if (showSafeGuides) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val insetX = size.width * .05f
+                            val insetY = size.height * .05f
+                            val stroke = 1.dp.toPx()
+                            val guideColor = Accent.copy(alpha = .48f)
+                            drawRect(
+                                color = guideColor,
+                                topLeft = Offset(insetX, insetY),
+                                size = Size(size.width - insetX * 2f, size.height - insetY * 2f),
+                                style = Stroke(stroke)
+                            )
+                            for (division in 1..2) {
+                                val fraction = division / 3f
+                                drawLine(guideColor, Offset(size.width * fraction, 0f), Offset(size.width * fraction, size.height), stroke)
+                                drawLine(guideColor, Offset(0f, size.height * fraction), Offset(size.width, size.height * fraction), stroke)
+                            }
+                        }
+                    }
                     if (showVerticalCenterGuide) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(1.dp).background(Color(0xFFFFC857)))
                     if (showHorizontalCenterGuide) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(Color(0xFFFFC857)))
                     if (layers.isEmpty()) Text("Tap + to add overlay elements", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
                 }
             }
 
-            Surface(color = Panel.copy(alpha = .97f), modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().offset(x = topBarOffsetX.dp, y = topBarOffsetY.dp)) {
-                Row(Modifier.padding(horizontal = 3.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(30.dp).pointerInput(Unit) {
-                            detectDragGestures { change, drag ->
-                                change.consume()
-                                topBarOffsetX = (topBarOffsetX + drag.x / density).coerceIn(-90f, 90f)
-                                topBarOffsetY = (topBarOffsetY + drag.y / density).coerceIn(-45f, 90f)
-                            }
-                        },
-                        contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.DragHandle, "Pindahkan toolbar", tint = Muted) }
-                    IconButton(onClick = { editing = false }) { Icon(Icons.Default.Close, "Exit editor", tint = Color.White) }
-                    Column(Modifier.weight(1f)) {
-                        Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text("FULL CANVAS • $width × $height", color = Muted, fontSize = 8.sp)
+            Surface(
+                color = Panel.copy(alpha = .98f),
+                shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                shadowElevation = 6.dp
+            ) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { editing = false }) { Icon(Icons.Default.ArrowBack, "Kembali ke preset", tint = Color.White) }
+                        Column(Modifier.weight(1f)) {
+                            Text(presets.getOrNull(activePresetIndex)?.name ?: "Overlay editor", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Canvas output • $width × $height", color = Muted, fontSize = 9.sp)
+                        }
+                        TextButton(onClick = { onSave(); saveStatus = "Preset berhasil disimpan di perangkat." }) {
+                            Icon(Icons.Default.Save, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("SIMPAN", fontSize = 9.sp)
+                        }
                     }
-                    IconButton(onClick = { undoEdit() }, enabled = undoStack.isNotEmpty()) { Icon(Icons.Default.Undo, "Undo", tint = if (undoStack.isNotEmpty()) Color.White else Muted) }
-                    IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) { Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted) }
-                    IconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Add element", tint = Color.White) }
-                    IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) { Icon(Icons.Default.AspectRatio, "Canvas size", tint = Accent) }
-                    TextButton(onClick = { onSave(); saveStatus = "Preset berhasil disimpan di perangkat." }) { Text("SAVE", color = Accent, fontSize = 10.sp) }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { undoEdit() }, enabled = undoStack.isNotEmpty()) {
+                            Icon(Icons.Default.Undo, "Undo", tint = if (undoStack.isNotEmpty()) Color.White else Muted)
+                        }
+                        IconButton(onClick = { redoEdit() }, enabled = redoStack.isNotEmpty()) {
+                            Icon(Icons.Default.Redo, "Redo", tint = if (redoStack.isNotEmpty()) Color.White else Muted)
+                        }
+                        FilledTonalButton(onClick = { checkpoint(); addDialog = true }) {
+                            Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Sumber", fontSize = 10.sp)
+                        }
+                        TextButton(onClick = { showSafeGuides = !showSafeGuides }) {
+                            Icon(Icons.Default.GridOn, null, tint = if (showSafeGuides) Accent else Muted, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("Grid", color = if (showSafeGuides) Accent else Muted, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) {
+                            Icon(Icons.Default.AspectRatio, "Ukuran canvas", tint = Accent)
+                        }
+                    }
                 }
             }
 
             if (editorTab != "Canvas") {
                 Surface(color = Panel.copy(alpha = .98f), shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = if (layerPanelMinimized) 54.dp else 290.dp)
-                        .offset(x = layerPanelOffsetX.dp, y = layerPanelOffsetY.dp).padding(bottom = 54.dp)) {
+                        .padding(bottom = 54.dp)) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(30.dp).pointerInput(Unit) {
-                                    detectDragGestures { change, drag ->
-                                        change.consume()
-                                        layerPanelOffsetX = (layerPanelOffsetX + drag.x / density).coerceIn(-100f, 100f)
-                                        layerPanelOffsetY = (layerPanelOffsetY + drag.y / density).coerceIn(-180f, 100f)
-                                    }
-                                },
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Default.DragHandle, "Pindahkan panel", tint = Muted) }
                             Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
                             IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
                                 Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
@@ -2871,9 +2906,9 @@ private fun Editor(
                         if (!layerPanelMinimized && editorTab == "Layers") {
                             layers.forEachIndexed { i, layer ->
                                 Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { select(layer.id); editorTab = "Settings"; layerDetailText = layer.detail }) {
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { inspectLayer(layer) }) {
                                     Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = { select(layer.id); editorTab = "Settings" }) { Icon(iconFor(layer.type), null, tint = Accent) }
+                                        IconButton(onClick = { inspectLayer(layer) }) { Icon(iconFor(layer.type), null, tint = Accent) }
                                         Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
                                         IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
                                         IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
@@ -2889,7 +2924,21 @@ private fun Editor(
                             val item = layers.firstOrNull { it.id == selected }
                             if (item == null) Text("Pilih layer dari tab Layers.", color = Muted, fontSize = 10.sp)
                             else {
-                                Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Text(item.title, color = Muted, fontSize = 9.sp, maxLines = 1)
+                                    }
+                                    IconButton(
+                                        onClick = { checkpoint(); duplicateLayer(item.id) },
+                                        enabled = item.type !in listOf("Screen Capture", "Game Capture")
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, "Duplicate layer", tint = Accent)
+                                    }
+                                    IconButton(onClick = { checkpoint(); delete(item.id) }) {
+                                        Icon(Icons.Default.Delete, "Delete layer", tint = Color(0xFFFF8585))
+                                    }
+                                }
                                 if (item.type in listOf("Text", "Running Text", "Browser Source")) {
                                     OverlaySettingsGroup("Konten", "Atur isi utama overlay yang sedang dipilih.") {
                                         OutlinedTextField(value = layerDetailText, onValueChange = { layerDetailText = it; item.detail = it },
@@ -2969,19 +3018,30 @@ private fun Editor(
                                         Text("Alert suara belum didukung; GEOZEN hanya menampilkan alert visual.", color = Muted, fontSize = 9.sp)
                                         Text("Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia.", color = Muted, fontSize = 9.sp)
                                     }
-                                    "Camera" -> {
-                                        Text("Camera source belum tersedia di engine siaran GEOZEN. Hapus layer ini atau gunakan Screen Capture untuk merekam gameplay.", color = Muted, fontSize = 10.sp)
-                                    }
                                     "Browser Source" -> {
                                         OverlaySettingsGroup("Sumber Web", "Browser Source menampilkan halaman web atau widget pada canvas.") {
                                             Text("Sumber web dimuat sebagai WebView selama siaran aktif. Gunakan hanya URL HTTPS tepercaya; JavaScript dan DOM storage aktif.", color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                     "Screen Capture", "Game Capture" -> {
-                                        OverlaySettingsGroup("Sumber Capture", "Capture merupakan lapisan dasar output dan tidak bisa dipindah atau diubah ukurannya.") {
-                                            Text("Screen Capture dan Game Capture sama-sama mengambil seluruh layar perangkat melalui MediaProjection Android; tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung.", color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Sumber Capture", "Screen Capture adalah sumber dasar output dan tidak bisa dipindah atau diubah ukurannya.") {
+                                            Text("Sumber ini mengambil seluruh layar perangkat melalui MediaProjection Android. Tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung.", color = Muted, fontSize = 9.sp)
                                         }
                                         Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) { Text("Izinkan / perbarui izin capture") }
+                                    }
+                                    "Shape / Panel" -> {
+                                        OverlaySettingsGroup("Tampilan Panel", "Buat panel untuk lower-third, label, atau latar informasi.") {
+                                            ChoiceSetting("Gaya isi", item.imageFit, listOf("Solid", "Gradient"), "Gradient mencampur warna utama dan aksen.") { item.imageFit = it }
+                                            ColorPaletteSetting("Warna utama", item.backgroundColor) { item.backgroundColor = it }
+                                            if (item.imageFit == "Gradient") {
+                                                ColorPaletteSetting("Warna aksen", item.gradientEndColor) { item.gradientEndColor = it }
+                                            }
+                                            SettingSlider("Sudut panel", item.cornerRadius, 0f, 64f, { item.cornerRadius = it }, "dp", "Atur seberapa bulat sudut panel.")
+                                            SettingSlider("Ketebalan border", item.borderWidth, 0f, 12f, { item.borderWidth = it }, "dp", "0 menonaktifkan border.")
+                                            if (item.borderWidth > 0f) {
+                                                ColorPaletteSetting("Warna border", item.borderColor) { item.borderColor = it }
+                                            }
+                                        }
                                     }
                                     "Image / Logo" -> {
                                         OverlaySettingsGroup("Gambar / Logo", "Pilih file gambar, lalu atur tampilannya.") {
@@ -3005,11 +3065,8 @@ private fun Editor(
                                             ColorPaletteSetting("Warna aksen player", item.musicAccentColor) { item.musicAccentColor = it }
                                             EventSetting("Tampilkan progres", item.musicShowProgress, "Bar progres visual; posisi aktual memerlukan data pemutar.") { item.musicShowProgress = it }
                                             SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 0f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean.")
-                                            Text("Informasi lagu diambil dari tab Songs. Tampilan preview editor belum terhubung ke pemutar LIVE.", color = Muted, fontSize = 9.sp)
+                                            Text("Informasi lagu diambil dari pemutar GEOZEN dan antrean yang aktif.", color = Muted, fontSize = 9.sp)
                                         }
-                                    }
-                                    "Background" -> {
-                                        Text("Background layer lama tidak dirender karena output GEOZEN selalu memakai capture layar sebagai dasar.", color = Muted, fontSize = 10.sp)
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lock layer", color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
@@ -3028,9 +3085,19 @@ private fun Editor(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(7.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     listOf("Canvas", "Layers", "Settings").forEach { page ->
-                        FilterChip(selected = editorTab == page, onClick = { editorTab = page }, label = { Text(page, fontSize = 10.sp) })
+                        val icon = when (page) {
+                            "Canvas" -> Icons.Default.CenterFocusStrong
+                            "Layers" -> Icons.Default.Layers
+                            else -> Icons.Default.Tune
+                        }
+                        FilterChip(
+                            selected = editorTab == page,
+                            onClick = { editorTab = page },
+                            label = { Text(page, fontSize = 9.sp) },
+                            leadingIcon = { Icon(icon, null, modifier = Modifier.size(14.dp)) }
+                        )
                     }
-                    IconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Add", tint = Accent) }
+                    FilledIconButton(onClick = { checkpoint(); addDialog = true }) { Icon(Icons.Default.Add, "Tambah sumber") }
                 }
             }
             if (saveStatus.isNotBlank()) {
@@ -3056,12 +3123,13 @@ private fun Editor(
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", color = Muted, fontSize = 10.sp)
                 val templates = listOf(
-                    Triple("Gaming Minimal", "Screen Capture + header running text + LIVE alert", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
+                    Triple("LIVE Minimal", "Screen Capture + running text + LIVE alert", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
                     Triple("Chat Focus", "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
                     Triple("Gift & Follow", "Alert gift dan follower baru", listOf("Screen Capture", "LIVE Alert|{username} • {event}")),
                     Triple("Music Corner", "Overlay pemutar musik di bagian bawah", listOf("Screen Capture", "Music Widget")),
                     Triple("Streamer Essentials", "Header, event alert, dan music widget", listOf("Screen Capture", "Running Text|GEOZEN • LIVE", "LIVE Alert", "Music Widget")),
-                    Triple("Clean Gameplay", "Hanya tampilan game tanpa elemen tambahan", listOf("Screen Capture"))
+                    Triple("Creator Lower Third", "Panel gradasi dengan identitas dan alert LIVE", listOf("Screen Capture", "Shape / Panel", "Text|GEOZEN CREATOR", "LIVE Alert")),
+                    Triple("Screen Only", "Tampilan layar tanpa elemen tambahan", listOf("Screen Capture"))
                 )
                 templates.forEach { (name, description, elements) ->
                     Surface(color = Color(0xFF202938), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -3095,38 +3163,76 @@ private fun Editor(
         } },
         confirmButton = { TextButton(onClick = { val nw = widthText.toIntOrNull(); val nh = heightText.toIntOrNull(); if (nw != null && nh != null && nw in 1..7680 && nh in 1..7680) { checkpoint(); onResolution(nw, nh); sizeDialog = false } }) { Text("Apply") } },
         dismissButton = { TextButton(onClick = { sizeDialog = false }) { Text("Cancel") } }, containerColor = Panel)
-    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add overlay element") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            sourceTypes.chunked(2).forEach { rowTypes ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    rowTypes.forEach { type ->
-                        Surface(
-                            color = Color(0xFF202938), shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).clickable {
-                                if (type == "Browser Source") { browserUrl = "https://"; addDialog = false; browserDialog = true }
-                                else { checkpoint(); add(type); addDialog = false }
-                            }
-                        ) {
-                            Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Icon(iconFor(type), null, tint = Accent, modifier = Modifier.size(24.dp))
-                                Text(if (type == "Browser Source") "Web Source" else type, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+    if (addDialog) AlertDialog(
+        onDismissRequest = { addDialog = false },
+        title = { Text("Tambah ke overlay") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text("Pilih sumber, lalu atur posisi dan tampilannya di canvas.", color = Muted, fontSize = 10.sp)
+                sourceTypes.forEach { type ->
+                    Surface(
+                        color = Color(0xFF202938),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            if (type == "Browser Source") {
+                                browserUrl = "https://"
+                                addDialog = false
+                                browserDialog = true
+                            } else {
+                                checkpoint()
+                                add(type)
+                                addDialog = false
                             }
                         }
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).background(Accent.copy(alpha = .14f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(iconFor(type), null, tint = Accent)
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                                Text(if (type == "Browser Source") "Web Source" else type, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(sourceDescription(type), color = Muted, fontSize = 9.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                        }
                     }
-                    if (rowTypes.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-        } }, confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Tutup") } }, containerColor = Panel)
+        },
+        confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Tutup") } },
+        containerColor = Panel
+    )
 }
 private fun iconFor(type: String) = when (type) {
     "Game / Screen", "Screen Capture", "Game Capture" -> Icons.Default.PhoneAndroid
     "Browser Source" -> Icons.Default.Language
-    "Camera" -> Icons.Default.Videocam
     "Image / Logo" -> Icons.Default.Image
     "Text", "Running Text" -> Icons.Default.TextFields
     "Alert", "TikTok LIVE Event", "LIVE Alert" -> Icons.Default.Notifications
     "Music Widget" -> Icons.Default.MusicNote
+    "Shape / Panel" -> Icons.Default.CropSquare
     else -> Icons.Default.Layers
+}
+
+private fun sourceDescription(type: String) = when (type) {
+    "Screen Capture" -> "Ambil seluruh layar untuk output LIVE."
+    "Browser Source" -> "Tampilkan widget atau halaman HTTPS tepercaya."
+    "Image / Logo" -> "Tambahkan PNG/JPG dari galeri."
+    "Text" -> "Teks statis untuk judul atau label."
+    "Running Text" -> "Teks berjalan untuk info atau pengumuman."
+    "LIVE Alert" -> "Alert visual untuk event penonton yang didukung."
+    "Music Widget" -> "Now playing dan antrean musik GEOZEN."
+    "Shape / Panel" -> "Panel warna/gradasi untuk lower-third dan label."
+    else -> ""
 }
 
 @Composable
@@ -3392,7 +3498,7 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
             permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu saat siaran.", micGranted)
             if (Build.VERSION.SDK_INT >= 33) permissionRow(if (isEnglish) "Notifications" else "Notifikasi", if (isEnglish) "Shows foreground LIVE/capture service status." else "Menampilkan status layanan LIVE dan capture.", notificationsGranted)
             permissionRow(if (isEnglish) "Display over other apps" else "Tampil di atas aplikasi lain", if (isEnglish) "Needed for the floating LIVE monitor." else "Diperlukan untuk monitor LIVE mengambang.", overlayGranted)
-            Text(if (isEnglish) "Permissions are requested during first setup. Screen capture approval is requested from the Screen Capture/Game Capture source in Editor." else "Izin dasar diminta saat setup pertama. Izin capture diminta dari sumber Screen Capture/Game Capture di Editor.", color = Muted, fontSize = 9.sp)
+            Text(if (isEnglish) "Permissions are requested during first setup. Screen capture approval is requested from the Screen Capture source in Editor." else "Izin dasar diminta saat setup pertama. Izin capture diminta dari sumber Screen Capture di Editor.", color = Muted, fontSize = 9.sp)
         }
     }
 }

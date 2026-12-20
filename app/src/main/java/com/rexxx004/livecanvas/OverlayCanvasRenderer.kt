@@ -68,7 +68,6 @@ internal class OverlayCanvasRenderer(
             if (!layer.optBoolean("visible", true)) continue
             val type = layer.optString("type", "Text")
             if (type == "Screen Capture" || type == "Game Capture") continue
-            if (type == "Background") continue
 
             val x = layer.optDouble("x", 0.08).toFloat().coerceIn(0f, 1f)
             val y = layer.optDouble("y", 0.12).toFloat().coerceIn(0f, 1f)
@@ -133,6 +132,7 @@ internal class OverlayCanvasRenderer(
                 liveAlertViews.add(it to JSONObject(layer.toString()))
             }
             "Music Widget" -> createMusicWidget(layer)
+            "Shape / Panel" -> View(context).apply { background = layerBackground(layer) }
             "Camera" -> null
             "Background" -> View(context).apply {
                 background = layerBackground(layer)
@@ -200,7 +200,11 @@ internal class OverlayCanvasRenderer(
 
     private fun layerBackground(layer: JSONObject): GradientDrawable {
         val start = parseColor(layer.optString("backgroundColor", "#101827"), Color.rgb(16, 24, 39))
-        val end = parseColor(layer.optString("gradientEndColor", "#26364D"), start)
+        val end = if (layer.optString("type") == "Shape / Panel" && layer.optString("imageFit") != "Gradient") {
+            start
+        } else {
+            parseColor(layer.optString("gradientEndColor", "#26364D"), start)
+        }
         val borderWidth = layer.optDouble("borderWidth", 0.0).toFloat().coerceIn(0f, 16f)
         val borderColor = parseColor(layer.optString("borderColor", "#E0B15A"), Color.rgb(224, 177, 90))
         return GradientDrawable(
