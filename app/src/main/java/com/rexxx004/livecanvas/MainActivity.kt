@@ -177,13 +177,14 @@ private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private var Muted by mutableStateOf(Color(0xFF929DB0))
 private var UiText by mutableStateOf(Color.White)
-private val sourceTypes = listOf("Screen Capture", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Shape / Panel")
+private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Shape / Panel")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
     val title get() = when (type) {
         "Text" -> "Your text"
         "Screen Capture", "Game Capture" -> "$type • MediaProjection permission required"
+        "Camera" -> if (detail.equals("back", true) || detail.equals("rear", true)) "CAMERA • Rear lens" else "CAMERA • Front lens"
         "Shape / Panel" -> "Shape panel"
         "Browser Source" -> if (detail.isBlank()) {
             "BROWSER • URL belum diatur"
@@ -301,7 +302,6 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     "Background" -> "Shape / Panel"
                     else -> savedType
                 }
-                if (type == "Camera") continue
                 val layer = Layer(v.optInt("id", j + 1), type).also {
                     it.detail = v.optString("detail", ""); it.x = v.optDouble("x", .08).toFloat(); it.y = v.optDouble("y", .12).toFloat()
                     it.width = v.optDouble("width", .42).toFloat(); it.height = v.optDouble("height", .12).toFloat()
@@ -947,6 +947,7 @@ private fun GeoApp(
         if (!splashVisible && !setupComplete) {
             val required = buildList {
                 add(android.Manifest.permission.RECORD_AUDIO)
+                add(android.Manifest.permission.CAMERA)
                 if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
             }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
             if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray())
@@ -3910,6 +3911,7 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
     @Suppress("UNUSED_VARIABLE") val permissionRefresh = refreshKey
     val isEnglish = language == "en"
     val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val cameraGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val notificationsGranted = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val overlayGranted = android.provider.Settings.canDrawOverlays(context)
     @Composable
@@ -3928,7 +3930,7 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
             Text(if (isEnglish) "App permissions" else "Izin Aplikasi", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(if (isEnglish) "Only permissions used by GEOZEN are listed here." else "Hanya izin yang dipakai GEOZEN yang ditampilkan di sini.", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.height(5.dp))
-            Text(if (isEnglish) "Camera source is not available in this build yet; no camera permission is requested." else "Sumber kamera belum tersedia pada build ini; GEOZEN tidak meminta izin kamera.", color = Muted, fontSize = 10.sp)
+            permissionRow(if (isEnglish) "Camera" else "Kamera", if (isEnglish) "Used by Camera overlay sources in the LIVE output." else "Dipakai oleh sumber overlay Kamera pada output LIVE.", cameraGranted)
             permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu saat siaran.", micGranted)
             if (Build.VERSION.SDK_INT >= 33) permissionRow(if (isEnglish) "Notifications" else "Notifikasi", if (isEnglish) "Shows foreground LIVE/capture service status." else "Menampilkan status layanan LIVE dan capture.", notificationsGranted)
             permissionRow(if (isEnglish) "Display over other apps" else "Tampil di atas aplikasi lain", if (isEnglish) "Needed for the floating LIVE monitor." else "Diperlukan untuk monitor LIVE mengambang.", overlayGranted)
