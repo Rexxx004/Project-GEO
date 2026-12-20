@@ -103,7 +103,7 @@ fun HomeDashboard(
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     var floatingVisible by remember { mutableStateOf(false) }
-    val toggleFloating = {
+    val toggleFloating: () -> Unit = {
         if (!floatingVisible && !Settings.canDrawOverlays(context)) {
             Toast.makeText(context, "Aktifkan izin tampil di atas aplikasi untuk menjalankan Bubble LIVE.", Toast.LENGTH_LONG).show()
             runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))) }
