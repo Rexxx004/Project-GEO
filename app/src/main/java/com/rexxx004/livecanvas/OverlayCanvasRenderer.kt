@@ -219,24 +219,40 @@ internal class OverlayCanvasRenderer(
             ellipsize = null
             setHorizontallyScrolling(true)
             isSelected = false
+            clipToPadding = true
         }
-        // Use the editor's speed and direction values instead of Android's fixed-speed
-        // native marquee. The animation is created after the view has a measured width.
         view.post {
-            if (view.width <= 0 || view.layout == null) return@post
+            if (view.width <= 0 || view.height <= 0 || view.layout == null) return@post
             val contentWidth = view.layout.getLineWidth(0).roundToInt()
-            val distance = (contentWidth - view.width).coerceAtLeast(0)
-            if (distance == 0) return@post
-            val speed = layer.optDouble("scrollSpeed", 4.0).toFloat().coerceIn(1f, 10f)
-            val duration = (((contentWidth + view.width).toFloat() / (speed * dp(34).coerceAtLeast(1))) * 1000f)
-                .toLong().coerceIn(2500L, 60000L)
-            val leftToRight = layer.optString("scrollDirection", "Kanan ke kiri")
-                .contains("kiri ke kanan", ignoreCase = true)
-            val animator = ValueAnimator.ofInt(if (leftToRight) distance else 0, if (leftToRight) 0 else distance).apply {
+            val contentHeight = view.layout.height
+            val direction = layer.optString("scrollDirection", "Kiri ke kanan")
+            if (direction.equals("Diam", true)) return@post
+            val vertical = direction.contains("atas", true) || direction.contains("bawah", true)
+            val travel = if (vertical) contentHeight + view.height else contentWidth + view.width
+            if (travel <= 0) return@post
+            val speed = layer.optDouble("scrollSpeed", 35.0).toFloat().coerceIn(1f, 100f)
+            val duration = ((travel / (speed * dp(1).coerceAtLeast(1))) * 1000f)
+                .toLong().coerceIn(1800L, 60000L)
+            val from = when {
+                direction.contains("kanan ke kiri", true) -> view.width.toFloat()
+                direction.contains("bawah ke atas", true) -> view.height.toFloat()
+                direction.contains("atas ke bawah", true) -> -contentHeight.toFloat()
+                else -> -contentWidth.toFloat()
+            }
+            val to = when {
+                direction.contains("kanan ke kiri", true) -> -contentWidth.toFloat()
+                direction.contains("bawah ke atas", true) -> -contentHeight.toFloat()
+                direction.contains("atas ke bawah", true) -> view.height.toFloat()
+                else -> view.width.toFloat()
+            }
+            val animator = ValueAnimator.ofFloat(from, to).apply {
                 this.duration = duration
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
-                addUpdateListener { animation -> view.scrollTo(animation.animatedValue as Int, 0) }
+                addUpdateListener { animation ->
+                    val offset = animation.animatedValue as Float
+                    if (vertical) view.translationY = offset else view.translationX = offset
+                }
             }
             runningTextAnimators.add(animator)
             animator.start()
