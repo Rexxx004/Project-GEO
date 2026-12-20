@@ -2054,7 +2054,7 @@ private fun GeoApp(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     Button(
-                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/"))) },
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/live_monitor?apply_mode=11"))) },
                                         modifier = Modifier.weight(1.15f)
                                     ) { Text(if (selectedLanguage == "en") "LIVE Center" else "LIVE Center", fontSize = 9.sp, maxLines = 1) }
                                     OutlinedButton(
