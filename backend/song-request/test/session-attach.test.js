@@ -86,6 +86,11 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     const connect = token => fetch(`${backendUrl}/api/live/connect`, { method: "POST", headers: headers(token) });
     const disconnect = token => fetch(`${backendUrl}/api/live/disconnect`, { method: "POST", headers: headers(token) });
     const heartbeat = token => fetch(`${backendUrl}/api/live/heartbeat`, { method: "POST", headers: headers(token) });
+    const sendStatus = (openId, hostUsername, state) => fetch(`${backendUrl}/internal/native-status`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${hostToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ openId, hostUsername, state, message: "test" })
+    });
 
     assert.equal((await attach("s".repeat(40))).status, 200);
     assert.equal((await attach("t".repeat(40))).status, 200);
@@ -116,10 +121,14 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-one").body.data.text, "hello one");
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-two").body.data.text, "hello two");
 
-    assert.equal((await disconnect("s".repeat(40))).status, 200);
+    // TikTok LIVE ending can close a JVM listener before the next heartbeat arrives.
+    assert.equal((await sendStatus("open-id-one", "geozen_live", "stopped")).status, 200);
     assert.equal((await health()).activeListeners, 1);
     assert.equal((await heartbeat("s".repeat(40))).status, 409);
     assert.equal((await heartbeat("t".repeat(40))).status, 200);
+    const stoppedState = await fetch(`${backendUrl}/api/state?openId=open-id-one`, { headers: headers(hostToken) });
+    assert.equal((await stoppedState.json()).listener.state, "stopped");
+
     assert.equal((await disconnect("t".repeat(40))).status, 200);
     assert.equal((await health()).activeListeners, 0);
 
@@ -127,7 +136,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     const disconnectCalls = listenerCalls.filter(call => call.path === "/internal/disconnect");
     const heartbeatCalls = listenerCalls.filter(call => call.path === "/internal/heartbeat");
     assert.equal(connectCalls.length, 2);
-    assert.equal(disconnectCalls.length, 2);
+    assert.equal(disconnectCalls.length, 1);
     assert.ok(heartbeatCalls.length >= 2);
     assert.ok(listenerCalls.every(call => call.authorization === `Bearer ${hostToken}`));
     assert.deepEqual(connectCalls.map(call => [call.body.openId, call.body.username]).sort(), [
