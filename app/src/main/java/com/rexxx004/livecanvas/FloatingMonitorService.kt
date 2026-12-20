@@ -126,6 +126,7 @@ class FloatingMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        uiPrefs.edit().putBoolean("monitor_visible", false).apply()
         backendAttachRetryTask?.let(mainHandler::removeCallbacks)
         backendAttachRetryTask = null
         eulerReconnectTask?.let(mainHandler::removeCallbacks)
@@ -154,6 +155,7 @@ class FloatingMonitorService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_HIDE) {
+            uiPrefs.edit().putBoolean("monitor_visible", false).apply()
             removeViews()
             stopForeground(true)
             stopSelf()
@@ -196,6 +198,7 @@ class FloatingMonitorService : Service() {
         runCatching { refreshPanel() }.onFailure { error ->
             latestEvent = "Panel LIVE gagal diperbarui: ${error.message ?: error.javaClass.simpleName}"
         }
+        uiPrefs.edit().putBoolean("monitor_visible", true).apply()
         return START_STICKY
     }
 

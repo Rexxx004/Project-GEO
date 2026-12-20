@@ -24,6 +24,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import kotlinx.coroutines.delay
 
 private var HomePanel by mutableStateOf(Color(0xFF171E2A))
 private val HomeAccent = Color(0xFFE0B15A)
@@ -111,6 +112,13 @@ fun HomeDashboard(
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     var floatingVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        val monitorPrefs = context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE)
+        while (true) {
+            floatingVisible = monitorPrefs.getBoolean("monitor_visible", false)
+            delay(500)
+        }
+    }
     val toggleFloating: () -> Unit = {
         if (!floatingVisible && !Settings.canDrawOverlays(context)) {
             Toast.makeText(context, "Aktifkan izin tampil di atas aplikasi untuk menjalankan Bubble LIVE.", Toast.LENGTH_LONG).show()
