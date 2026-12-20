@@ -3447,7 +3447,7 @@ private val editorEnglishText = mapOf(
     "Jumlah antrean" to "Queue count",
     "lagu" to "tracks",
     "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean." to "Set how many upcoming tracks to show; 0 hides the queue.",
-    "Warna aksen player" to "Player accent color,
+    "Warna aksen player" to "Player accent color",
     "DESTINASI SIARAN" to "STREAM DESTINATION",
     "URL dan stream key RTMP/RTMPS." to "RTMP/RTMPS server URL and stream key.",
     "CAPTURE & CANVAS" to "CAPTURE & CANVAS",
