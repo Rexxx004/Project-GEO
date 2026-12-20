@@ -51,6 +51,11 @@ class FloatingMonitorService : Service() {
     }
     private val prefs by lazy { getSharedPreferences(LiveBroadcastService.PREFS, Context.MODE_PRIVATE) }
 
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,7 +68,10 @@ class FloatingMonitorService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (bubble == null) showBubble()
+        if (bubble == null && !showBubble()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         connectEventRelay()
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
@@ -79,8 +87,7 @@ class FloatingMonitorService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 260 }
 
-    private fun showBubble() {
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    private fun showBubble(): Boolean {
         val b = TextView(this).apply {
             text = "G"
             textSize = 19f
@@ -120,7 +127,20 @@ class FloatingMonitorService : Service() {
                 return true
             }
         })
-        windowManager.addView(b, bp)
+        return try {
+            windowManager.addView(b, bp)
+            true
+        } catch (error: WindowManager.BadTokenException) {
+            bubble = null
+            bubbleParams = null
+            latestEvent = "Bubble gagal ditampilkan: ${error.message ?: "token overlay tidak valid"}"
+            false
+        } catch (error: SecurityException) {
+            bubble = null
+            bubbleParams = null
+            latestEvent = "Izin tampil di atas aplikasi lain sudah tidak tersedia."
+            false
+        }
     }
 
     private fun togglePanel() {
@@ -145,8 +165,16 @@ class FloatingMonitorService : Service() {
                 flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             }
             refreshPanel()
-            windowManager.addView(p, panelParams)
-            expanded = true
+            try {
+                windowManager.addView(p, panelParams)
+                expanded = true
+            } catch (error: WindowManager.BadTokenException) {
+                panel = null
+                latestEvent = "Panel gagal dibuka: ${error.message ?: "token overlay tidak valid"}"
+            } catch (error: SecurityException) {
+                panel = null
+                latestEvent = "Izin overlay dicabut; panel tidak dapat dibuka."
+            }
         }
     }
 
@@ -287,8 +315,15 @@ class FloatingMonitorService : Service() {
                 y = (anchor?.y ?: dp(260)) + dp(4)
             }
             eventPopup = view
-            runCatching { windowManager.addView(view, popupParams) }
-                .onFailure { eventPopup = null }
+            try {
+                windowManager.addView(view, popupParams)
+            } catch (error: WindowManager.BadTokenException) {
+                eventPopup = null
+                latestEvent = "Popup event tidak dapat ditampilkan."
+            } catch (error: SecurityException) {
+                eventPopup = null
+                latestEvent = "Izin overlay dicabut; popup event tidak dapat ditampilkan."
+            }
         } else {
             current.text = text
         }
