@@ -42,7 +42,8 @@ internal fun isValidHttpsSourceUrl(value: String): Boolean {
 internal class OverlayCanvasRenderer(
     context: Context,
     private val outputWidth: Int,
-    private val outputHeight: Int
+    private val outputHeight: Int,
+    private val outputPresetJson: String = ""
 ) : FrameLayout(context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -69,11 +70,13 @@ internal class OverlayCanvasRenderer(
 
     private fun buildPreset() {
         val setupPrefs = context.getSharedPreferences("geozen_setup", Context.MODE_PRIVATE)
-        val presets = runCatching { JSONArray(setupPrefs.getString("presets", "[]") ?: "[]") }
-            .getOrDefault(JSONArray())
+        val presets = runCatching {
+            if (outputPresetJson.isNotBlank()) JSONArray(outputPresetJson)
+            else JSONArray(setupPrefs.getString("presets", "[]") ?: "[]")
+        }.getOrDefault(JSONArray())
         if (presets.length() == 0) return
 
-        val presetIndex = setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.length() - 1)
+        val presetIndex = if (outputPresetJson.isNotBlank()) 0 else setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.length() - 1)
         val preset = presets.optJSONObject(presetIndex) ?: return
         val layers = preset.optJSONArray("layers") ?: return
 
