@@ -1648,6 +1648,10 @@ class FloatingMonitorService : Service() {
         relayConnected = false
         relaySocket?.close(1000, "Monitor ditutup")
         relaySocket = null
+        eulerConnection?.close()
+        eulerConnection = null
+        eulerReconnectTask?.let(mainHandler::removeCallbacks)
+        eulerReconnectTask = null
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = null
         monitorRefreshTask?.let(mainHandler::removeCallbacks)
