@@ -982,6 +982,11 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
             .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
         try {
+            setupPrefs.edit()
+                .putString("presets", serializePresets(presets))
+                .putInt("activePreset", activePresetIndex)
+                .putInt("outputPreset", outputPresetIndex)
+                .apply()
             context.startForegroundService(serviceIntent)
             capturePermissionData = null
             capturePermissionResultCode = 0

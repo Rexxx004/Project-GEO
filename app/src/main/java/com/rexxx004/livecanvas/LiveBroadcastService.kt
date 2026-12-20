@@ -202,7 +202,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             // Composite the selected preset as a separate GL view layer over screen capture.
             val outputCanvas = OverlayCanvasRenderer(applicationContext, videoWidth, videoHeight)
             val canvasFilter = ViewSurfaceFilterRender().apply {
-                setScale(1f, 1f)
+                setScale(100f, 100f)
                 setPosition(0f, 0f)
             }
             overlayCanvas = outputCanvas
