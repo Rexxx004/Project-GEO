@@ -253,6 +253,31 @@ app.post("/api/live/disconnect", async (req, res) => {
     return res.json(result);
   } catch { return res.status(503).json({ error: "listener_backend_unreachable" }); }
 });
+app.post("/api/live/heartbeat", async (req, res) => {
+  let session;
+  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
+  catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (!activeListeners.has(session.openId)) return res.status(409).json({ error: "listener_not_active" });
+  try {
+    const response = await fetch(LISTENER_CONTROL_URL + "/internal/heartbeat", {
+      method: "POST",
+      headers: { authorization: "Bearer " + HOST_TOKEN, "content-type": "application/json" },
+      body: JSON.stringify({ openId: session.openId }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) {
+      activeListeners.delete(session.openId);
+      const state = stateFor(session.openId);
+      state.listenerState = "stopped";
+      state.lastError = "listener_lease_expired";
+      broadcast(session.openId);
+      return res.status(409).json({ error: "listener_not_active" });
+    }
+    return res.json({ ok: true });
+  } catch { return res.status(503).json({ error: "listener_backend_unreachable" }); }
+});
+
 app.get("/api/state", requireHost, (req, res) => {
   const openId = String(req.query.openId || defaultAccountId());
   if (!openId || (CONFIGURED_TIKTOK_OPEN_ID && openId !== CONFIGURED_TIKTOK_OPEN_ID)) return res.status(409).json({ error: "account_context_required" });
@@ -378,6 +403,7 @@ app.post("/internal/native-status", (req, res) => {
   if (!allowed.has(stateName)) return res.status(400).json({ error: "unsupported_listener_state" });
   const state = stateFor(openId); state.listenerState = stateName; state.username = hostUsername;
   state.lastError = stateName === "error" ? String(req.body?.message || "TikTok listener error").slice(0, 500) : "";
+  if (stateName === "stopped") activeListeners.delete(openId);
   emitAccount(openId, "live_stats", { viewerCount: state.viewerCount, likeTotal: state.likeTotal,
     topLikers: topLikers(state), listener: state.listenerState, listenerUsername: state.username || null });
   return res.json({ ok: true, listener: state.listenerState });
@@ -449,7 +475,17 @@ server.listen(PORT, () => {
 
 });
 async function shutdown() {
-  listenerState = "stopping";
+  const pending = [];
+  for (const openId of activeListeners.keys()) {
+    pending.push(fetch(LISTENER_CONTROL_URL + "/internal/disconnect", {
+      method: "POST",
+      headers: { authorization: "Bearer " + HOST_TOKEN, "content-type": "application/json" },
+      body: JSON.stringify({ openId }),
+      signal: AbortSignal.timeout(3000)
+    }).catch(() => null));
+  }
+  await Promise.allSettled(pending);
+  activeListeners.clear();
   server.close(() => process.exit(0));
 }
 process.on("SIGINT", shutdown);
