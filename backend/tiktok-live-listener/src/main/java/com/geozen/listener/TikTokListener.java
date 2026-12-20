@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -38,10 +39,29 @@ public final class TikTokListener {
   private static final String EULER_API_KEY = env("EULER_API_KEY", "");
   private static final int CONTROL_PORT = Integer.parseInt(env("GEOZEN_LISTENER_CONTROL_PORT", "8788"));
   private static final Object LOCK = new Object();
-  private static volatile LiveClient activeClient;
-  private static volatile String activeOpenId = "";
-  private static volatile String activeUsername = "";
-  private static volatile String activeState = "stopped";
+  private static final ConcurrentHashMap<String, ListenerSession> ACTIVE = new ConcurrentHashMap<>();
+  private static final int MAX_ACTIVE_LISTENERS = maxConcurrentListeners();
+
+  private static final class ListenerSession {
+    final String openId;
+    final String username;
+    volatile LiveClient client;
+    volatile String state = "connecting";
+    ListenerSession(String openId, String username) {
+      this.openId = openId;
+      this.username = username;
+    }
+  }
+
+  private static int maxConcurrentListeners() {
+    try {
+      return Math.max(1, Math.min(500,
+          Integer.parseInt(env("GEOZEN_EULER_MAX_CONCURRENT_LISTENERS", "1"))));
+    } catch (NumberFormatException ignored) {
+      return 1;
+    }
+  }
+
   private static final ScheduledExecutorService RETRIES = Executors.newSingleThreadScheduledExecutor(r -> {
     Thread thread = new Thread(r, "geozen-tiktok-reconnect");
     thread.setDaemon(true);
@@ -63,8 +83,9 @@ public final class TikTokListener {
         "ok", true,
         "engine", "Euler Stream WebSocket",
         "configured", !EULER_API_KEY.isBlank(),
-        "listener", activeState,
-        "connections", activeClient == null ? 0 : 1)));
+        "listener", aggregateState(),
+        "connections", ACTIVE.size(),
+        "capacity", MAX_ACTIVE_LISTENERS)));
     server.createContext("/internal/connect", exchange -> handleControl(exchange, true));
     server.createContext("/internal/disconnect", exchange -> handleControl(exchange, false));
     server.start();
@@ -105,38 +126,49 @@ public final class TikTokListener {
         return;
       }
       synchronized (LOCK) {
-        if (!activeOpenId.isBlank() && !activeOpenId.equals(openId)) {
-          respond(exchange, 409, json("error", "another_account_is_using_listener"));
+        ListenerSession existing = ACTIVE.get(openId);
+        if (existing != null && existing.username.equalsIgnoreCase(username)) {
+          respond(exchange, 200, json("state", existing.state, "username", username,
+              "connections", ACTIVE.size(), "capacity", MAX_ACTIVE_LISTENERS));
           return;
         }
-        if (activeClient != null && activeUsername.equalsIgnoreCase(username)) {
-          respond(exchange, 200, json("state", activeState, "username", username));
+        if (existing != null) disconnectSession(existing, "Listener target changed.");
+        if (ACTIVE.size() >= MAX_ACTIVE_LISTENERS) {
+          respond(exchange, 429, json("error", "listener_capacity_reached",
+              "connections", ACTIVE.size(), "capacity", MAX_ACTIVE_LISTENERS));
           return;
         }
-        disconnectActive("Listener target changed.");
-        activeOpenId = openId;
-        activeUsername = username;
-        status(openId, username, "connecting", "Menghubungkan ke LIVE @" + username + " melalui Euler Stream.");
-        connect(openId, username);
+        ListenerSession session = new ListenerSession(openId, username);
+        ACTIVE.put(openId, session);
+        status(session, "connecting", "Menghubungkan ke LIVE @" + username + " melalui Euler Stream.");
+        connect(session);
       }
-      respond(exchange, 202, json("state", "connecting", "username", username));
+      respond(exchange, 202, json("state", "connecting", "username", username,
+          "connections", ACTIVE.size(), "capacity", MAX_ACTIVE_LISTENERS));
       return;
     }
 
     synchronized (LOCK) {
-      if (!activeOpenId.isBlank() && !activeOpenId.equals(openId)) {
-        respond(exchange, 403, json("error", "account_mismatch"));
-        return;
-      }
-      disconnectActive("Pemantauan LIVE dihentikan.");
+      ListenerSession session = ACTIVE.get(openId);
+      if (session != null) disconnectSession(session, "Pemantauan LIVE dihentikan.");
     }
-    respond(exchange, 200, json("state", "stopped"));
+    respond(exchange, 200, json("state", "stopped", "connections", ACTIVE.size(),
+        "capacity", MAX_ACTIVE_LISTENERS));
   }
 
-  private static void connect(String openId, String username) {
+  private static String aggregateState() {
+    if (ACTIVE.isEmpty()) return "stopped";
+    boolean connected = ACTIVE.values().stream().anyMatch(session -> "connected".equals(session.state));
+    if (connected) return "connected";
+    boolean errored = ACTIVE.values().stream().anyMatch(session -> "error".equals(session.state));
+    return errored ? "error" : "connecting";
+  }
+
+  private static void connect(ListenerSession session) {
+    if (ACTIVE.get(session.openId) != session) return;
     try {
-      activeState = "connecting";
-      var builder = TikTokLive.newClient(username)
+      session.state = "connecting";
+      var builder = TikTokLive.newClient(session.username)
           .configure(settings -> {
             settings.setRetryOnConnectionFailure(true);
             settings.setRetryConnectionTimeout(Duration.ofSeconds(30));
@@ -145,55 +177,59 @@ public final class TikTokListener {
             settings.setUseEulerstreamWebsocket(true);
             settings.setApiKey(EULER_API_KEY);
           })
-          .onEvent(TikTokEvent.class, (client, event) -> handle(openId, username, event))
-          .onConnected((client, event) -> statusIfActive(client, openId, username, "connected", "Euler Stream terhubung ke @" + username))
+          .onEvent(TikTokEvent.class, (client, event) -> handle(session, event))
+          .onConnected((client, event) -> statusIfActive(session, client, "connected",
+              "Euler Stream terhubung ke @" + session.username))
           .onDisconnected((client, event) -> {
-            statusIfActive(client, openId, username, "reconnecting", "Koneksi LIVE terputus; mencoba kembali dalam 30 detik.");
-            RETRIES.schedule(() -> reconnect(client, openId, username), 30, TimeUnit.SECONDS);
+            statusIfActive(session, client, "reconnecting",
+                "Koneksi LIVE terputus; mencoba kembali dalam 30 detik.");
+            RETRIES.schedule(() -> reconnect(session, client), 30, TimeUnit.SECONDS);
           })
-          .onError((client, event) -> statusIfActive(client, openId, username, "error", read(event, "getException")));
+          .onError((client, event) -> statusIfActive(session, client, "error", read(event, "getException")));
       LiveClient client = builder.build();
-      activeClient = client;
+      session.client = client;
       client.connectAsync().whenComplete((connected, error) -> {
-        if (error != null) {
-          statusIfActive(client, openId, username, "error", error.getCause() != null ? error.getCause().toString() : error.toString());
-          RETRIES.schedule(() -> reconnect(client, openId, username), 30, TimeUnit.SECONDS);
+        if (error != null && isCurrent(session, client)) {
+          status(session, "error", error.getCause() != null ? error.getCause().toString() : error.toString());
+          RETRIES.schedule(() -> reconnect(session, client), 30, TimeUnit.SECONDS);
         }
       });
     } catch (Throwable error) {
-      status(openId, username, "error", error.toString());
+      if (ACTIVE.get(session.openId) == session) status(session, "error", error.toString());
     }
   }
 
-  private static void reconnect(LiveClient client, String openId, String username) {
-    if (activeClient != client) return;
+  private static boolean isCurrent(ListenerSession session, LiveClient client) {
+    return ACTIVE.get(session.openId) == session && session.client == client;
+  }
+
+  private static void reconnect(ListenerSession session, LiveClient client) {
+    if (!isCurrent(session, client)) return;
     client.connectAsync().whenComplete((connected, error) -> {
-      if (error != null && activeClient == client) {
-        status(openId, username, "error", error.getCause() != null ? error.getCause().toString() : error.toString());
-        RETRIES.schedule(() -> reconnect(client, openId, username), 30, TimeUnit.SECONDS);
+      if (error != null && isCurrent(session, client)) {
+        status(session, "error", error.getCause() != null ? error.getCause().toString() : error.toString());
+        RETRIES.schedule(() -> reconnect(session, client), 30, TimeUnit.SECONDS);
       }
     });
   }
 
-  private static void disconnectActive(String message) {
-    LiveClient client = activeClient;
-    String openId = activeOpenId;
-    String username = activeUsername;
-    activeClient = null;
-    activeOpenId = "";
-    activeUsername = "";
-    activeState = "stopped";
-    if (client != null) {
-      client.disconnect();
-      status(openId, username, "stopped", message);
-    }
+  private static void disconnectSession(ListenerSession session, String message) {
+    if (!ACTIVE.remove(session.openId, session)) return;
+    session.state = "stopped";
+    LiveClient client = session.client;
+    session.client = null;
+    if (client != null) client.disconnect();
+    status(session, "stopped", message);
   }
 
-  private static void statusIfActive(LiveClient client, String openId, String username, String state, String message) {
-    if (activeClient == client) status(openId, username, state, message);
+  private static void statusIfActive(ListenerSession session, LiveClient client,
+                                     String state, String message) {
+    if (!isCurrent(session, client)) return;
+    status(session, state, message);
   }
 
-  private static void handle(String openId, String username, TikTokEvent event) {
+  private static void handle(ListenerSession session, TikTokEvent event) {
+    if (ACTIVE.get(session.openId) != session) return;
     String name = event.getClass().getSimpleName();
     String type = switch (name) {
       case "TikTokCommentEvent" -> "comment";
@@ -213,9 +249,7 @@ public final class TikTokListener {
     if (type == null) return;
     if ("live_ended".equals(type)) {
       synchronized (LOCK) {
-        if (activeOpenId.equals(openId) && activeUsername.equalsIgnoreCase(username)) {
-          disconnectActive("TikTok LIVE telah berakhir.");
-        }
+        disconnectSession(session, "TikTok LIVE telah berakhir.");
       }
       return;
     }
@@ -226,8 +260,8 @@ public final class TikTokListener {
     Object room = object(event, "getRoomInfo");
     JsonObject data = new JsonObject();
     data.addProperty("type", type);
-    data.addProperty("openId", openId);
-    data.addProperty("hostUsername", username);
+    data.addProperty("openId", session.openId);
+    data.addProperty("hostUsername", session.username);
     data.addProperty("username", first(user, "getName", "getUniqueId", "getDisplayId", "getUserName", "unknown"));
     data.addProperty("nickname", first(user, "getProfileName", "getNickname", "getDisplayName", "Penonton"));
     data.addProperty("text", first(event, "getText", "getComment", ""));
@@ -244,13 +278,13 @@ public final class TikTokListener {
     post("/internal/native-event", data);
   }
 
-  private static void status(String openId, String username, String state, String message) {
-    if (activeOpenId.equals(openId)) activeState = state;
+  private static void status(ListenerSession session, String state, String message) {
+    session.state = state;
     JsonObject body = new JsonObject();
-    body.addProperty("openId", openId);
+    body.addProperty("openId", session.openId);
     body.addProperty("state", state);
     body.addProperty("message", message == null ? "" : message);
-    body.addProperty("hostUsername", username);
+    body.addProperty("hostUsername", session.username);
     post("/internal/native-status", body);
   }
 
