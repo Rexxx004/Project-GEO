@@ -4194,6 +4194,42 @@ private fun Editor(
                             val item = layers.firstOrNull { it.id == selected }
                             if (item == null) Text(editorText("Pilih layer dari tab Layers.", en), color = Muted, fontSize = 10.sp)
                             else {
+                                if (item.locked) {
+                                    Surface(
+                                        color = Color(0xFF30291D),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(22.dp))
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(
+                                                    if (en) "This layer is locked" else "Layer ini terkunci",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 12.sp
+                                                )
+                                                Text(
+                                                    if (en) "Unlock it to change its position, appearance, visibility, or content." else "Buka kunci untuk mengubah posisi, tampilan, visibilitas, atau kontennya.",
+                                                    color = Muted,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = { checkpoint(); item.locked = false },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                                            ) {
+                                                Icon(Icons.Default.LockOpen, null, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(if (en) "Unlock" else "Buka kunci", fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
+                                } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(item.type.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -4418,8 +4454,9 @@ private fun Editor(
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text(editorText("Lock layer", en), color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
                                 val isCaptureSource = item.type == "Screen Capture" || item.type == "Game Capture"
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (isCaptureSource) "Capture selalu aktif" else "Visible", color = Color.White, modifier = Modifier.weight(1f))
+                                    Text(if (isCaptureSource) (if (en) "Capture is always active" else "Capture selalu aktif") else "Visible", color = Color.White, modifier = Modifier.weight(1f))
                                     Switch(checked = item.visible || isCaptureSource, enabled = !isCaptureSource, onCheckedChange = { checkpoint(); item.visible = it })
+                                }
                                 }
                             }
                         }
