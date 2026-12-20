@@ -1168,7 +1168,7 @@ private fun GeoApp(
         broadcastMessage = "Menghentikan siaran…"
     }
     fun notifyLiveOutputPresetChanged(index: Int = outputPresetIndex) {
-        if (broadcastStatus != "live" && broadcastStatus != "connecting") return
+        if (!recording && broadcastStatus != "live" && broadcastStatus != "connecting") return
         val selectedOutput = presets.getOrNull(index) ?: return
         runCatching {
             val updateIntent = Intent(context, LiveBroadcastService::class.java)
