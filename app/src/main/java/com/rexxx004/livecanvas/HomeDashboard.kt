@@ -135,7 +135,7 @@ fun HomeDashboard(
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (language == "en") "OUTPUT PREVIEW" else "PREVIEW OUTPUT", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (language == "en") "COMPOSITED OUTPUT" else "OUTPUT KOMPOSISI", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(outputName + "  •  " + resolution, color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                     TextButton(onClick = onOpenEditor, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
@@ -144,7 +144,7 @@ fun HomeDashboard(
                     }
                 }
                 BoxWithConstraints(
-                    Modifier.fillMaxWidth().height(142.dp).background(Color(0xFF070A10), RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().height(240.dp).background(Color(0xFF070A10), RoundedCornerShape(10.dp))
                         .border(1.dp, HomeAccent.copy(alpha = .35f), RoundedCornerShape(10.dp)).padding(7.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -212,30 +212,7 @@ fun HomeDashboard(
                     Text("•  $fps FPS", color = HomeMuted, fontSize = 9.sp)
                     Text("•  $bitrate kbps", color = HomeMuted, fontSize = 9.sp)
                 }
-                val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Capture" }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HomeQuickAction(
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Layers,
-                        title = if (language == "en") "EDITOR" else "EDITOR",
-                        subtitle = if (language == "en") "Edit overlay" else "Atur overlay",
-                        onClick = onOpenEditor
-                    )
-                    HomeQuickAction(
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Tune,
-                        title = if (language == "en") "OUTPUT" else "OUTPUT",
-                        subtitle = if (language == "en") "Stream setup" else "Atur siaran",
-                        onClick = onOpenOutputSettings
-                    )
-                    HomeQuickAction(
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Default.Radio,
-                        title = if (language == "en") "LIVE" else "LIVE",
-                        subtitle = if (isLive) "Monitor aktif" else "Siap siaran",
-                        onClick = { if (isLive) onStopLive() else onGoLive() }
-                    )
-                }
+                val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Captur   }
                 Text(
                     if (language == "en") "$activeOverlayCount active overlays • Preview layout only; real sources appear when active." else "$activeOverlayCount overlay aktif • Preview susunan; sumber asli tampil saat aktif.",
                     color = HomeMuted, fontSize = 8.sp
