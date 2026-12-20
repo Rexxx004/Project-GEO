@@ -251,8 +251,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.startStream(endpoint)
             START_STICKY
         } catch (error: Exception) {
+            android.util.Log.e("LiveBroadcastService", "Failed to initialize broadcast", error)
             stopBroadcast()
-            setStatus("error", error.message ?: "Gagal menyiapkan siaran.")
+            setStatus("error", error.message ?: error.javaClass.simpleName)
             stopSelf()
             START_NOT_STICKY
         }

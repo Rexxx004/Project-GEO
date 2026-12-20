@@ -982,11 +982,6 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
             .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
         try {
-            // Start the overlay monitor first so a missing/failed monitor cannot be silently ignored.
-            context.startForegroundService(
-                Intent(context, FloatingMonitorService::class.java)
-                    .setAction(FloatingMonitorService.ACTION_SHOW)
-            )
             context.startForegroundService(serviceIntent)
             capturePermissionData = null
             capturePermissionResultCode = 0
@@ -994,9 +989,24 @@ private fun GeoApp(
             broadcastStatus = "connecting"
             broadcastMessage = "Izin sudah lolos validasi. Menghubungkan encoder ke endpoint RTMP fallback…"
         } catch (error: Exception) {
+            android.util.Log.e("GEOZEN", "Unable to start broadcast service", error)
             broadcastStatus = "error"
-            broadcastMessage = error.message ?: "Gagal memulai layanan siaran."
+            broadcastMessage = error.message ?: error.javaClass.simpleName
             Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            context.startForegroundService(
+                Intent(context, FloatingMonitorService::class.java)
+                    .setAction(FloatingMonitorService.ACTION_SHOW)
+            )
+        }.onFailure { error ->
+            android.util.Log.e("GEOZEN", "Unable to start optional LIVE monitor", error)
+            Toast.makeText(
+                context,
+                "Siaran dilanjutkan, tetapi bubble monitor gagal dimulai: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
     fun stopLiveFlow() {

@@ -132,7 +132,9 @@ class FloatingMonitorService : Service() {
                     backendListenerState = state
                     listenerLabel?.text = "TikTok listener: $state"
                     if (message.isNotBlank()) latestEvent = message
-                    refreshPanel()
+                    runCatching { refreshPanel() }.onFailure { error ->
+                        android.util.Log.e("FloatingMonitorService", "Failed to refresh panel after listener status update", error)
+                    }
                 }
             }
         }
@@ -501,6 +503,15 @@ class FloatingMonitorService : Service() {
     }
 
     private fun refreshPanel() {
+        try {
+            rebuildPanel()
+        } catch (error: Exception) {
+            android.util.Log.e("FloatingMonitorService", "Failed to render floating monitor panel", error)
+            latestEvent = "Panel gagal diperbarui: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
+
+    private fun rebuildPanel() {
         if (activeSubpage != null) return
         val p = panelContent ?: return
         val draft = composerInput?.text?.toString().orEmpty()
