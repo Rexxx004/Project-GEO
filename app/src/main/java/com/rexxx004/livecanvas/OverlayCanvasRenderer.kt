@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.animation.ValueAnimator
+import android.view.animation.LinearInterpolator
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -48,6 +50,7 @@ internal class OverlayCanvasRenderer(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val webViews = mutableListOf<WebView>()
+    private val runningTextAnimators = mutableListOf<ValueAnimator>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
     private data class MusicBinding(val root: LinearLayout, val cover: TextView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
     private val musicViews = mutableListOf<MusicBinding>()
@@ -113,12 +116,11 @@ internal class OverlayCanvasRenderer(
         val detail = layer.optString("detail", "")
         return when (type) {
             "Text" -> styledText(layer, detail.ifBlank { "Your text" }, marquee = false)
-            "Running Text" -> styledText(
+            "Running Text" -> runningTextView(
                 layer,
                 detail.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
                     .joinToString(layer.optString("marqueeSeparator", " • ").ifBlank { " • " })
-                    .ifBlank { "GEOZEN • RUNNING TEXT" },
-                marquee = true
+                    .ifBlank { "GEOZEN • RUNNING TEXT" }
             )
             "Image / Logo" -> {
                 if (!detail.startsWith("content://") && !detail.startsWith("data:image/", ignoreCase = true)) {
@@ -210,6 +212,37 @@ internal class OverlayCanvasRenderer(
             }
             applyLayerBackground(layer, this)
         }
+
+    private fun runningTextView(layer: JSONObject, value: String): TextView {
+        val view = styledText(layer, value, marquee = false).apply {
+            isSingleLine = true
+            ellipsize = null
+            setHorizontallyScrolling(true)
+            isSelected = false
+        }
+        // Use the editor's speed and direction values instead of Android's fixed-speed
+        // native marquee. The animation is created after the view has a measured width.
+        view.post {
+            if (view.width <= 0 || view.layout == null) return@post
+            val contentWidth = view.layout.getLineWidth(0).roundToInt()
+            val distance = (contentWidth - view.width).coerceAtLeast(0)
+            if (distance == 0) return@post
+            val speed = layer.optDouble("scrollSpeed", 4.0).toFloat().coerceIn(1f, 10f)
+            val duration = (((contentWidth + view.width).toFloat() / (speed * dp(34).coerceAtLeast(1))) * 1000f)
+                .toLong().coerceIn(2500L, 60000L)
+            val leftToRight = layer.optString("scrollDirection", "Kanan ke kiri")
+                .contains("kiri ke kanan", ignoreCase = true)
+            val animator = ValueAnimator.ofInt(if (leftToRight) distance else 0, if (leftToRight) 0 else distance).apply {
+                this.duration = duration
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener { animation -> view.scrollTo(animation.animatedValue as Int, 0) }
+            }
+            runningTextAnimators.add(animator)
+            animator.start()
+        }
+        return view
+    }
 
     private fun placeholder(label: String): TextView =
         TextView(context).apply {
@@ -412,6 +445,8 @@ internal class OverlayCanvasRenderer(
 
     internal fun release() {
         mainHandler.removeCallbacks(refreshDynamicContent)
+        runningTextAnimators.forEach { runCatching { it.cancel() } }
+        runningTextAnimators.clear()
         webViews.forEach { runCatching { it.stopLoading(); it.destroy() } }
         webViews.clear()
         liveAlertViews.clear()
