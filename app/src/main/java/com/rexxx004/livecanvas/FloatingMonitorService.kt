@@ -559,10 +559,10 @@ class FloatingMonitorService : Service() {
         p.addView(feedTitle)
         val feed = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(dp(8), dp(3), dp(8), dp(3))
             background = rounded(Color.rgb(31, 37, 49), 10)
         }
-        val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 18).coerceIn(5, 25))
+        val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 25).coerceIn(5, 25))
         if (visibleEvents.isEmpty()) {
             feed.addView(TextView(this).apply {
                 text = when {
@@ -577,7 +577,7 @@ class FloatingMonitorService : Service() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(4), 0, dp(4))
+                    setPadding(0, dp(2), 0, dp(2))
                 }
                 val item = TextView(this).apply {
                     text = event
