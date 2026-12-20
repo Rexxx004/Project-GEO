@@ -105,15 +105,21 @@ class FloatingMonitorService : Service() {
     }
     private val refreshTask = object : Runnable {
         override fun run() {
-            applyUiPreferences()
-            if (expanded) {
-                updatePanelMetrics()
-                if (activeSubpage == null) {
-                    val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-                    if (currentStatus != lastPanelStatus) refreshPanel()
+            try {
+                applyUiPreferences()
+                if (expanded) {
+                    updatePanelMetrics()
+                    if (activeSubpage == null) {
+                        val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+                        if (currentStatus != lastPanelStatus) refreshPanel()
+                    }
                 }
+            } catch (error: Throwable) {
+                // A malformed panel update must not crash the foreground monitor.
+                latestEvent = "Pembaruan panel tertunda: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                if (isMonitorRunning) mainHandler.postDelayed(this, 1200)
             }
-            mainHandler.postDelayed(this, 1200)
         }
     }
     private val nativeListenerReceiver = object : BroadcastReceiver() {
@@ -214,7 +220,11 @@ class FloatingMonitorService : Service() {
         }
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.post(refreshTask)
-        refreshPanel()
+        // Panel rendering is isolated from service startup so a UI rendering fault
+        // cannot take down the LIVE monitor service.
+        runCatching { refreshPanel() }.onFailure { error ->
+            latestEvent = "Panel LIVE gagal diperbarui: ${error.message ?: error.javaClass.simpleName}"
+        }
         return START_STICKY
     }
 
