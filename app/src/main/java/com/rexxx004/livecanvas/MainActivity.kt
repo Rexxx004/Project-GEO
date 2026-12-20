@@ -576,7 +576,8 @@ private fun GeoApp(
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
     var languageMenuExpanded by remember { mutableStateOf(false) }
-    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("complete", false)) }
+    var setupComplete by remember { mutableStateOf(setupPrefs.getBoolean("onboarding_complete_v2", false)) }
+    var permissionsPrompted by remember { mutableStateOf(setupPrefs.getBoolean("permissions_prompted", false)) }
     val setupPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         val cameraGranted = androidx.core.content.ContextCompat.checkSelfPermission(
             context,
@@ -597,9 +598,7 @@ private fun GeoApp(
                         android.Manifest.permission.POST_NOTIFICATIONS
                     ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             )
-            .putBoolean("complete", true)
             .apply()
-        setupComplete = true
     }
     fun requestSetupPermissions() {
         val permissions = buildList {
@@ -612,14 +611,16 @@ private fun GeoApp(
         }
         setupPrefs.edit().putString("language", selectedLanguage).apply()
         if (permissions.isEmpty()) {
-            setupPrefs.edit().putBoolean("complete", true).apply()
-            setupComplete = true
+            setupPrefs.edit().putBoolean("permissions_prompted", true).apply()
+            permissionsPrompted = true
         } else {
+            setupPrefs.edit().putBoolean("permissions_prompted", true).apply()
+            permissionsPrompted = true
             setupPermissionLauncher.launch(permissions.toTypedArray())
         }
     }
-    LaunchedEffect(setupComplete) {
-        if (!setupComplete) requestSetupPermissions()
+    LaunchedEffect(setupComplete, permissionsPrompted) {
+        if (!setupComplete && !permissionsPrompted) requestSetupPermissions()
     }
     var w by remember { mutableIntStateOf(1080) }
     var h by remember { mutableIntStateOf(1920) }
@@ -818,7 +819,13 @@ private fun GeoApp(
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
             },
             onTikTokLogin = { onTikTokLogin() },
-            onContinue = { requestSetupPermissions() }
+            onContinue = {
+                setupPrefs.edit()
+                    .putString("language", selectedLanguage)
+                    .putBoolean("onboarding_complete_v2", true)
+                    .apply()
+                setupComplete = true
+            }
         )
         return
     }
