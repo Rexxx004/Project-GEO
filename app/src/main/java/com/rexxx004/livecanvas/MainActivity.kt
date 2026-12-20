@@ -3494,10 +3494,10 @@ private fun Editor(
                                         IconButton(onClick = { inspectLayer(layer) }) { Icon(iconFor(layer.type), null, tint = Accent) }
                                         Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
                                         IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
-                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = canMoveUp) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = canMoveDown) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }, enabled = !isCaptureSource) { Icon(if (layer.visible || isCaptureSource) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); delete(layer.id) }) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = canMoveUp && !layer.locked) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = canMoveDown && !layer.locked) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); toggle(layer.id) }, enabled = !isCaptureSource && !layer.locked) { Icon(if (layer.visible || isCaptureSource) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
+                                        IconButton(onClick = { checkpoint(); delete(layer.id) }, enabled = !layer.locked) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
                                     }
                                 }
                             }
@@ -3513,11 +3513,11 @@ private fun Editor(
                                     }
                                     IconButton(
                                         onClick = { checkpoint(); duplicateLayer(item.id) },
-                                        enabled = item.type !in listOf("Screen Capture", "Game Capture")
+                                        enabled = !item.locked && item.type !in listOf("Screen Capture", "Game Capture")
                                     ) {
                                         Icon(Icons.Default.ContentCopy, "Duplicate layer", tint = Accent)
                                     }
-                                    IconButton(onClick = { checkpoint(); delete(item.id) }) {
+                                    IconButton(onClick = { checkpoint(); delete(item.id) }, enabled = !item.locked) {
                                         Icon(Icons.Default.Delete, "Delete layer", tint = Color(0xFFFF8585))
                                     }
                                 }
