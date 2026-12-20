@@ -17,6 +17,7 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 3. Copy the returned database ID into `wrangler.toml`.
 4. Apply the schema: `npx wrangler d1 execute geozen-oauth --remote --file=./schema.sql`.
 5. Set Worker secrets (never commit their values):
+   - `npx wrangler secret put EULER_API_KEY` — the private Euler Stream API key. Never add it to GitHub, Android BuildConfig, or the APK.
    - `npx wrangler secret put TIKTOK_CLIENT_SECRET`
    - `npx wrangler secret put TOKEN_ENCRYPTION_KEY` — generate 32 random bytes and base64-encode them; example: `openssl rand -base64 32`.
    - `npx wrangler secret put ANDROID_SHA256_CERT_FINGERPRINTS` — use the SHA-256 fingerprint printed by the GitHub Actions **Print Android signing fingerprints** step. The workflow caches the debug keystore so this fingerprint remains stable between builds.
@@ -90,6 +91,12 @@ listener still supplies upstream TikTok LIVE events through an optional,
 authenticated bridge; configure its environment values and the Worker secret
 before expecting real LIVE events. TikTok Login Kit basic profile access alone
 does not grant TikTok LIVE event access.
+
+### Direct Euler Stream WebSocket integration
+
+The Worker exposes `POST /v1/live/euler-token`. It requires an existing GEOZEN bearer session, derives the linked TikTok username from the granted `user.info.profile` scope, looks up the Euler account ID, and requests a 5-minute JWT restricted to that creator and one WebSocket. The long-lived `EULER_API_KEY` is stored only as a Cloudflare Worker secret. The Android app can then connect directly to `wss://ws.eulerstream.com` with `uniqueId` and `jwtKey`; it must never contain the Euler API key.
+
+Configure the secret with `npx wrangler secret put EULER_API_KEY` and redeploy. This endpoint only issues the short-lived credential; Android-side WebSocket connection, event normalization, reconnection, and end-to-end LIVE testing are separate implementation steps. If TikTok does not grant `user.info.profile` or return a usable profile link, the endpoint returns `tiktok_username_unavailable` rather than guessing the username.
 
 ### Optional Node.js listener bridge
 
