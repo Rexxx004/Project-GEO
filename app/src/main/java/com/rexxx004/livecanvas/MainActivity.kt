@@ -2664,7 +2664,7 @@ private fun FloatingMonitorSettingsCard() {
     var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).toFloat()) }
     var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
     var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f)) }
-    var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 18).toFloat()) }
+    var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 25).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text(editorText("FLOATING MONITOR & LIVE BUBBLE", EditorEnglish), color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
