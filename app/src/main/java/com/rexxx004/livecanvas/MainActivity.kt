@@ -4107,12 +4107,47 @@ private fun GeozenSplashScreen() {
 @Composable
 private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
     val context = LocalContext.current
-    @Suppress("UNUSED_VARIABLE") val permissionRefresh = refreshKey
     val isEnglish = language == "en"
+    var localRefresh by remember { mutableIntStateOf(refreshKey) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, refreshKey) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) localRefresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val cameraGranted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val notificationsGranted = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val overlayGranted = android.provider.Settings.canDrawOverlays(context)
+    val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        localRefresh++
+        val denied = results.filterValues { !it }.keys
+        if (denied.isNotEmpty()) {
+            Toast.makeText(context, if (isEnglish) "Some permissions were not granted. You can enable them in Android App Info." else "Sebagian izin belum diberikan. Lu bisa mengaktifkannya lewat Info Aplikasi Android.", Toast.LENGTH_LONG).show()
+        }
+    }
+    fun requestRuntimePermissions() {
+        val missing = buildList {
+            if (!micGranted) add(android.Manifest.permission.RECORD_AUDIO)
+            if (!cameraGranted) add(android.Manifest.permission.CAMERA)
+            if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) add(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (missing.isNotEmpty()) runtimeLauncher.launch(missing.toTypedArray())
+    }
+    fun openOverlaySettings() {
+        if (Build.VERSION.SDK_INT >= 23) {
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure {
+                Toast.makeText(context, if (isEnglish) "Unable to open overlay permission settings. Open Android App Info manually." else "Tidak bisa membuka pengaturan overlay. Buka Info Aplikasi GEOZEN secara manual.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     @Composable
     fun permissionRow(title: String, description: String, granted: Boolean) {
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4127,13 +4162,35 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text(if (isEnglish) "App permissions" else "Izin Aplikasi", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(if (isEnglish) "Only permissions used by GEOZEN are listed here." else "Hanya izin yang dipakai GEOZEN yang ditampilkan di sini.", color = Muted, fontSize = 10.sp)
+            Text(if (isEnglish) "Grant permissions before using the related features. Android will show a system prompt where supported; special access opens Android Settings." else "Berikan izin sebelum memakai fitur terkait. Android akan menampilkan pop-up sistem jika didukung; izin khusus akan membuka Pengaturan Android.", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.height(5.dp))
-            permissionRow(if (isEnglish) "Camera" else "Kamera", if (isEnglish) "Used by Camera overlay sources in the LIVE output." else "Dipakai oleh sumber overlay Kamera pada output LIVE.", cameraGranted)
-            permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu saat siaran.", micGranted)
+            permissionRow(if (isEnglish) "Camera" else "Kamera", if (isEnglish) "Used by Camera overlay sources in LIVE output." else "Dipakai oleh sumber overlay Kamera saat LIVE.", cameraGranted)
+            permissionRow(if (isEnglish) "Microphone" else "Mikrofon", if (isEnglish) "Captures your voice during a broadcast." else "Menangkap suara lu selama siaran.", micGranted)
             if (Build.VERSION.SDK_INT >= 33) permissionRow(if (isEnglish) "Notifications" else "Notifikasi", if (isEnglish) "Shows foreground LIVE/capture service status." else "Menampilkan status layanan LIVE dan capture.", notificationsGranted)
             permissionRow(if (isEnglish) "Display over other apps" else "Tampil di atas aplikasi lain", if (isEnglish) "Needed for the floating LIVE monitor." else "Diperlukan untuk monitor LIVE mengambang.", overlayGranted)
-            Text(if (isEnglish) "Permissions are requested during first setup. Screen capture approval is requested from the Screen Capture source in Editor." else "Izin dasar diminta saat setup pertama. Izin capture diminta dari sumber Screen Capture di Editor.", color = Muted, fontSize = 9.sp)
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { requestRuntimePermissions() },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !micGranted || !cameraGranted || !notificationsGranted
+            ) {
+                Icon(Icons.Default.Security, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isEnglish) "Request app permissions" else "Minta izin aplikasi")
+            }
+            OutlinedButton(
+                onClick = { openOverlaySettings() },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !overlayGranted
+            ) {
+                Icon(Icons.Default.Layers, null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isEnglish) "Open overlay permission settings" else "Buka izin tampil di atas aplikasi lain")
+            }
+            Text(
+                if (isEnglish) "Screen capture uses a separate Android system consent dialog when you start a supported capture/stream. It cannot be pre-approved by the app." else "Screen capture memakai dialog persetujuan sistem Android tersendiri saat lu memulai capture/siaran yang didukung. Izin ini tidak bisa disetujui otomatis oleh aplikasi.",
+                color = Muted, fontSize = 9.sp
+            )
         }
     }
 }
