@@ -61,7 +61,7 @@ function hasScope(tokens, scope) {
 }
 async function getProfile(accessToken, includeProfile = false) {
   const fields = ["open_id", "display_name", "avatar_url"];
-  if (includeProfile) fields.push("profile_web_link", "profile_deep_link");
+  if (includeProfile) fields.push("username", "profile_web_link", "profile_deep_link");
   const endpoint = new URL("https://open.tiktokapis.com/v2/user/info/");
   endpoint.searchParams.set("fields", fields.join(","));
   const response = await fetch(endpoint, {
@@ -72,6 +72,10 @@ async function getProfile(accessToken, includeProfile = false) {
   return data.data?.user || {};
 }
 function getTikTokUsername(profile) {
+  // TikTok User Info v2 exposes `username` under user.info.profile.
+  // Prefer the canonical field; profile links remain a compatibility fallback.
+  const directUsername = String(profile.username || "").trim().replace(/^@/, "");
+  if (/^[A-Za-z0-9._]{2,24}$/.test(directUsername)) return directUsername;
   for (const candidate of [profile.profile_web_link, profile.profile_deep_link]) {
     try {
       const link = new URL(String(candidate || ""));
