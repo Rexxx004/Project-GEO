@@ -66,7 +66,7 @@ internal class OverlayCanvasRenderer(
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
-    private data class MusicBinding(val root: LinearLayout, val cover: TextView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
+    private data class MusicBinding(val root: LinearLayout, val cover: OverlayImageView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
     private val musicViews = mutableListOf<MusicBinding>()
     private val livePrefs = context.getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE)
     private val queuePrefs = context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
@@ -394,12 +394,10 @@ internal class OverlayCanvasRenderer(
                 }
             }
         }
-        val cover = TextView(context).apply {
-            text = if (style == "Vinyl") "◉" else if (style == "Waveform") "▥" else "♫"
-            gravity = Gravity.CENTER
-            textSize = 23f
-            setTextColor(Color.WHITE)
+        val cover = OverlayImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
+            contentDescription = "Album artwork"
         }
         root.addView(cover, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(9) })
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
@@ -504,8 +502,14 @@ internal class OverlayCanvasRenderer(
             val style = layer.optString("musicStyle", "Spotify")
             val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
             binding.cover.visibility = if (layer.optBoolean("musicShowCover", true)) View.VISIBLE else View.GONE
-            binding.cover.text = if (style == "Vinyl") "◉" else if (style == "Waveform") "▥" else "♫"
             binding.cover.background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
+            val artworkUrl = current?.optString("artworkUrl", "").orEmpty()
+                .ifBlank { playbackPrefs.getString("artwork_url", "").orEmpty() }
+            if (binding.cover.tag != artworkUrl) {
+                binding.cover.tag = artworkUrl
+                binding.cover.setImageDrawable(null)
+                if (isValidHttpsSourceUrl(artworkUrl)) loadRemoteImage(artworkUrl, binding.cover)
+            }
             binding.title.text = titleText
             binding.title.visibility = if (layer.optBoolean("musicShowTitle", true)) View.VISIBLE else View.GONE
             binding.artist.text = artistText
