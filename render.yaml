@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: geozen-live-events
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: TIKTOK_USERNAME
+        sync: false
+      - key: GEOZEN_SONG_REQUEST_TOKEN
+        generateValue: true
+      - key: GEOZEN_OAUTH_BASE_URL
+        sync: false
+      - key: GEOZEN_LIVE_RELAY_URL
+        value: http://127.0.0.1:10000

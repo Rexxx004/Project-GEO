@@ -1,0 +1,3 @@
+.env
+song-request/.env
+**/node_modules/

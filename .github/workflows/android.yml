@@ -1,0 +1,98 @@
+name: GEOZEN Android APK
+
+on:
+  push:
+    branches: [ "main", "geozen/complete-integration", "geozen/stability-and-quality-2026-12-18", "geozen/audio-mixer-test", "geozen/complete-polish", "geozen/native-uiux-polish" ]
+  pull_request:
+    branches: [ "main", "geozen/complete-integration", "geozen/tiktoklivejava-migration" ]
+  workflow_dispatch:
+
+concurrency:
+  group: geozen-android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install LIVE backend test dependencies
+        working-directory: backend/song-request
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Validate LIVE event backend syntax
+        working-directory: backend/song-request
+        run: npm run check
+
+      - name: Test LIVE backend account attachment
+        working-directory: backend/song-request
+        run: npm test
+
+      - name: Validate Cloudflare Worker syntax
+        working-directory: backend/cloudflare-worker
+        run: npm run check
+
+      - name: Test Cloudflare session error handling
+        working-directory: backend/cloudflare-worker
+        run: npm test
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: geozen-debug-signing-key-v1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Gradle Wrapper
+        run: ./gradlew --version
+
+      - name: Run Android unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Build debug APK
+        env:
+          TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
+          TIKTOK_REDIRECT_URI: ${{ vars.TIKTOK_REDIRECT_URI }}
+          GEOZEN_OAUTH_BASE_URL: ${{ vars.GEOZEN_OAUTH_BASE_URL }}
+          GEOZEN_LIVE_RELAY_URL: ${{ vars.GEOZEN_LIVE_RELAY_URL }}
+        run: |
+          ./gradlew :app:assembleDebug \
+            -PTIKTOK_CLIENT_KEY="$TIKTOK_CLIENT_KEY" \
+            -PTIKTOK_REDIRECT_URI="$TIKTOK_REDIRECT_URI" \
+            -PGEOZEN_OAUTH_BASE_URL="$GEOZEN_OAUTH_BASE_URL" \
+            -PGEOZEN_LIVE_RELAY_URL="$GEOZEN_LIVE_RELAY_URL"
+
+      - name: Print Android signing fingerprints
+        run: ./gradlew :app:signingReport
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GEOZEN-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Build Song Request backend container
+        run: docker build -t geozen-song-request backend/song-request
+
+      - name: Build TikTok LIVE listener container
+        run: docker build -t geozen-tiktok-live-listener backend/tiktok-live-listener

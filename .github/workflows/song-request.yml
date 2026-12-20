@@ -1,0 +1,25 @@
+name: GEOZEN Song Request Backend
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "backend/song-request/**"
+      - ".github/workflows/song-request.yml"
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/song-request
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+      - name: Check backend syntax
+        run: node --check src/server.js
+      - name: Test account attach and relay health
+        run: npm test
