@@ -1343,6 +1343,44 @@ private fun GeoApp(
         songPlayer = null
         songPlaying = false
     }
+    fun triggerHomeTestEvent(label: String) {
+        homeTestEvent = label
+        val eventLabel = label.substringBefore(" •").trim().uppercase(java.util.Locale.ROOT)
+        val eventType = when (eventLabel) {
+            "GIFT" -> "gift"
+            "GIFT COMBO" -> "gift_combo"
+            "FOLLOW" -> "follow"
+            "LIKE" -> "like"
+            "SHARE" -> "share"
+            "COMMENT" -> "comment"
+            "JOIN" -> "join"
+            "SUBSCRIBE" -> "subscribe"
+            "QUESTION" -> "question"
+            "EMOTE" -> "emote"
+            "GOAL" -> "goal"
+            "FAN CLUB" -> "fan_club"
+            "PK" -> "battle"
+            else -> "other"
+        }
+        val message = label.substringAfter(" • ", "").trim()
+        val payload = JSONObject().apply {
+            put("nickname", "GEOZEN Test Viewer")
+            put("username", "geozen_test")
+            put("testOnly", true)
+            put("text", message)
+            put("giftName", if (eventType == "gift" || eventType == "gift_combo") "Rose" else "")
+            put("diamondCount", if (eventType == "gift" || eventType == "gift_combo") 1 else 0)
+            put("giftCount", if (eventType == "gift_combo") 2 else 1)
+            put("goal", if (eventType == "goal") "Test goal" else "")
+        }
+        context.getSharedPreferences("geozen_live_overlay", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString("latest_event", "TEST • $label")
+            .putString("latest_event_type", eventType)
+            .putString("latest_event_payload", payload.toString())
+            .putLong("updated_at", System.currentTimeMillis())
+            .apply()
+    }
     @OptIn(UnstableApi::class)
     fun startSongPlayback(track: SongRequest) {
         stopSongPlayer()
@@ -1698,7 +1736,7 @@ private fun GeoApp(
                         darkTheme = darkThemeEnabled,
                         language = selectedLanguage,
                         testEvent = homeTestEvent,
-                        onTestEvent = { homeTestEvent = it },
+                        onTestEvent = { triggerHomeTestEvent(it) },
                         liveTitle = liveTitle,
                         onLiveTitleChange = { liveTitle = it; setupPrefs.edit().putString("live_title", it).apply() },
                         liveDescription = liveDescription,

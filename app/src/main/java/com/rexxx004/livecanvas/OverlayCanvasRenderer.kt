@@ -469,7 +469,8 @@ internal class OverlayCanvasRenderer(
                 .replace("{question}", comment)
                 .replace("{goal}", eventPayload.optString("goal", ""))
             if (show) {
-                view.text = rendered.ifBlank { latestEvent }
+                val simulatedPrefix = if (eventPayload.optBoolean("testOnly", false)) "TEST • " else ""
+                view.text = simulatedPrefix + rendered.ifBlank { latestEvent }
                 val isNewEvent = view.tag != eventAt
                 if (view.visibility != View.VISIBLE || isNewEvent) {
                     view.animate().cancel()
