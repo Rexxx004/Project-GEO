@@ -1062,8 +1062,8 @@ private fun GeoApp(
         }
         if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             broadcastStatus = "permission_required"
-            broadcastMessage = "Izin mikrofon belum aktif. Aktifkan izin mikrofon melalui Info Aplikasi Android sebelum memulai LIVE."
-            Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
+            broadcastMessage = "GEOZEN memerlukan izin mikrofon untuk audio siaran. Berikan izin pada pop-up Android, lalu tekan Mulai LIVE lagi."
+            permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
             return
         }
         var captureLayer = outputPreset.layers.firstOrNull { it.type == "Screen Capture" || it.type == "Game Capture" }
