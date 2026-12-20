@@ -17,7 +17,6 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 3. Copy the returned database ID into `wrangler.toml`.
 4. Apply the schema: `npx wrangler d1 execute geozen-oauth --remote --file=./schema.sql`.
 5. Set Worker secrets (never commit their values):
-   - `npx wrangler secret put EULER_API_KEY` — the private Euler Stream API key. Never add it to GitHub, Android BuildConfig, or the APK.
    - `npx wrangler secret put TIKTOK_CLIENT_SECRET`
    - `npx wrangler secret put TOKEN_ENCRYPTION_KEY` — generate 32 random bytes and base64-encode them; example: `openssl rand -base64 32`.
    - `npx wrangler secret put ANDROID_SHA256_CERT_FINGERPRINTS` — use the SHA-256 fingerprint printed by the GitHub Actions **Print Android signing fingerprints** step. The workflow caches the debug keystore so this fingerprint remains stable between builds.
@@ -41,7 +40,7 @@ This is a deployable backend scaffold for TikTok Login Kit Android v2. It keeps 
 - This Worker does not make TikTok LIVE publishing available. Login Kit's `user.info.basic` scope provides basic account profile access; the `user.info.profile` scope lets GEOZEN request the canonical `username` field (with `profile_deep_link` as a compatibility fallback) and automatically identify the connected account's LIVE username.
 - TikTok LIVE Studio access, third-party streaming access (Streamlabs/SE.Live), and GEOZEN's own TikTok publishing permission are distinct.
 - Tokens are encrypted with AES-GCM at rest; only a SHA-256 hash of the GEOZEN session token is stored in D1.
-- This scaffold does not include a user-facing account recovery flow, multi-account support, billing, or automated LIVE-access verification. Add abuse controls/rate limits before public production launch.
+- This scaffold does not include a user-facing account recovery flow, billing, or automated TikTok LIVE-access verification. Add abuse controls, rate limits, monitoring, and privacy controls before public production launch.
 
 ## Local checks
 
@@ -92,31 +91,40 @@ authenticated bridge; configure its environment values and the Worker secret
 before expecting real LIVE events. TikTok Login Kit basic profile access alone
 does not grant TikTok LIVE event access.
 
-### Direct Euler Stream WebSocket integration
+### Server-managed multi-account Euler LIVE listener
 
-The Worker exposes `POST /v1/live/euler-token`. It requires an existing GEOZEN bearer session, derives the linked TikTok username from the granted `user.info.profile` scope, looks up the Euler account ID, and requests a 5-minute JWT restricted to that creator and one WebSocket. The long-lived `EULER_API_KEY` is stored only as a Cloudflare Worker secret. The Android app can then connect directly to `wss://ws.eulerstream.com` with `uniqueId` and `jwtKey`; it must never contain the Euler API key.
+The Android app no longer opens an upstream Euler WebSocket directly. The supported product path is:
 
-Configure the secret with `npx wrangler secret put EULER_API_KEY` and redeploy. This endpoint only issues the short-lived credential; Android-side WebSocket connection, event normalization, reconnection, and end-to-end LIVE testing are separate implementation steps. If TikTok does not grant `user.info.profile` or return a usable profile link, the endpoint returns `tiktok_username_unavailable` rather than guessing the username.
+1. Android authenticates the current GEOZEN session with the Node service at `GEOZEN_LIVE_RELAY_URL`.
+2. The Node service validates the bearer session against this Worker, derives the TikTok `open_id` and canonical username, and requests a listener session from the JVM service.
+3. The JVM service creates one Euler-backed `TikTokLiveJava` client for that creator, using `EULER_API_KEY` held only in the backend environment.
+4. The JVM worker sends normalized events to the Node service with the account ID and creator username. The Node service maintains account-scoped event history, statistics, song queues, and permissions.
+5. The Node service forwards only that account's output to the Worker Durable Object. Android connects to `/v1/live/ws`, which is already partitioned by the authenticated TikTok `open_id`.
 
-### Optional Node.js listener bridge
+The Node and JVM services now keep independent listener sessions per TikTok account. Set `GEOZEN_EULER_MAX_CONCURRENT_LISTENERS` in the backend deployment to the simultaneous-creator capacity confirmed for the specific Euler subscription. The safe default is `1`; do not raise it based on guessed plan quotas. Capacity exhaustion returns `listener_capacity_reached` and does not silently replace another user's session.
 
-The existing Node.js listener can forward event history, live stats, and queue
-snapshots to the matching Cloudflare Durable Object. Configure these values in
-the Node service environment:
+For the backend deployment, configure `backend/song-request/.env` with:
 
-- `GEOZEN_CLOUDFLARE_RELAY_URL` — Worker base URL, for example `https://YOUR-WORKER.workers.dev`.
-- `GEOZEN_CLOUDFLARE_RELAY_SECRET` — a random secret of at least 32 characters.
-- `GEOZEN_TIKTOK_OPEN_ID` — TikTok `open_id` belonging to the account monitored by this listener.
+- `GEOZEN_SONG_REQUEST_TOKEN` — random secret of at least 32 characters, shared only by the Node and JVM services.
+- `GEOZEN_OAUTH_BASE_URL` — this Cloudflare Worker base URL, used by Node to validate GEOZEN sessions.
+- `GEOZEN_CLOUDFLARE_RELAY_URL` — this Worker base URL, used to forward account-scoped output to the Durable Object relay.
+- `GEOZEN_CLOUDFLARE_RELAY_SECRET` — at least 32 random characters; it must match the Worker secret `RELAY_INGEST_SECRET`.
+- `EULER_API_KEY` — private Euler Stream API key, used only by the JVM listener container. Do not put it in the Android app or public Git repository.
+- `GEOZEN_EULER_MAX_CONCURRENT_LISTENERS` — leave at `1` until the actual concurrent-creator allowance for the Euler subscription has been verified.
 
-For host queue controls to update the Node listener's in-memory queue as well, set the Worker variable `NODE_CONTROL_URL` to the public base URL of that Node service (without a trailing slash). The Node endpoint `/internal/relay/command` validates the same shared secret and the configured `GEOZEN_TIKTOK_OPEN_ID` before applying `host_skip`, `host_clear`, or `host_delete`. This bridge is optional until the Node service has a reachable HTTPS endpoint.
+Keep `GEOZEN_TIKTOK_OPEN_ID` unset for a public multi-user deployment. Setting it explicitly restricts the Node service to that one TikTok account and disables other accounts.
 
-Set the same secret in Cloudflare with `npx wrangler secret put RELAY_INGEST_SECRET`.
-The Node listener sends authenticated POST requests to `/v1/internal/live/event`.
-This bridge forwards event history, live stats, queue snapshots, song request
-notifications, and song control notifications. It does not migrate TikTok's
-upstream listener into Workers. When `NODE_CONTROL_URL` is configured, host
-queue controls are forwarded back to the Node listener and its queue snapshot
-is relayed back to Cloudflare. Without that optional URL, only the Cloudflare
-room changes. Keep the Node listener available until the full round trip is
-configured and tested.
+The Android build needs two distinct public service URLs in GitHub Actions → Variables:
+
+- `GEOZEN_OAUTH_BASE_URL` — this Worker URL. Android uses it for TikTok session validation and `/v1/live/ws`.
+- `GEOZEN_LIVE_RELAY_URL` — the public HTTPS base URL of the Node service. Android uses it for `/api/live/connect`, `/api/live/heartbeat`, and `/api/live/disconnect`.
+
+Expose the Node service through a properly secured HTTPS reverse proxy or tunnel. Keep the JVM listener control port (`8788`) private to the internal Docker network. In `backend/docker-compose.yml`, both services receive the configured listener capacity; the JVM service applies it to concurrent upstream sessions.
+
+For host queue controls sent through the Cloudflare Durable Object, set the Worker variable `NODE_CONTROL_URL` to the Node service's internal-reachable HTTPS base URL (without a trailing slash), and ensure the reverse proxy makes `/internal/relay/command` reachable only from the Worker service. The Worker uses `RELAY_INGEST_SECRET` for both authenticated event ingress and this reverse control path.
+
+EulerStream's terms distinguish a product-integrated feature from exposing a raw or open-ended API feed. GEOZEN should expose only its own monitor, overlay, and song-request functionality, not an arbitrary Euler proxy or user-facing API passthrough. GEOZEN remains responsible for usage under its Euler account. Review the current subscription terms and contact EulerStream to confirm the concurrency allowance before public launch.
+
+`POST /v1/live/euler-token` is retained only as a legacy credential endpoint for older builds; the current Android path must use the server-managed listener described above.
+
 <!-- Trigger Cloudflare deployment -->
