@@ -1,0 +1,6 @@
+{
+  "name": "GEOZEN",
+  "description": "Mobile live streaming studio for TikTok workflows, overlay canvas editing, song requests, webhook integrations, and device diagnostics.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": []
+}

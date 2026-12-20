@@ -1,4 +1,19 @@
-const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "Content-Type, Authorization, X-Euler-Signature, X-Relay-Secret",
+};
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  let mismatch = a.length ^ b.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -144,6 +159,114 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: JSON_HEADERS });
+    }
+
+    // Euler Stream / relay ingest receiver (uses RELAY_INGEST_SECRET secret in Cloudflare Worker).
+    if (request.method === "POST" && (url.pathname === "/webhooks/euler" || url.pathname === "/v1/live/ingest")) {
+      if (!env.DB) return json({ error: "db_not_configured" }, 503);
+      const rawBody = await request.text();
+      if (rawBody.length > 256000) return json({ error: "payload_too_large" }, 413);
+      const relaySecret = env.RELAY_INGEST_SECRET || env.EULER_WEBHOOK_SECRET || "";
+      if (relaySecret) {
+        const auth = request.headers.get("authorization") || "";
+        const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+        const headerSecret = (request.headers.get("x-relay-secret") || "").trim();
+        const provided = bearer || headerSecret;
+        if (!provided || !timingSafeEqual(provided, relaySecret)) {
+          return json({ error: "invalid_relay_secret" }, 401);
+        }
+      }
+      let payload;
+      try {
+        payload = JSON.parse(rawBody);
+      } catch {
+        return json({ error: "invalid_json" }, 400);
+      }
+      await env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS tiktok_webhook_events (
+          log_id TEXT PRIMARY KEY,
+          event_type TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          received_at INTEGER NOT NULL
+        )
+      `).run();
+      const eventType = String(payload.event || payload.type || "euler_event").slice(0, 120);
+      const id = String(payload.id || payload.eventId || await sha256(Date.now() + "." + rawBody));
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO tiktok_webhook_events (log_id, event_type, payload_json, received_at) VALUES (?, ?, ?, ?)"
+      ).bind(id, eventType, rawBody, Date.now()).run();
+      return json({ ok: true, received: true });
+    }
+
+    // Poll recent normalized TikTok LIVE / Euler Stream events stored in D1.
+    if (request.method === "GET" && url.pathname === "/v1/live/events") {
+      if (!env.DB) return json({ events: [], configured: false });
+      const since = Math.max(0, Number(url.searchParams.get("since") || 0));
+      const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") || 25)));
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS tiktok_webhook_events (
+            log_id TEXT PRIMARY KEY,
+            event_type TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            received_at INTEGER NOT NULL
+          )
+        `).run();
+        const rows = await env.DB.prepare(
+          "SELECT log_id, event_type, payload_json, received_at FROM tiktok_webhook_events WHERE received_at > ? ORDER BY received_at ASC LIMIT ?"
+        ).bind(since, limit).all();
+        const events = (rows.results || []).map(row => {
+          let p = {};
+          try { p = JSON.parse(row.payload_json); } catch {}
+          return {
+            id: row.log_id,
+            type: String(p.type || p.event || row.event_type || "comment").toLowerCase(),
+            username: p.username || p.uniqueId || p.user?.uniqueId || "viewer",
+            nickname: p.nickname || p.user?.nickname || p.username || "Viewer",
+            text: p.text || p.comment || p.content || "",
+            giftName: p.giftName || p.gift?.name || "",
+            giftCount: Number(p.giftCount || p.repeatCount || 0),
+            viewerCount: typeof p.viewerCount === "number" ? p.viewerCount : null,
+            likeTotal: typeof p.likeTotal === "number" ? p.likeTotal : null,
+            timestamp: Number(row.received_at),
+          };
+        });
+        return json({ ok: true, configured: true, events });
+      } catch (error) {
+        return json({ ok: false, events: [], error: error instanceof Error ? error.message : "query_failed" }, 500);
+      }
+    }
+
+    // Check live room status via Euler Stream API (uses server-side EULER_API_KEY secret).
+    if (request.method === "GET" && url.pathname === "/v1/live/status") {
+      const uniqueId = String(url.searchParams.get("uniqueId") || "").replace(/^@/, "").trim();
+      if (!uniqueId) return json({ ok: false, error: "missing_uniqueId" }, 400);
+      const eulerApiKey = env.EULER_API_KEY || env.EULER_STREAM_API_KEY || "";
+      if (!eulerApiKey) {
+        return json({
+          ok: true,
+          configured: false,
+          uniqueId,
+          message: "Set EULER_API_KEY in Cloudflare Worker secrets to enable direct Euler Stream status checks."
+        });
+      }
+      try {
+        const eulerUrl = `https://tiktok.eulerstream.com/webcast/room_info?uniqueId=${encodeURIComponent(uniqueId)}`;
+        const resp = await fetch(eulerUrl, {
+          headers: {
+            "x-api-key": eulerApiKey,
+            "accept": "application/json",
+          },
+        });
+        const data = await resp.json().catch(() => ({}));
+        return json({ ok: resp.ok, configured: true, uniqueId, status: resp.status, data }, resp.ok ? 200 : 502);
+      } catch (error) {
+        return json({ ok: false, configured: true, uniqueId, error: error instanceof Error ? error.message : "euler_request_failed" }, 502);
+      }
+    }
+
     // TikTok Webhooks: verify the raw request body before accepting an event.
     if (request.method === "POST" && url.pathname === "/webhooks/tiktok") {
       if (!env.TIKTOK_CLIENT_SECRET || !env.DB) {
@@ -160,7 +283,7 @@ export default {
       const timestamp = parts.t || "";
       const receivedSignature = (parts.s || "").toLowerCase();
 
-      if (!/^\\d+$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(receivedSignature)) {
+      if (!/^\d+$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(receivedSignature)) {
         return json({ error: "invalid_webhook_signature" }, 401);
       }
       const timestampSeconds = Number(timestamp);
@@ -296,7 +419,16 @@ export default {
         return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
     }
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "geozen-oauth", configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB) });
+    if (request.method === "GET" && url.pathname === "/health") {
+      return json({
+        ok: true,
+        service: "geozen-oauth",
+        configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB),
+        eulerConfigured: Boolean(env.EULER_API_KEY || env.EULER_STREAM_API_KEY),
+        relayConfigured: Boolean(env.RELAY_INGEST_SECRET || env.EULER_WEBHOOK_SECRET),
+        dbConfigured: Boolean(env.DB),
+      });
+    }
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
       try {
         if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !env.TIKTOK_REDIRECT_URI || !env.TOKEN_ENCRYPTION_KEY || !env.DB) return json({ error: "server_not_configured" }, 503);
