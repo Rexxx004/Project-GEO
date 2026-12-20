@@ -1898,12 +1898,50 @@ private fun GeoApp(
                         },
                         onAuthorizeCapture = { requestScreenCapture {} },
                         onNewPreset = { name -> presets.add(OverlayPreset(name.ifBlank { "Overlay ${presets.size + 1}" })); activePresetIndex = presets.lastIndex; w = activePreset.width; h = activePreset.height; selected = -1 },
-                        onDuplicate = {
-                            val cp = OverlayPreset("${activePreset.name} Copy", w, h)
-                            activePreset.layers.forEach { oldLayer -> cp.layers.add(oldLayer.toSnapshot().copy(id = nextId++).toLayer()) }
-                            presets.add(cp); activePresetIndex = presets.lastIndex; selected = -1
+                        onDuplicate = { sourceIndex ->
+                            val source = presets.getOrNull(sourceIndex)
+                            if (source != null) {
+                                val copy = OverlayPreset("${source.name} Copy", source.width, source.height)
+                                source.layers.forEach { layer ->
+                                    copy.layers.add(layer.toSnapshot().copy(id = nextId++).toLayer())
+                                }
+                                presets.add(copy)
+                                activePresetIndex = presets.lastIndex
+                                w = copy.width
+                                h = copy.height
+                                selected = -1
+                                setupPrefs.edit()
+                                    .putString("presets", serializePresets(presets))
+                                    .putInt("activePreset", activePresetIndex)
+                                    .apply()
+                            }
                         },
-                        onDeletePreset = { if (presets.size > 1) { presets.removeAt(activePresetIndex); activePresetIndex = (activePresetIndex - 1).coerceAtLeast(0); w = presets[activePresetIndex].width; h = presets[activePresetIndex].height; selected = -1 } },
+                        onDeletePreset = { deleteIndex ->
+                            if (presets.size > 1 && deleteIndex in presets.indices) {
+                                val oldActive = activePresetIndex
+                                val oldOutput = outputPresetIndex
+                                presets.removeAt(deleteIndex)
+                                activePresetIndex = when {
+                                    oldActive == deleteIndex -> deleteIndex.coerceAtMost(presets.lastIndex)
+                                    oldActive > deleteIndex -> oldActive - 1
+                                    else -> oldActive
+                                }.coerceIn(0, presets.lastIndex)
+                                outputPresetIndex = when {
+                                    oldOutput == deleteIndex -> activePresetIndex
+                                    oldOutput > deleteIndex -> oldOutput - 1
+                                    else -> oldOutput
+                                }.coerceIn(0, presets.lastIndex)
+                                w = presets[activePresetIndex].width
+                                h = presets[activePresetIndex].height
+                                selected = -1
+                                setupPrefs.edit()
+                                    .putString("presets", serializePresets(presets))
+                                    .putInt("activePreset", activePresetIndex)
+                                    .putInt("outputPreset", outputPresetIndex)
+                                    .apply()
+                                notifyLiveOutputPresetChanged(outputPresetIndex)
+                            }
+                        },
                         onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
                         onApplyTemplate = { name, items ->
                             val createTemplate = {
@@ -3689,7 +3727,7 @@ private fun Editor(
     onBack: () -> Unit, onNavigate: (String) -> Unit, onImmersiveChange: (Boolean) -> Unit, onSave: () -> Unit,
     onRestore: (EditorSnapshot) -> Unit, onPreset: (Int) -> Unit, onSetOutputPreset: (Int) -> Unit, onNewPreset: (String) -> Unit,
     onRenamePreset: (Int, String) -> Unit,
-    onDuplicate: () -> Unit, onDeletePreset: () -> Unit, onResolution: (Int, Int) -> Unit,
+    onDuplicate: (Int) -> Unit, onDeletePreset: (Int) -> Unit, onResolution: (Int, Int) -> Unit,
     onAuthorizeCapture: () -> Unit,
     onApplyTemplate: (String, List<String>) -> Unit,
     add: (String) -> Unit, select: (Int) -> Unit, move: (Int, Float, Float) -> Unit,
@@ -4420,8 +4458,8 @@ private fun Editor(
             TextButton(onClick = { onSetOutputPreset(menuIndex); menuIndex = -1 }) { Text(editorText("Set as output preset", en)) }
             TextButton(onClick = { onPreset(menuIndex); menuIndex = -1 }) { Text(editorText("Edit preset", en)) }
             TextButton(onClick = { renameIndex = menuIndex; renameText = presets.getOrNull(menuIndex)?.name ?: ""; renameDialog = true; menuIndex = -1 }) { Text(editorText("Rename", en)) }
-            TextButton(onClick = { onPreset(menuIndex); onDuplicate(); menuIndex = -1 }) { Text(editorText("Duplicate", en)) }
-            TextButton(onClick = { onPreset(menuIndex); onDeletePreset(); menuIndex = -1 }, enabled = presets.size > 1) { Text(editorText("Delete", en), color = Color(0xFFFF8585)) }
+            TextButton(onClick = { onDuplicate(menuIndex); menuIndex = -1 }) { Text(editorText("Duplicate", en)) }
+            TextButton(onClick = { onDeletePreset(menuIndex); menuIndex = -1 }, enabled = presets.size > 1) { Text(editorText("Delete", en), color = Color(0xFFFF8585)) }
         } }, confirmButton = { TextButton(onClick = { menuIndex = -1 }) { Text(editorText("Close", en)) } }, containerColor = Panel)
     if (browserDialog) AlertDialog(
         onDismissRequest = { browserDialog = false },
