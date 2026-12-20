@@ -1312,6 +1312,7 @@ private fun GeoApp(
     var songCommandResult by remember { mutableStateOf("Mode demo: komentar LIVE belum terhubung.") }
     var songRole by remember { mutableStateOf("Viewer belum follow") }
     var songPlaying by remember { mutableStateOf(false) }
+    var songProgress by remember { mutableFloatStateOf(0f) }
     var songSearchBusy by remember { mutableStateOf(false) }
     var homeTestEvent by remember { mutableStateOf("Belum ada event uji.") }
     var liveTitle by remember { mutableStateOf(setupPrefs.getString("live_title", "") ?: "") }
@@ -1461,6 +1462,9 @@ private fun GeoApp(
             if (player != null && track != null) {
                 val positionMs = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
                 val durationMs = runCatching { player.duration.toLong() }.getOrDefault(0L)
+                songProgress = if (durationMs > 0L) {
+                    (positionMs.toFloat() / durationMs.toFloat() * 100f).coerceIn(0f, 100f)
+                } else 0f
                 playbackPrefs.edit()
                     .putString("title", track.title)
                     .putString("artist", track.artist)
@@ -1470,9 +1474,10 @@ private fun GeoApp(
                     .putBoolean("playing", songPlaying)
                     .apply()
             } else {
+                songProgress = 0f
                 playbackPrefs.edit().clear().apply()
             }
-            delay(500)
+            delay(350)
         }
     }
     LaunchedEffect(Unit) {
@@ -1812,6 +1817,9 @@ private fun GeoApp(
                         queue = songQueue.toList(), nowPlaying = songNowPlaying,
                         commandInput = songCommandInput, onCommandInput = { songCommandInput = it }, commandResult = songCommandResult,
                         role = songRole, onRole = { songRole = it }, playing = songPlaying,
+                        progressPercent = songProgress,
+                        volume = musicVolume,
+                        onVolumeChange = { applyMusicVolume(it) },
                         onTogglePlaying = {
                             val current = songNowPlaying
                             songPlayer?.let { player ->
@@ -2924,6 +2932,7 @@ private fun SongRequestScreen(
     queue: List<SongRequest>, nowPlaying: SongRequest?,
     commandInput: String, onCommandInput: (String) -> Unit, commandResult: String,
     role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
+    progressPercent: Float, volume: Float, onVolumeChange: (Float) -> Unit,
     enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
     cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit, onClear: () -> Unit, searching: Boolean,
@@ -3033,14 +3042,44 @@ private fun SongRequestScreen(
                     Text("Pilih file musik dari perangkat")
                 }
                 Text("Request lagu memakai katalog Audius. Pengaturan batas, cooldown, dan duplikat di layar ini tersimpan di perangkat untuk simulasi; belum tersinkron ke listener backend.", color = Muted, fontSize = 10.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipPrevious, "Sebelumnya") }
-                    Spacer(Modifier.width(18.dp))
-                    FilledIconButton(onClick = onTogglePlaying, modifier = Modifier.size(54.dp), enabled = nowPlaying != null) {
+                Box(
+                    Modifier.fillMaxWidth().height(5.dp)
+                        .clip(RoundedCornerShape(50)).background(Color(0xFF30394A))
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .fillMaxWidth((progressPercent / 100f).coerceIn(0f, 1f))
+                            .background(Accent, RoundedCornerShape(50))
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(42.dp), enabled = nowPlaying != null || queue.isNotEmpty()) {
+                        Icon(Icons.Default.SkipPrevious, "Sebelumnya")
+                    }
+                    FilledIconButton(onClick = onTogglePlaying, modifier = Modifier.size(48.dp), enabled = nowPlaying != null) {
                         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Jeda" else "Putar")
                     }
-                    Spacer(Modifier.width(18.dp))
-                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(46.dp)) { Icon(Icons.Default.SkipNext, "Berikutnya") }
+                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(42.dp), enabled = nowPlaying != null || queue.isNotEmpty()) {
+                        Icon(Icons.Default.SkipNext, "Berikutnya")
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.VolumeUp, null, tint = Accent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Volume lokal", color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                            Text("${(volume.coerceIn(0f, 1f) * 100f).toInt()}%", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = volume.coerceIn(0f, 1f),
+                            onValueChange = onVolumeChange,
+                            valueRange = 0f..1f,
+                            modifier = Modifier.height(25.dp)
+                        )
+                    }
                 }
                 Divider(color = Color(0xFF30394A))
                 Row(verticalAlignment = Alignment.CenterVertically) {
