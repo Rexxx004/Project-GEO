@@ -27,7 +27,7 @@ import android.widget.Toast
 import kotlinx.coroutines.delay
 
 private var HomePanel by mutableStateOf(Color(0xFF171E2A))
-private val HomeAccent = Color(0xFFE0B15A)
+private var HomeAccent by mutableStateOf(Color(0xFFE0B15A))
 private var HomeMuted by mutableStateOf(Color(0xFF929DB0))
 private var HomeText by mutableStateOf(Color.White)
 
@@ -87,6 +87,7 @@ fun HomeDashboard(
     onClearCapture: () -> Unit,
     onToggleRecording: () -> Unit,
     darkTheme: Boolean = true,
+    accentColor: Color = Color(0xFFE0B15A),
     language: String,
     testEvent: String,
     onTestEvent: (String) -> Unit,
@@ -109,6 +110,7 @@ fun HomeDashboard(
         HomePanel = if (darkTheme) Color(0xFF171E2A) else Color.White
         HomeMuted = if (darkTheme) Color(0xFF929DB0) else Color(0xFF586477)
         HomeText = if (darkTheme) Color.White else Color(0xFF18202C)
+        HomeAccent = accentColor
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     var floatingVisible by remember { mutableStateOf(false) }

@@ -48,6 +48,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -1767,7 +1769,7 @@ private fun GeoApp(
     )) {
         Scaffold(containerColor = Bg, bottomBar = {
             if (!immersiveEditor) Surface(color = Panel, shadowElevation = 8.dp) {
-                Row(Modifier.fillMaxWidth().height(62.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(66.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf("Studio", "Editor", "Output", "Songs", "Account Management", "Settings").forEach { name ->
                         val navLabel = if (selectedLanguage == "en") when (name) { "Output" -> "Output"; "Songs" -> "Music"; "Account Management" -> "Account"; "Settings" -> "Settings"; else -> name } else when (name) { "Studio" -> "Home"; "Editor" -> "Editor"; "Output" -> "Output"; "Songs" -> "Musik"; "Account Management" -> "Akun"; "Settings" -> "Setelan"; else -> name }
                         val icon = when (name) {
@@ -1778,16 +1780,29 @@ private fun GeoApp(
                             "Account Management" -> Icons.Default.AccountCircle
                             else -> Icons.Default.Settings
                         }
-                        Column(Modifier.weight(1f).fillMaxHeight().clickable { tab = name }.padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(icon, name, tint = if (tab == name) Accent else Muted, modifier = Modifier.size(20.dp))
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight()
+                                .selectable(selected = tab == name, onClick = { tab = name }, role = Role.Tab)
+                                .padding(horizontal = 2.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                Modifier.size(34.dp).background(
+                                    if (tab == name) Accent.copy(alpha = .16f) else Color.Transparent,
+                                    RoundedCornerShape(11.dp)
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(icon, name, tint = if (tab == name) Accent else Muted, modifier = Modifier.size(20.dp))
+                            }
                             Text(navLabel, color = if (tab == name) Accent else Muted, fontSize = 8.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
         }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
+            Column(Modifier.fillMaxSize().padding(pad).imePadding().then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
                 if (tab != "Editor") Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1844,6 +1859,7 @@ private fun GeoApp(
                         onClearCapture = { clearOutputCapture() },
                         onToggleRecording = { if (recording) stopOutputRecording() else startOutputRecording() },
                         darkTheme = darkThemeEnabled,
+                        accentColor = Accent,
                         language = selectedLanguage,
                         testEvent = homeTestEvent,
                         onTestEvent = { triggerHomeTestEvent(it) },
@@ -2460,7 +2476,10 @@ private fun GeoApp(
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(if (selectedLanguage == "en") "Accent color" else "Warna aksen", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 Text(if (selectedLanguage == "en") "Changes the highlight color used across GEOZEN. Your choice is saved on this device." else "Mengubah warna sorotan di seluruh GEOZEN. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                ) {
                                     listOf("Amber", "Blue", "Violet", "Emerald").forEach { colorName ->
                                         FilterChip(
                                             selected = accentColorName == colorName,
