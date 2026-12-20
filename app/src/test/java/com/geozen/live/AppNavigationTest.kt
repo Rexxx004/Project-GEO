@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class AppNavigationTest {
+class AppNavigationRouteTest {
     @Test
     fun resolvesEveryNativeTab() {
         assertEquals("Studio", resolveAppTab("Studio"))
