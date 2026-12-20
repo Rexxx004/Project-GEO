@@ -1,0 +1,129 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --geo-accent: #E0B15A;
+  --geo-accent-soft: rgba(224, 177, 90, 0.14);
+  --geo-accent-border: rgba(224, 177, 90, 0.35);
+  --geo-accent-fg: #14120D;
+  --geo-bg: #F4F6FA;
+  --geo-surface: #FFFFFF;
+  --geo-surface-2: #EEF2F7;
+  --geo-border: #E2E8F0;
+  --geo-text: #18202C;
+  --geo-muted: #586477;
+}
+
+html.dark {
+  --geo-bg: #0B0F16;
+  --geo-surface: #131924;
+  --geo-surface-2: #1B2332;
+  --geo-border: rgba(148, 163, 184, 0.14);
+  --geo-text: #F8FAFC;
+  --geo-muted: #929DB0;
+}
+
+html[data-accent="Amber"] {
+  --geo-accent: #E0B15A;
+  --geo-accent-soft: rgba(224, 177, 90, 0.14);
+  --geo-accent-border: rgba(224, 177, 90, 0.38);
+  --geo-accent-fg: #14120D;
+}
+
+html[data-accent="Blue"] {
+  --geo-accent: #64B5F6;
+  --geo-accent-soft: rgba(100, 181, 246, 0.14);
+  --geo-accent-border: rgba(100, 181, 246, 0.38);
+  --geo-accent-fg: #0A1929;
+}
+
+html[data-accent="Violet"] {
+  --geo-accent: #B39DDB;
+  --geo-accent-soft: rgba(179, 157, 219, 0.14);
+  --geo-accent-border: rgba(179, 157, 219, 0.38);
+  --geo-accent-fg: #181028;
+}
+
+html[data-accent="Emerald"] {
+  --geo-accent: #66BB6A;
+  --geo-accent-soft: rgba(102, 187, 106, 0.14);
+  --geo-accent-border: rgba(102, 187, 106, 0.38);
+  --geo-accent-fg: #0B1F0D;
+}
+
+body {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background-color: var(--geo-bg);
+  color: var(--geo-text);
+  margin: 0;
+}
+
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@keyframes geozen-marquee-ltr {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes geozen-marquee-rtl {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+
+.animate-marquee-ltr {
+  animation: geozen-marquee-ltr 10s linear infinite;
+}
+
+.animate-marquee-rtl {
+  animation: geozen-marquee-rtl 10s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-ltr,
+  .animate-marquee-rtl {
+    animation: none;
+  }
+}
+
+/* Custom range sliders styled to match the accent token */
+input[type="range"].geo-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--geo-border);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].geo-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--geo-accent);
+  border: 2px solid var(--geo-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].geo-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].geo-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--geo-accent);
+  border: 2px solid var(--geo-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
