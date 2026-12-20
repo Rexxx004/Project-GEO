@@ -908,6 +908,7 @@ private fun GeoApp(
     var pendingCaptureAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var broadcastStatus by remember { mutableStateOf("offline") }
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
+    var recording by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showResetLocalDataConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -1151,12 +1152,83 @@ private fun GeoApp(
         broadcastStatus = "stopping"
         broadcastMessage = "Menghentikan siaran…"
     }
+    fun ensureOutputCaptureLayer() {
+        if (outputPreset.layers.none { it.type == "Screen Capture" || it.type == "Game Capture" }) {
+            outputPreset.layers.add(0, Layer(nextId++, "Screen Capture").also {
+                it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
+            })
+        }
+        setupPrefs.edit()
+            .putString("presets", serializePresets(presets))
+            .putInt("activePreset", activePresetIndex)
+            .putInt("outputPreset", outputPresetIndex)
+            .apply()
+    }
+    fun prepareOutputCapture() {
+        if (broadcastStatus == "live" || broadcastStatus == "connecting" || recording) return
+        ensureOutputCaptureLayer()
+        requestScreenCapture {}
+    }
+    fun clearOutputCapture() {
+        if (broadcastStatus == "live" || broadcastStatus == "connecting" || recording) {
+            Toast.makeText(context, "Capture sedang dipakai oleh sesi output.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        capturePermissionData = null
+        capturePermissionResultCode = 0
+        capturePermissionGranted = false
+    }
+    fun startOutputRecording() {
+        if (recording) return
+        val status = broadcastStatus.lowercase(java.util.Locale.ROOT)
+        if (status == "live" || status == "connecting") {
+            context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_START_RECORD))
+            return
+        }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(context, "Izin mikrofon diperlukan untuk merekam audio output.", Toast.LENGTH_LONG).show()
+            permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
+            return
+        }
+        val data = capturePermissionData
+        if (data == null || capturePermissionResultCode != Activity.RESULT_OK) {
+            requestScreenCapture { startOutputRecording() }
+            return
+        }
+        ensureOutputCaptureLayer()
+        val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
+        val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+        val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
+        val recordIntent = Intent(context, LiveBroadcastService::class.java)
+            .setAction(LiveBroadcastService.ACTION_START_RECORD)
+            .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, capturePermissionResultCode)
+            .putExtra(LiveBroadcastService.EXTRA_DATA, data)
+            .putExtra(LiveBroadcastService.EXTRA_OUTPUT_PRESET_JSON, serializePresets(listOf(outputPreset)))
+            .putExtra(LiveBroadcastService.EXTRA_WIDTH, if (landscape) longSide else shortSide)
+            .putExtra(LiveBroadcastService.EXTRA_HEIGHT, if (landscape) shortSide else longSide)
+            .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, (bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000)
+            .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
+            .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
+            .putExtra(LiveBroadcastService.EXTRA_ENCODER_TYPE, encoder)
+        try {
+            context.startForegroundService(recordIntent)
+            capturePermissionData = null
+            capturePermissionResultCode = 0
+            capturePermissionGranted = false
+        } catch (error: Exception) {
+            Toast.makeText(context, "Tidak dapat memulai rekaman: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+    fun stopOutputRecording() {
+        context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP_RECORD))
+    }
     LaunchedEffect(Unit) {
         while (true) {
             val livePrefs = context.getSharedPreferences(LiveBroadcastService.PREFS, android.content.Context.MODE_PRIVATE)
             broadcastStatus = livePrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
             broadcastMessage = livePrefs.getString(LiveBroadcastService.KEY_MESSAGE, "Belum ada sesi siaran.") ?: "Belum ada sesi siaran."
-            delay(1000)
+            recording = livePrefs.getBoolean(LiveBroadcastService.KEY_RECORDING, false)
+            delay(500)
         }
     }
     var deviceReport by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -1601,6 +1673,11 @@ private fun GeoApp(
                         outputPreview = outputPreset.layers.filter { it.visible }.map { layer ->
                             OverlayPreviewItem(layer.type, layer.x, layer.y, layer.width, layer.height, layer.detail, layer.textColor, layer.textSize, layer.textBold, layer.visible)
                         },
+                        outputPresetJson = serializePresets(listOf(outputPreset)),
+                        recording = recording,
+                        onPrepareCapture = { prepareOutputCapture() },
+                        onClearCapture = { clearOutputCapture() },
+                        onToggleRecording = { if (recording) stopOutputRecording() else startOutputRecording() },
                         darkTheme = darkThemeEnabled,
                         language = selectedLanguage,
                         testEvent = homeTestEvent,

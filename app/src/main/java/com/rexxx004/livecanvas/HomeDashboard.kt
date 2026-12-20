@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -77,6 +80,11 @@ fun HomeDashboard(
     bitrate: String,
     captureReady: Boolean,
     outputPreview: List<OverlayPreviewItem>,
+    outputPresetJson: String,
+    recording: Boolean,
+    onPrepareCapture: () -> Unit,
+    onClearCapture: () -> Unit,
+    onToggleRecording: () -> Unit,
     darkTheme: Boolean = true,
     language: String,
     testEvent: String,
@@ -152,54 +160,40 @@ fun HomeDashboard(
                     val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
                     val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
                     val canvasWidth = canvasHeight * ratio
-                    Box(Modifier.width(canvasWidth).height(canvasHeight).background(Color(0xFF1B2635), RoundedCornerShape(5.dp))) {
-                        if (outputPreview.none { it.visible }) {
-                            Text(if (language == "en") "No visible overlay layers" else "Belum ada layer overlay yang terlihat", color = HomeMuted, fontSize = 8.sp, modifier = Modifier.align(Alignment.Center))
-                        } else {
-                            outputPreview.filter { it.visible || it.type == "Screen Capture" || it.type == "Game Capture" }.forEach { item ->
-                                val left = (canvasWidth * item.x.coerceIn(0f, 1f)).coerceAtMost(canvasWidth - 2.dp)
-                                val top = (canvasHeight * item.y.coerceIn(0f, 1f)).coerceAtMost(canvasHeight - 2.dp)
-                                val itemWidth = (canvasWidth * item.width.coerceIn(.01f, 1f)).coerceAtLeast(5.dp).coerceAtMost(canvasWidth)
-                                val itemHeight = (canvasHeight * item.height.coerceIn(.01f, 1f)).coerceAtLeast(5.dp).coerceAtMost(canvasHeight)
-                                val tint = runCatching { Color(android.graphics.Color.parseColor(item.textColor)) }.getOrDefault(HomeAccent)
-                                Surface(
-                                    color = when (item.type) { "Background" -> Color.Transparent; else -> Color(0xCC101722) },
-                                    shape = RoundedCornerShape(3.dp),
-                                    modifier = Modifier.offset(x = left, y = top).width(itemWidth).height(itemHeight)
-                                        .then(if (item.type == "Background") Modifier else Modifier.border(.5.dp, HomeAccent.copy(alpha = .35f), RoundedCornerShape(3.dp)))
-                                ) {
-                                    Box(Modifier.fillMaxSize().padding(2.dp), contentAlignment = Alignment.Center) {
-                                        if (item.type == "Image / Logo" && item.detail.startsWith("content://")) {
-                                            androidx.compose.ui.viewinterop.AndroidView(
-                                                factory = { ctx -> android.widget.ImageView(ctx).apply {
-                                                    setImageURI(android.net.Uri.parse(item.detail))
-                                                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                                                } },
-                                                update = { view -> view.setImageURI(android.net.Uri.parse(item.detail)) },
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        } else {
-                                            val previewText = when (item.type) {
-                                                "Text" -> item.detail.ifBlank { "Teks overlay" }
-                                                "Running Text" -> item.detail.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.joinToString("  •  ").ifBlank { "GEOZEN • RUNNING TEXT" }
-                                                "Music Widget" -> if (language == "en") "♫ NOW PLAYING • Song title" else "♫ SEDANG DIPUTAR • Judul lagu"
-                                                "LIVE Alert" -> if (testEvent.isNotBlank() && !testEvent.startsWith("Belum")) testEvent else "LIVE ALERT • Preview"
-                                                "Image / Logo" -> if (language == "en") "IMAGE / LOGO" else "GAMBAR / LOGO"
-                                                "Browser Source" -> "WEB SOURCE"
-                                                "Camera" -> "CAMERA UNAVAILABLE"
-                                                else -> item.type.uppercase()
-                                            }
-                                            Text(
-                                                previewText,
-                                                color = if (item.type == "Text" || item.type == "Running Text") tint else HomeAccent,
-                                                fontSize = (item.textSize * (canvasWidth.value / 1080f)).coerceIn(5f, 9f).sp,
-                                                fontWeight = if (item.bold) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                    val previewWidthPx = with(LocalDensity.current) { canvasWidth.roundToPx().coerceAtLeast(1) }
+                    val previewHeightPx = with(LocalDensity.current) { canvasHeight.roundToPx().coerceAtLeast(1) }
+                    Box(
+                        Modifier.width(canvasWidth).height(canvasHeight)
+                            .background(Color(0xFF101827), RoundedCornerShape(5.dp))
+                    ) {
+                        Column(
+                            Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Default.Monitor, null, tint = HomeMuted.copy(alpha = .65f), modifier = Modifier.size(22.dp))
+                            Text(
+                                if (language == "en") "SCREEN CAPTURE PREVIEW" else "PREVIEW CAPTURE LAYAR",
+                                color = HomeMuted.copy(alpha = .8f), fontSize = 7.sp, fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (captureReady) {
+                                    if (language == "en") "Permission ready for next session" else "Izin siap untuk sesi berikutnya"
+                                } else {
+                                    if (language == "en") "Actual screen appears after capture starts" else "Layar asli tampil saat capture dimulai"
+                                },
+                                color = HomeMuted, fontSize = 6.sp
+                            )
+                        }
+                        key(outputPresetJson, previewWidthPx, previewHeightPx) {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    OverlayCanvasRenderer(viewContext, previewWidthPx, previewHeightPx, outputPresetJson)
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                                update = {},
+                                onRelease = { renderer -> renderer.release() }
+                            )
                         }
                     }
                 }
@@ -212,6 +206,53 @@ fun HomeDashboard(
                     Text("•  $fps FPS", color = HomeMuted, fontSize = 9.sp)
                     Text("•  $bitrate kbps", color = HomeMuted, fontSize = 9.sp)
                 }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = if (captureReady) onClearCapture else onPrepareCapture,
+                        enabled = !isLive && !recording,
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp)
+                    ) {
+                        Icon(if (captureReady) Icons.Default.CheckCircle else Icons.Default.ScreenShare, null, tint = HomeAccent, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (captureReady) (if (language == "en") "Capture Ready" else "Capture Siap")
+                            else (if (language == "en") "Prepare Capture" else "Siapkan Capture"),
+                            fontSize = 8.sp, maxLines = 1
+                        )
+                    }
+                    Button(
+                        onClick = onToggleRecording,
+                        enabled = recording || captureReady || isLive,
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (recording) Color(0xFF9D3945) else HomeAccent,
+                            contentColor = if (recording) Color.White else Color(0xFF17130B)
+                        )
+                    ) {
+                        Icon(if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord, null, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (recording) (if (language == "en") "Stop Recording" else "Stop Rekam")
+                            else (if (language == "en") "Record Output" else "Rekam Output"),
+                            fontSize = 8.sp, maxLines = 1
+                        )
+                    }
+                }
+                Text(
+                    when {
+                        recording -> if (language == "en") "Recording the composed screen and overlays to an MP4 file." else "Merekam layar dan overlay menjadi file MP4."
+                        isLive -> if (language == "en") "Recording can run alongside the LIVE output." else "Perekaman bisa berjalan bersamaan dengan output LIVE."
+                        captureReady -> if (language == "en") "Capture permission is ready. Recording can start without going LIVE." else "Izin capture siap. Rekaman dapat dimulai tanpa harus LIVE."
+                        else -> if (language == "en") "Prepare capture first to preview or record the composed output." else "Siapkan capture untuk merekam hasil komposisi."
+                    },
+                    color = HomeMuted, fontSize = 8.sp
+                )
                 val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Capture" }
                 Text(
                     if (language == "en") "$activeOverlayCount active overlays • Preview layout only; real sources appear when active." else "$activeOverlayCount overlay aktif • Preview susunan; sumber asli tampil saat aktif.",

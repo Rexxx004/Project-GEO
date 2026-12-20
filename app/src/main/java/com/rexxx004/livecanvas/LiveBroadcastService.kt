@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Environment
 import android.os.IBinder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
@@ -25,6 +27,10 @@ import com.pedro.encoder.utils.CodecUtil
 import com.geozen.live.audio.GeozenMusicPcmBus
 
 import androidx.media3.common.Player
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Shared music output gain used by the Media3 ExoPlayer instance owned by MainActivity.
@@ -73,6 +79,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var overlayCanvas: OverlayCanvasRenderer? = null
     private val overlayMainHandler = Handler(Looper.getMainLooper())
     private var overlayAttachTask: Runnable? = null
+    private var recordOnlySession = false
+    private var overlayAttached = false
+    private var pendingRecordStart = false
+    private var currentRecordPath: String? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -83,6 +93,24 @@ class LiveBroadcastService : Service(), ConnectChecker {
             setStatus("offline", "Siaran dihentikan.")
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_STOP_RECORD) {
+            val endRecordOnlySession = recordOnlySession
+            stopRecording()
+            if (endRecordOnlySession) {
+                stopBroadcast()
+                setStatus("offline", "Rekaman output selesai.")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_START_RECORD && stream != null) {
+            if (overlayAttached) startRecording() else {
+                pendingRecordStart = true
+                setRecordStatus("starting", currentRecordPath)
+            }
+            return START_STICKY
         }
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
             val target = intent.getStringExtra(EXTRA_AUDIO_TARGET).orEmpty()
@@ -108,6 +136,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
         }
 
         if (stream != null) return START_STICKY
+        recordOnlySession = intent?.action == ACTION_START_RECORD
+        overlayAttached = false
+        pendingRecordStart = false
         val endpoint = intent?.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         val outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
         val videoWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
@@ -124,10 +155,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
             intent?.getParcelableExtra(EXTRA_DATA)
         }
 
-        if (!(endpoint.startsWith("rtmp://") || endpoint.startsWith("rtmps://")) ||
+        if ((!recordOnlySession && !(endpoint.startsWith("rtmp://") || endpoint.startsWith("rtmps://"))) ||
             resultCode != android.app.Activity.RESULT_OK || data == null
         ) {
-            setStatus("error", "Endpoint atau izin tangkap layar belum siap. Periksa pengaturan RTMP dan izin capture di Editor.")
+            setStatus("error", if (recordOnlySession) "Izin capture belum siap untuk merekam." else "Endpoint atau izin tangkap layar belum siap. Periksa pengaturan RTMP dan izin capture di Editor.")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -221,9 +252,18 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     if (stream !== candidate || overlayCanvas !== outputCanvas) return
                     if (canvasFilter.getSurfaceTexture() != null) {
                         canvasFilter.setView(outputCanvas)
+                        overlayAttached = true
                         candidate.getGlInterface().unMuteVideo()
                         android.util.Log.i("LiveBroadcastService", "Output overlay attached: ${outputCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
-                        setStatus("connecting", "Overlay output terpasang (${outputCanvas.childCount} layer). Menghubungkan ke server siaran…")
+                        if (recordOnlySession) {
+                            setStatus("recording", "Compositor siap. Rekaman output sedang berjalan.")
+                        } else {
+                            setStatus("connecting", "Overlay output terpasang (${outputCanvas.childCount} layer). Menghubungkan ke server siaran…")
+                        }
+                        if (pendingRecordStart) {
+                            pendingRecordStart = false
+                            startRecording()
+                        }
                         overlayAttachTask = null
                         return
                     }
@@ -258,8 +298,13 @@ class LiveBroadcastService : Service(), ConnectChecker {
             // then attach the ViewSurfaceFilterRender on that GL thread's initialization.
             // Unmute only after the compositor is live so no raw-screen frame can escape.
             candidate.getGlInterface().muteVideo()
-            setStatus("connecting", "Menyiapkan compositor overlay sebelum membuka video ke RTMP…")
-            candidate.startStream(endpoint)
+            if (recordOnlySession) {
+                setStatus("recording", "Menyiapkan rekaman compositor layar dan overlay…")
+                startRecording()
+            } else {
+                setStatus("connecting", "Menyiapkan compositor overlay sebelum membuka video ke RTMP…")
+                candidate.startStream(endpoint)
+            }
             START_STICKY
         } catch (error: Exception) {
             android.util.Log.e("LiveBroadcastService", "Failed to initialize broadcast", error)
@@ -270,6 +315,56 @@ class LiveBroadcastService : Service(), ConnectChecker {
         }
     }
 
+    private fun startRecording() {
+        val activeStream = stream ?: run {
+            setRecordStatus("error", currentRecordPath, "Encoder belum siap.")
+            return
+        }
+        if (prefs.getBoolean(KEY_RECORDING, false)) return
+        val directory = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir, "GEOZEN")
+        if (!directory.exists() && !directory.mkdirs()) {
+            setRecordStatus("error", currentRecordPath, "Folder rekaman tidak dapat dibuat.")
+            return
+        }
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(directory, "GEOZEN_${timestamp}.mp4")
+        currentRecordPath = file.absolutePath
+        setRecordStatus("starting", file.absolutePath)
+        try {
+            activeStream.startRecord(file.absolutePath) { status ->
+                when (status.name) {
+                    "RECORDING" -> setRecordStatus("recording", file.absolutePath)
+                    "STOPPED" -> {
+                        setRecordStatus("saved", file.absolutePath)
+                        MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("video/mp4"), null)
+                    }
+                    "FAILED" -> setRecordStatus("error", file.absolutePath, "RootEncoder gagal menulis file rekaman.")
+                }
+            }
+        } catch (error: Exception) {
+            setRecordStatus("error", file.absolutePath, error.message ?: "Tidak dapat memulai rekaman.")
+        }
+    }
+
+    private fun stopRecording() {
+        val activeStream = stream
+        if (activeStream == null || !prefs.getBoolean(KEY_RECORDING, false)) return
+        val path = currentRecordPath ?: prefs.getString(KEY_RECORD_PATH, null)
+        setRecordStatus("stopping", path)
+        runCatching { activeStream.stopRecord() }
+            .onFailure { setRecordStatus("error", path, it.message ?: "Gagal menghentikan rekaman.") }
+    }
+
+    private fun setRecordStatus(status: String, path: String?, message: String = "") {
+        val active = status == "starting" || status == "recording" || status == "stopping"
+        prefs.edit()
+            .putString(KEY_RECORD_STATUS, status)
+            .putString(KEY_RECORD_PATH, path)
+            .putString(KEY_RECORD_MESSAGE, message)
+            .putBoolean(KEY_RECORDING, active)
+            .apply()
+    }
+
     private fun stopBroadcast() {
         // Detach references before stopping RootEncoder: stopStream() may synchronously
         // invoke onDisconnect(), and the callback must not recursively stop the same stream.
@@ -278,6 +373,15 @@ class LiveBroadcastService : Service(), ConnectChecker {
         val activeStream = stream
         val activeCanvas = overlayCanvas
         val activeProjection = projection
+        if (prefs.getBoolean(KEY_RECORDING, false)) {
+            val path = currentRecordPath ?: prefs.getString(KEY_RECORD_PATH, null)
+            runCatching { activeStream?.stopRecord() }
+            setRecordStatus("interrupted", path, "Sesi output dihentikan sebelum rekaman selesai.")
+        }
+        recordOnlySession = false
+        overlayAttached = false
+        pendingRecordStart = false
+        currentRecordPath = null
         stream = null
         overlayCanvas = null
         projection = null
@@ -393,6 +497,12 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
         const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
+        const val ACTION_START_RECORD = "com.geozen.live.action.START_RECORD"
+        const val ACTION_STOP_RECORD = "com.geozen.live.action.STOP_RECORD"
+        const val KEY_RECORDING = "broadcast_recording"
+        const val KEY_RECORD_STATUS = "broadcast_record_status"
+        const val KEY_RECORD_PATH = "broadcast_record_path"
+        const val KEY_RECORD_MESSAGE = "broadcast_record_message"
         const val EXTRA_AUDIO_TARGET = "audio_target"
         const val EXTRA_AUDIO_LEVEL = "audio_level"
         const val NOTIFICATION_ID = 4202
