@@ -180,3 +180,12 @@ export interface LiveSessionNotes {
   description: string;
   game: string;
 }
+
+export interface LiveEventEntry {
+  id: string;
+  type: 'comment' | 'gift' | 'follow' | 'like' | 'share' | 'join' | 'system' | 'other';
+  label: string;
+  user: string;
+  message: string;
+  timestamp: number;
+}

@@ -45,6 +45,8 @@ interface OutputPanelProps {
   onUpdateAudioMixer: (patch: Partial<AudioMixerSettings>) => void;
   floatingMonitor: FloatingMonitorSettings;
   onUpdateFloatingMonitor: (patch: Partial<FloatingMonitorSettings>) => void;
+  floatingVisible: boolean;
+  onToggleFloating: () => void;
   recommendation: NetworkRecommendation | null;
   onSetRecommendation: (rec: NetworkRecommendation) => void;
   onApplyRecommendation: () => void;
@@ -69,6 +71,8 @@ export function OutputPanel({
   onUpdateAudioMixer,
   floatingMonitor,
   onUpdateFloatingMonitor,
+  floatingVisible,
+  onToggleFloating,
   recommendation,
   onSetRecommendation,
   onApplyRecommendation,
@@ -265,20 +269,9 @@ export function OutputPanel({
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <div>
-        <h2 className="text-xl font-semibold text-[var(--geo-text)]">
-          {en ? 'LIVE Output' : 'Output LIVE'}
-        </h2>
-        <p className="text-xs text-[var(--geo-muted)] mt-1">
-          {en
-            ? 'Configure stream destination, canvas size, video profile, audio mixer, and floating monitor preview.'
-            : 'Atur tujuan siaran, canvas, profil video, mixer audio, dan tampilan LIVE Monitor mengambang.'}
-        </p>
-      </div>
-
+    <div className="space-y-4">
       {/* Broadcast status banner */}
-      <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="text-xs font-semibold uppercase tracking-wider text-[var(--geo-accent)]">
             {broadcastStatus}
@@ -304,9 +297,9 @@ export function OutputPanel({
         </button>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* Stream Destination */}
-        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-4">
+        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
               {en ? 'Broadcast destination' : 'Destinasi siaran'}
@@ -371,7 +364,7 @@ export function OutputPanel({
         </section>
 
         {/* Capture & Canvas */}
-        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-4">
+        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
               {en ? 'Capture & Canvas' : 'Capture & Kanvas'}
@@ -475,7 +468,7 @@ export function OutputPanel({
         </section>
 
         {/* Video Profile */}
-        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-4">
+        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
               {en ? 'Video profile' : 'Profil video'}
@@ -579,7 +572,7 @@ export function OutputPanel({
         </section>
 
         {/* Audio Output & Mixer */}
-        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-4">
+        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-3">
           <div className="flex items-start gap-2.5">
             <Volume2 className="w-4 h-4 text-[var(--geo-accent)] mt-0.5 shrink-0" />
             <div>
@@ -651,8 +644,8 @@ export function OutputPanel({
       </div>
 
       {/* Device Health & Speed Test */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-2.5">
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-[var(--geo-accent)]" />
             <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
@@ -690,7 +683,7 @@ export function OutputPanel({
           </p>
         </section>
 
-        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-3.5">
+        <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Gauge className="w-4 h-4 text-[var(--geo-accent)]" />
             <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
@@ -773,16 +766,35 @@ export function OutputPanel({
       </div>
 
       {/* Floating Monitor & LIVE Bubble Settings */}
-      <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
-            {en ? 'Floating Monitor & LIVE Bubble' : 'Floating Monitor & Gelembung LIVE'}
-          </h3>
-          <p className="text-xs text-[var(--geo-muted)] mt-0.5">
-            {en
-              ? 'Preview and save overlay appearance preferences for the floating monitor.'
-              : 'Atur tampilan monitor mengambang. Perubahan disimpan di perangkat.'}
-          </p>
+      <section className="bg-[var(--geo-surface)] border border-[var(--geo-border)] rounded-xl p-4 space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--geo-accent)]">
+              {en ? 'Floating Monitor & LIVE Bubble' : 'Floating Monitor & Gelembung LIVE'}
+            </h3>
+            <p className="text-xs text-[var(--geo-muted)] mt-0.5">
+              {en
+                ? 'Launch the draggable TikTok LIVE-style bubble and configure its layout.'
+                : 'Tampilkan gelembung mengambang ala TikTok LIVE dan atur tampilannya.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleFloating}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              floatingVisible
+                ? 'border border-rose-500/40 text-rose-400 hover:bg-rose-500/10'
+                : 'bg-[var(--geo-accent)] text-[var(--geo-accent-fg)] hover:opacity-90'
+            }`}
+          >
+            {floatingVisible
+              ? en
+                ? 'Hide Floating Bubble'
+                : 'Tutup Floating'
+              : en
+                ? 'Show Floating Bubble'
+                : 'Buka Floating'}
+          </button>
         </div>
 
         {/* Simulated live preview */}

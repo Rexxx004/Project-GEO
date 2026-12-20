@@ -8,7 +8,9 @@ interface AccountPanelProps {
 export function AccountPanel({ language }: AccountPanelProps) {
   const en = language === 'en';
   const oauthConfigured = Boolean(
-    import.meta.env.VITE_GEOZEN_OAUTH_BASE_URL && import.meta.env.VITE_TIKTOK_CLIENT_KEY
+    import.meta.env.VITE_GEOZEN_OAUTH_BASE_URL &&
+      import.meta.env.VITE_TIKTOK_CLIENT_KEY &&
+      import.meta.env.VITE_TIKTOK_REDIRECT_URI
   );
 
   return (
@@ -57,8 +59,8 @@ export function AccountPanel({ language }: AccountPanelProps) {
             <ShieldAlert className="w-4 h-4 text-[var(--geo-accent)] shrink-0 mt-0.5" />
             <span>
               {en
-                ? 'TikTok Login Kit backend endpoints (GEOZEN_OAUTH_BASE_URL and TIKTOK_CLIENT_KEY) are not configured in this build. Use an authorized RTMP/RTMPS destination in Output settings.'
-                : 'Endpoint backend Login Kit TikTok (GEOZEN_OAUTH_BASE_URL dan TIKTOK_CLIENT_KEY) belum dikonfigurasi pada build ini. Gunakan tujuan RTMP/RTMPS yang diizinkan di menu Output.'}
+                ? 'Public TikTok OAuth variables are not set in this build (VITE_GEOZEN_OAUTH_BASE_URL, VITE_TIKTOK_CLIENT_KEY, VITE_TIKTOK_REDIRECT_URI — matching TIKTOK_CLIENT_KEY and TIKTOK_REDIRECT_URI in the Cloudflare Worker project-geo). Secrets stay encrypted on Cloudflare only.'
+                : 'Variabel publik OAuth TikTok belum diisi pada build ini (VITE_GEOZEN_OAUTH_BASE_URL, VITE_TIKTOK_CLIENT_KEY, VITE_TIKTOK_REDIRECT_URI — sesuai TIKTOK_CLIENT_KEY dan TIKTOK_REDIRECT_URI di Cloudflare Worker project-geo). Semua Secret tetap hanya di Cloudflare.'}
             </span>
           </div>
         )}

@@ -8,6 +8,7 @@ import {
   Settings,
   Square,
   UserCircle2,
+  X,
 } from 'lucide-react';
 import type {
   AccentName,
@@ -18,6 +19,7 @@ import type {
   FloatingMonitorSettings,
   Language,
   Layer,
+  LiveEventEntry,
   LiveSessionNotes,
   NetworkRecommendation,
   OutputConfig,
@@ -64,17 +66,30 @@ import { OutputPanel } from './components/OutputPanel';
 import { SongsPanel } from './components/SongsPanel';
 import { AccountPanel } from './components/AccountPanel';
 import { SettingsPanel } from './components/SettingsPanel';
+import { FloatingLiveBubble } from './components/FloatingLiveBubble';
+import { OverlaySourceMode } from './components/OverlaySourceMode';
 
 const NAV_TABS: { tab: AppTab; icon: React.ComponentType<{ className?: string }> }[] = [
   { tab: 'Studio', icon: Home },
   { tab: 'Editor', icon: Layers },
-  { tab: 'Output', icon: Radio },
   { tab: 'Songs', icon: Music2 },
   { tab: 'Account Management', icon: UserCircle2 },
   { tab: 'Settings', icon: Settings },
 ];
 
 export function App() {
+  const isOverlayMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('mode') === 'overlay';
+
+  if (isOverlayMode) {
+    return <OverlaySourceMode />;
+  }
+
+  return <GeozenStudioApp />;
+}
+
+function GeozenStudioApp() {
   const [tab, setTab] = useState<AppTab>('Studio');
   const [language, setLanguage] = useState<Language>(() => loadLanguage());
   const [darkTheme, setDarkTheme] = useState<boolean>(() => loadDarkTheme());
@@ -106,6 +121,10 @@ export function App() {
   const [broadcastStatus, setBroadcastStatus] = useState<BroadcastStatus>('offline');
   const [broadcastMessage, setBroadcastMessage] = useState<string>('Belum ada sesi siaran.');
   const [testEvent, setTestEvent] = useState<string>('Belum ada event uji.');
+  const [liveEvents, setLiveEvents] = useState<LiveEventEntry[]>([]);
+  const [liveSeconds, setLiveSeconds] = useState<number>(0);
+  const [floatingVisible, setFloatingVisible] = useState<boolean>(false);
+  const [outputSettingsOpen, setOutputSettingsOpen] = useState<boolean>(false);
 
   const [captureStream, setCaptureStream] = useState<MediaStream | null>(null);
 
@@ -136,6 +155,32 @@ export function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(''), 3200);
   }, []);
+
+  const triggerLiveEvent = useCallback(
+    (type: LiveEventEntry['type'], user: string, message: string, label: string) => {
+      const entry: LiveEventEntry = {
+        id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type,
+        label,
+        user,
+        message,
+        timestamp: Date.now(),
+      };
+      setLiveEvents((prev) => [entry, ...prev].slice(0, 100));
+      setTestEvent(`${label} · ${user}: ${message}`);
+    },
+    []
+  );
+
+  // Elapsed LIVE timer
+  useEffect(() => {
+    if (broadcastStatus !== 'live') {
+      setLiveSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => setLiveSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [broadcastStatus]);
 
   // Theme & Accent DOM sync
   useEffect(() => {
@@ -195,6 +240,42 @@ export function App() {
   const activePreset = presets[activePresetIndex] || presets[0];
   const outputPreset = presets[outputPresetIndex] || presets[0];
   const en = language === 'en';
+
+  // Live sync to ?mode=overlay Browser Source tabs/windows via BroadcastChannel
+  const syncChannelRef = useRef<BroadcastChannel | null>(null);
+  const latestOverlayStateRef = useRef({
+    preset: outputPreset,
+    testEvent,
+    nowPlaying: songNowPlaying,
+    queue: songQueue,
+    language,
+  });
+
+  useEffect(() => {
+    latestOverlayStateRef.current = {
+      preset: outputPreset,
+      testEvent,
+      nowPlaying: songNowPlaying,
+      queue: songQueue,
+      language,
+    };
+    syncChannelRef.current?.postMessage(latestOverlayStateRef.current);
+  }, [outputPreset, testEvent, songNowPlaying, songQueue, language]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('geozen-overlay-sync');
+    syncChannelRef.current = ch;
+    ch.onmessage = (ev: MessageEvent<{ type?: string }>) => {
+      if (ev.data?.type === 'request-sync') {
+        ch.postMessage(latestOverlayStateRef.current);
+      }
+    };
+    return () => {
+      ch.close();
+      syncChannelRef.current = null;
+    };
+  }, []);
 
   // Editor history helpers
   const pushCheckpoint = useCallback(() => {
@@ -682,15 +763,16 @@ export function App() {
       />
 
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-[var(--geo-surface)] border-r border-[var(--geo-border)] px-4 py-5 sticky top-0 h-screen">
-        <div className="flex items-center gap-3 px-2 mb-8">
-          <GeozenLogo className="w-8 h-8 shrink-0" />
-          <span className="text-lg font-bold tracking-tight text-[var(--geo-text)] whitespace-nowrap">
-            GEOZEN
-          </span>
-        </div>
+      {tab !== 'Editor' && (
+        <aside className="hidden md:flex md:flex-col w-52 shrink-0 bg-[var(--geo-surface)] border-r border-[var(--geo-border)] px-3 py-4 sticky top-0 h-screen">
+          <div className="flex items-center gap-2.5 px-2 mb-6">
+            <GeozenLogo className="w-7 h-7 shrink-0" />
+            <span className="text-base font-bold tracking-tight text-[var(--geo-text)] whitespace-nowrap">
+              GEOZEN
+            </span>
+          </div>
 
-        <nav className="flex flex-col gap-1 flex-1" aria-label="Primary navigation">
+          <nav className="flex flex-col gap-0.5 flex-1" aria-label="Primary navigation">
           {NAV_TABS.map(({ tab: itemTab, icon: Icon }) => {
             const active = tab === itemTab;
             return (
@@ -711,68 +793,90 @@ export function App() {
           })}
         </nav>
 
-        <div className="pt-4 border-t border-[var(--geo-border)] px-2 text-[11px] text-[var(--geo-muted)] space-y-1">
-          <div className="truncate font-medium text-[var(--geo-text)]">
-            {outputPreset.name}
+          <div className="pt-3 border-t border-[var(--geo-border)] px-2 text-[11px] text-[var(--geo-muted)] space-y-0.5">
+            <div className="truncate font-medium text-[var(--geo-text)]">
+              {outputPreset.name}
+            </div>
+            <div className="font-mono tabular-nums text-[10px]">
+              {outputConfig.outputResolution} · {outputConfig.fps} FPS · {outputConfig.bitrate} kbps
+            </div>
           </div>
-          <div className="font-mono tabular-nums">
-            {outputConfig.outputResolution} · {outputConfig.fps} FPS · {outputConfig.bitrate} kbps
-          </div>
-        </div>
-      </aside>
+        </aside>
+      )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-20 md:pb-0">
+      <div className={`flex-1 flex flex-col min-w-0 ${tab !== 'Editor' ? 'pb-16 md:pb-0' : ''}`}>
         {/* Clean single-row top header */}
-        <header className="sticky top-0 z-20 h-14 px-4 sm:px-6 bg-[var(--geo-surface)]/95 backdrop-blur border-b border-[var(--geo-border)] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <GeozenLogo className="w-6 h-6 md:hidden shrink-0" />
-            <h1 className="text-sm sm:text-base font-semibold text-[var(--geo-text)] truncate whitespace-nowrap">
-              {getNavLabel(tab, language)}
-            </h1>
-            <span className="hidden sm:inline text-[var(--geo-muted)] text-xs">/</span>
-            <span className="hidden sm:inline text-xs text-[var(--geo-muted)] truncate whitespace-nowrap">
-              {outputPreset.name}
-            </span>
-          </div>
+        {tab !== 'Editor' && (
+          <header className="sticky top-0 z-20 h-12 px-3 sm:px-5 bg-[var(--geo-surface)]/95 backdrop-blur border-b border-[var(--geo-border)] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <GeozenLogo className="w-5 h-5 md:hidden shrink-0" />
+              <h1 className="text-sm font-semibold text-[var(--geo-text)] truncate whitespace-nowrap">
+                {getNavLabel(tab, language)}
+              </h1>
+              <span className="hidden sm:inline text-[var(--geo-muted)] text-xs">/</span>
+              <span className="hidden sm:inline text-xs text-[var(--geo-muted)] truncate whitespace-nowrap">
+                {outputPreset.name}
+              </span>
+            </div>
 
-          <button
-            type="button"
-            onClick={isLive ? handleStopLive : handleGoLive}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-              isLive
-                ? 'border border-rose-500/40 text-rose-400 hover:bg-rose-500/10'
-                : 'bg-[var(--geo-accent)] text-[var(--geo-accent-fg)] hover:opacity-90'
-            }`}
-          >
-            {isLive ? (
-              <Square className="w-3.5 h-3.5 fill-current" />
-            ) : (
-              <Play className="w-3.5 h-3.5 fill-current" />
-            )}
-            {isLive ? (en ? 'End LIVE' : 'Akhiri LIVE') : en ? 'Go LIVE' : 'Mulai LIVE'}
-          </button>
-        </header>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setFloatingVisible((v) => !v)}
+                className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                  floatingVisible
+                    ? 'border-[var(--geo-accent-border)] bg-[var(--geo-accent-soft)] text-[var(--geo-accent)]'
+                    : 'border-[var(--geo-border)] text-[var(--geo-muted)] hover:text-[var(--geo-text)]'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                {floatingVisible ? (en ? 'Bubble On' : 'Bubble Aktif') : en ? 'Floating' : 'Floating'}
+              </button>
+              <button
+                type="button"
+                onClick={isLive ? handleStopLive : handleGoLive}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  isLive
+                    ? 'border border-rose-500/40 text-rose-400 hover:bg-rose-500/10'
+                    : 'bg-[var(--geo-accent)] text-[var(--geo-accent-fg)] hover:opacity-90'
+                }`}
+              >
+                {isLive ? (
+                  <Square className="w-3 h-3 fill-current" />
+                ) : (
+                  <Play className="w-3 h-3 fill-current" />
+                )}
+                {isLive ? (en ? 'End LIVE' : 'Akhiri LIVE') : en ? 'Go LIVE' : 'Mulai LIVE'}
+              </button>
+            </div>
+          </header>
+        )}
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto">
+        <main className={tab === 'Editor' ? 'flex-1' : 'flex-1 p-3 sm:p-4 max-w-[1400px] w-full mx-auto'}>
           {tab === 'Studio' && (
             <StudioDashboard
               language={language}
               outputPreset={outputPreset}
+              outputConfig={outputConfig}
               captureReady={Boolean(captureStream)}
               captureStream={captureStream}
-              sessionNotes={sessionNotes}
-              onSessionNotesChange={setSessionNotes}
+              onPrepareCapture={prepareScreenCapture}
+              onStopCapture={stopScreenCapture}
               testEvent={testEvent}
-              onTestEvent={setTestEvent}
+              onTriggerEvent={triggerLiveEvent}
               broadcastStatus={broadcastStatus}
               broadcastMessage={broadcastMessage}
               onGoLive={handleGoLive}
               onStopLive={handleStopLive}
               onOpenEditor={() => setTab('Editor')}
-              onOpenOutputSettings={() => setTab('Output')}
+              onOpenOutputSettings={() => setOutputSettingsOpen(true)}
+              floatingVisible={floatingVisible}
+              onToggleFloating={() => setFloatingVisible((v) => !v)}
               nowPlaying={songNowPlaying}
               queue={songQueue}
+              songProgress={songProgress}
+              onToast={showToast}
             />
           )}
 
@@ -783,6 +887,7 @@ export function App() {
               activePresetIndex={activePresetIndex}
               outputPresetIndex={outputPresetIndex}
               selectedLayerId={selectedLayerId}
+              onBack={() => setTab('Studio')}
               onSelectLayer={setSelectedLayerId}
               onSelectPreset={(i) => {
                 setActivePresetIndex(i);
@@ -847,52 +952,6 @@ export function App() {
               nowPlaying={songNowPlaying}
               queue={songQueue}
               captureStream={captureStream}
-            />
-          )}
-
-          {tab === 'Output' && (
-            <OutputPanel
-              language={language}
-              broadcastStatus={broadcastStatus}
-              broadcastMessage={broadcastMessage}
-              onGoLive={handleGoLive}
-              onStopLive={handleStopLive}
-              outputConfig={outputConfig}
-              onUpdateOutputConfig={(patch) =>
-                setOutputConfig((prev) => ({ ...prev, ...patch }))
-              }
-              onSaveRtmp={handleSaveRtmp}
-              canvasWidth={outputPreset.width}
-              canvasHeight={outputPreset.height}
-              onCanvasSizeChange={(width, height) =>
-                setPresets((list) =>
-                  list.map((p, i) => (i === outputPresetIndex ? { ...p, width, height } : p))
-                )
-              }
-              captureReady={Boolean(captureStream)}
-              onPrepareCapture={prepareScreenCapture}
-              onStopCapture={stopScreenCapture}
-              audioMixer={audioMixer}
-              onUpdateAudioMixer={(patch) =>
-                setAudioMixer((prev) => ({ ...prev, ...patch }))
-              }
-              floatingMonitor={floatingMonitor}
-              onUpdateFloatingMonitor={(patch) =>
-                setFloatingMonitor((prev) => ({ ...prev, ...patch }))
-              }
-              recommendation={recommendation}
-              onSetRecommendation={setRecommendation}
-              onApplyRecommendation={() => {
-                if (!recommendation) return;
-                setOutputConfig((prev) => ({
-                  ...prev,
-                  outputResolution: recommendation.resolution,
-                  fps: recommendation.fps,
-                  bitrate: recommendation.bitrate,
-                  qualityMode: 'Custom',
-                }));
-                showToast(en ? 'Recommended settings applied.' : 'Rekomendasi diterapkan.');
-              }}
             />
           )}
 
@@ -971,33 +1030,142 @@ export function App() {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-[var(--geo-surface)] border-t border-[var(--geo-border)] flex items-center justify-around px-1"
-        aria-label="Mobile navigation"
-      >
-        {NAV_TABS.map(({ tab: itemTab, icon: Icon }) => {
-          const active = tab === itemTab;
-          return (
-            <button
-              key={itemTab}
-              type="button"
-              onClick={() => setTab(itemTab)}
-              className={`flex flex-col items-center justify-center gap-0.5 flex-1 py-1.5 text-[10px] font-medium whitespace-nowrap ${
-                active ? 'text-[var(--geo-accent)]' : 'text-[var(--geo-muted)]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span className="truncate max-w-[56px]">{getNavLabel(itemTab, language)}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {tab !== 'Editor' && (
+        <nav
+          className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-[var(--geo-surface)] border-t border-[var(--geo-border)] flex items-center justify-around px-1"
+          aria-label="Mobile navigation"
+        >
+          {NAV_TABS.map(({ tab: itemTab, icon: Icon }) => {
+            const active = tab === itemTab;
+            return (
+              <button
+                key={itemTab}
+                type="button"
+                onClick={() => setTab(itemTab)}
+                className={`flex flex-col items-center justify-center gap-0.5 flex-1 py-1 text-[10px] font-medium whitespace-nowrap ${
+                  active ? 'text-[var(--geo-accent)]' : 'text-[var(--geo-muted)]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="truncate max-w-[60px]">{getNavLabel(itemTab, language)}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {/* Setting Output Drawer / Modal */}
+      {outputSettingsOpen && (
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-black/60 backdrop-blur-[1px]"
+          onClick={() => setOutputSettingsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={en ? 'Output Settings' : 'Setting Output'}
+        >
+          <div
+            className="w-full max-w-3xl h-full bg-[var(--geo-bg)] border-l border-[var(--geo-border)] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-12 px-4 border-b border-[var(--geo-border)] bg-[var(--geo-surface)] flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-[var(--geo-text)] truncate">
+                  {en ? 'Output Settings' : 'Setting Output'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOutputSettingsOpen(false)}
+                className="p-1.5 rounded-lg text-[var(--geo-muted)] hover:text-[var(--geo-text)] hover:bg-[var(--geo-surface-2)]"
+                aria-label={en ? 'Close output settings' : 'Tutup setting output'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+              <OutputPanel
+                language={language}
+                broadcastStatus={broadcastStatus}
+                broadcastMessage={broadcastMessage}
+                onGoLive={handleGoLive}
+                onStopLive={handleStopLive}
+                outputConfig={outputConfig}
+                onUpdateOutputConfig={(patch) =>
+                  setOutputConfig((prev) => ({ ...prev, ...patch }))
+                }
+                onSaveRtmp={handleSaveRtmp}
+                canvasWidth={outputPreset.width}
+                canvasHeight={outputPreset.height}
+                onCanvasSizeChange={(width, height) =>
+                  setPresets((list) =>
+                    list.map((p, i) => (i === outputPresetIndex ? { ...p, width, height } : p))
+                  )
+                }
+                captureReady={Boolean(captureStream)}
+                onPrepareCapture={prepareScreenCapture}
+                onStopCapture={stopScreenCapture}
+                audioMixer={audioMixer}
+                onUpdateAudioMixer={(patch) =>
+                  setAudioMixer((prev) => ({ ...prev, ...patch }))
+                }
+                floatingMonitor={floatingMonitor}
+                onUpdateFloatingMonitor={(patch) =>
+                  setFloatingMonitor((prev) => ({ ...prev, ...patch }))
+                }
+                floatingVisible={floatingVisible}
+                onToggleFloating={() => setFloatingVisible((v) => !v)}
+                recommendation={recommendation}
+                onSetRecommendation={setRecommendation}
+                onApplyRecommendation={() => {
+                  if (!recommendation) return;
+                  setOutputConfig((prev) => ({
+                    ...prev,
+                    outputResolution: recommendation.resolution,
+                    fps: recommendation.fps,
+                    bitrate: recommendation.bitrate,
+                    qualityMode: 'Custom',
+                  }));
+                  showToast(en ? 'Recommended settings applied.' : 'Rekomendasi diterapkan.');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TikTok LIVE Mobile-style Floating Bubble & Master Panel */}
+      <FloatingLiveBubble
+        visible={floatingVisible}
+        onClose={() => setFloatingVisible(false)}
+        language={language}
+        settings={floatingMonitor}
+        broadcastStatus={broadcastStatus}
+        liveSeconds={liveSeconds}
+        events={liveEvents}
+        onSendEvent={triggerLiveEvent}
+        onGoLive={handleGoLive}
+        onStopLive={handleStopLive}
+        audioMixer={audioMixer}
+        onUpdateAudioMixer={(patch) => setAudioMixer((prev) => ({ ...prev, ...patch }))}
+        nowPlaying={songNowPlaying}
+        songPlaying={songPlaying}
+        onToggleSong={() => {
+          if (!songNowPlaying) {
+            showToast(en ? 'No track loaded yet.' : 'Belum ada lagu yang dimuat.');
+            return;
+          }
+          setSongPlaying((p) => !p);
+        }}
+        onPrevSong={playPreviousSong}
+        onNextSong={playNextSong}
+        onToast={showToast}
+      />
 
       {/* Toast notification */}
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#1B2433] border border-[var(--geo-accent-border)] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl max-w-[90vw] text-center"
+          className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-[#1B2433] border border-[var(--geo-accent-border)] text-white text-xs font-medium px-4 py-2 rounded-lg shadow-xl max-w-[90vw] text-center"
         >
           {toast}
         </div>

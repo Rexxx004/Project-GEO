@@ -16,8 +16,11 @@ interface OverlayPreviewCanvasProps {
   selectedLayerId?: number;
   onSelectLayer?: (id: number) => void;
   onMoveLayer?: (id: number, x: number, y: number) => void;
+  onResizeLayer?: (id: number, width: number, height: number) => void;
   onCheckpoint?: () => void;
   maxHeightClass?: string;
+  transparent?: boolean;
+  allowWebInteractId?: number;
 }
 
 function LiveCaptureVideo({ stream }: { stream: MediaStream }) {
@@ -53,16 +56,22 @@ export function OverlayPreviewCanvas({
   selectedLayerId = -1,
   onSelectLayer,
   onMoveLayer,
+  onResizeLayer,
   onCheckpoint,
   maxHeightClass = 'h-full',
+  transparent = false,
+  allowWebInteractId = -1,
 }: OverlayPreviewCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
+    mode: 'move' | 'resize';
     id: number;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
+    origW: number;
+    origH: number;
     rectW: number;
     rectH: number;
     moved: boolean;
@@ -80,11 +89,36 @@ export function OverlayPreviewCanvas({
     const rect = containerRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     dragStateRef.current = {
+      mode: 'move',
       id: layer.id,
       startX: e.clientX,
       startY: e.clientY,
       origX: layer.x,
       origY: layer.y,
+      origW: layer.width,
+      origH: layer.height,
+      rectW: rect.width,
+      rectH: rect.height,
+      moved: false,
+    };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent, layer: Layer) => {
+    if (!interactive || layer.locked || !containerRef.current || !onResizeLayer) return;
+    e.stopPropagation();
+    onSelectLayer?.(layer.id);
+    const rect = containerRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    dragStateRef.current = {
+      mode: 'resize',
+      id: layer.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: layer.x,
+      origY: layer.y,
+      origW: layer.width,
+      origH: layer.height,
       rectW: rect.width,
       rectH: rect.height,
       moved: false,
@@ -94,16 +128,22 @@ export function OverlayPreviewCanvas({
 
   const handlePointerMove = (e: React.PointerEvent) => {
     const d = dragStateRef.current;
-    if (!d || !onMoveLayer) return;
+    if (!d) return;
     const dx = (e.clientX - d.startX) / d.rectW;
     const dy = (e.clientY - d.startY) / d.rectH;
     if (!d.moved && (Math.abs(dx) > 0.004 || Math.abs(dy) > 0.004)) {
       d.moved = true;
       onCheckpoint?.();
     }
-    const nextX = Math.max(0, Math.min(0.96, d.origX + dx));
-    const nextY = Math.max(0, Math.min(0.96, d.origY + dy));
-    onMoveLayer(d.id, Number(nextX.toFixed(4)), Number(nextY.toFixed(4)));
+    if (d.mode === 'move' && onMoveLayer) {
+      const nextX = Math.max(0, Math.min(0.96, d.origX + dx));
+      const nextY = Math.max(0, Math.min(0.96, d.origY + dy));
+      onMoveLayer(d.id, Number(nextX.toFixed(4)), Number(nextY.toFixed(4)));
+    } else if (d.mode === 'resize' && onResizeLayer) {
+      const nextW = Math.max(0.04, Math.min(1 - d.origX, d.origW + dx));
+      const nextH = Math.max(0.03, Math.min(1 - d.origY, d.origH + dy));
+      onResizeLayer(d.id, Number(nextW.toFixed(4)), Number(nextH.toFixed(4)));
+    }
   };
 
   const handlePointerUp = () => {
@@ -358,24 +398,29 @@ export function OverlayPreviewCanvas({
 
       case 'Browser Source': {
         if (isValidHttpsSourceUrl(layer.detail)) {
+          const isWebInteractive = allowWebInteractId === layer.id;
           return (
-            <div className="w-full h-full overflow-hidden relative" style={borderStyle}>
+            <div className="w-full h-full overflow-hidden relative" style={transparent ? undefined : borderStyle}>
               <iframe
                 key={`${layer.id}-${layer.browserReloadToken}`}
                 src={layer.detail}
                 title={`Browser Source ${layer.id}`}
-                sandbox="allow-scripts allow-same-origin"
-                className="w-full h-full border-0 pointer-events-none"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write"
+                referrerPolicy="no-referrer-when-downgrade"
+                className={`w-full h-full border-0 ${isWebInteractive ? 'pointer-events-auto' : 'pointer-events-none'}`}
                 style={{
                   backgroundColor: layer.webTransparentBackground ? 'transparent' : '#0B0F16',
                 }}
               />
-              <div className="absolute bottom-0.5 right-1 text-[7px] font-mono bg-black/70 text-amber-300 px-1 rounded">
-                WEB
-              </div>
+              {!transparent && (
+                <div className="absolute bottom-0.5 right-1 text-[7px] font-mono bg-black/70 text-amber-300 px-1 rounded pointer-events-none">
+                  {isWebInteractive ? 'INTERACT' : 'WEB'}
+                </div>
+              )}
             </div>
           );
         }
+        if (transparent) return null;
         return (
           <div className="w-full h-full flex flex-col items-center justify-center bg-[#121926]/90 text-amber-300 border border-dashed border-amber-400/50 rounded-md px-1">
             <Globe className="w-4 h-4 opacity-80" />
@@ -395,11 +440,17 @@ export function OverlayPreviewCanvas({
 
   return (
     <div
-      className={`w-full flex items-center justify-center bg-[#070A10] rounded-lg border border-slate-800/80 p-3 overflow-hidden ${maxHeightClass}`}
+      className={`w-full flex items-center justify-center overflow-hidden ${
+        transparent
+          ? 'bg-transparent p-0'
+          : 'bg-[#070A10] rounded-lg border border-slate-800/80 p-3'
+      } ${maxHeightClass}`}
     >
       <div
         ref={containerRef}
-        className="relative bg-[#131C2B] rounded overflow-hidden shadow-lg max-w-full max-h-full"
+        className={`relative overflow-hidden max-w-full max-h-full ${
+          transparent ? 'bg-transparent' : 'bg-[#131C2B] rounded shadow-lg'
+        }`}
         style={{
           aspectRatio,
           height: safeH >= safeW ? '100%' : undefined,
@@ -448,6 +499,17 @@ export function OverlayPreviewCanvas({
                 }}
               >
                 {renderLayerContent(layer)}
+                {isSelected && !layer.locked && onResizeLayer && (
+                  <div
+                    role="presentation"
+                    onPointerDown={(e) => handleResizePointerDown(e, layer)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    title={language === 'en' ? 'Drag to resize' : 'Seret untuk ubah ukuran'}
+                    className="absolute -right-1.5 -bottom-1.5 w-3.5 h-3.5 rounded-sm bg-[var(--geo-accent,#E0B15A)] border border-[#070A10] cursor-nwse-resize shadow-md touch-none"
+                  />
+                )}
               </div>
             );
           })
