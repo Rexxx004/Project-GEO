@@ -118,7 +118,7 @@ class FloatingMonitorService : Service() {
                 // A malformed panel update must not crash the foreground monitor.
                 latestEvent = "Pembaruan panel tertunda: ${error.message ?: error.javaClass.simpleName}"
             } finally {
-                if (isMonitorRunning) mainHandler.postDelayed(this, 1200)
+                mainHandler.postDelayed(this, 1200)
             }
         }
     }
