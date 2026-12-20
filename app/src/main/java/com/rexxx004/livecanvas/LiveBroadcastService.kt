@@ -82,6 +82,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var recordOnlySession = false
     private var overlayAttached = false
     private var pendingRecordStart = false
+    private var finishRecordOnlyAfterStop = false
+    private var finishBroadcastAfterStop = false
     private var currentRecordPath: String? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
@@ -89,19 +91,31 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopBroadcast()
-            setStatus("offline", "Siaran dihentikan.")
-            stopSelf()
+            if (prefs.getBoolean(KEY_RECORDING, false)) {
+                finishBroadcastAfterStop = true
+                pendingRecordStart = false
+                stopRecording()
+            } else {
+                stopBroadcast()
+                setStatus("offline", "Siaran dihentikan.")
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP_RECORD) {
-            val endRecordOnlySession = recordOnlySession
-            stopRecording()
-            if (endRecordOnlySession) {
-                stopBroadcast()
-                setStatus("offline", "Rekaman output selesai.")
-                stopSelf()
-                return START_NOT_STICKY
+            if (recordOnlySession) {
+                finishRecordOnlyAfterStop = true
+                pendingRecordStart = false
+                if (prefs.getBoolean(KEY_RECORDING, false)) {
+                    stopRecording()
+                } else {
+                    finishSessionAfterRecording("Rekaman output selesai.", "offline")
+                }
+            } else if (pendingRecordStart) {
+                pendingRecordStart = false
+                setRecordStatus("cancelled", currentRecordPath, "Permintaan rekaman dibatalkan sebelum dimulai.")
+            } else {
+                stopRecording()
             }
             return START_STICKY
         }
@@ -337,8 +351,28 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     "STOPPED" -> {
                         setRecordStatus("saved", file.absolutePath)
                         MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("video/mp4"), null)
+                        if (finishRecordOnlyAfterStop || finishBroadcastAfterStop) {
+                            overlayMainHandler.post {
+                                val recordOnly = finishRecordOnlyAfterStop
+                                finishRecordOnlyAfterStop = false
+                                finishBroadcastAfterStop = false
+                                finishSessionAfterRecording(
+                                    if (recordOnly) "Rekaman output selesai." else "Siaran dan rekaman dihentikan.",
+                                    "offline"
+                                )
+                            }
+                        }
                     }
-                    "FAILED" -> setRecordStatus("error", file.absolutePath, "RootEncoder gagal menulis file rekaman.")
+                    "FAILED" -> {
+                        setRecordStatus("error", file.absolutePath, "RootEncoder gagal menulis file rekaman.")
+                        if (finishRecordOnlyAfterStop || finishBroadcastAfterStop) {
+                            overlayMainHandler.post {
+                                finishRecordOnlyAfterStop = false
+                                finishBroadcastAfterStop = false
+                                finishSessionAfterRecording("Rekaman gagal diselesaikan.", "error")
+                            }
+                        }
+                    }
                 }
             }
         } catch (error: Exception) {
@@ -352,7 +386,20 @@ class LiveBroadcastService : Service(), ConnectChecker {
         val path = currentRecordPath ?: prefs.getString(KEY_RECORD_PATH, null)
         setRecordStatus("stopping", path)
         runCatching { activeStream.stopRecord() }
-            .onFailure { setRecordStatus("error", path, it.message ?: "Gagal menghentikan rekaman.") }
+            .onFailure {
+                setRecordStatus("error", path, it.message ?: "Gagal menghentikan rekaman.")
+                if (finishRecordOnlyAfterStop || finishBroadcastAfterStop) {
+                    finishRecordOnlyAfterStop = false
+                    finishBroadcastAfterStop = false
+                    finishSessionAfterRecording("Rekaman gagal dihentikan.", "error")
+                }
+            }
+    }
+
+    private fun finishSessionAfterRecording(message: String, status: String) {
+        stopBroadcast()
+        setStatus(status, message)
+        stopSelf()
     }
 
     private fun setRecordStatus(status: String, path: String?, message: String = "") {
@@ -381,6 +428,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         recordOnlySession = false
         overlayAttached = false
         pendingRecordStart = false
+        finishRecordOnlyAfterStop = false
+        finishBroadcastAfterStop = false
         currentRecordPath = null
         stream = null
         overlayCanvas = null
