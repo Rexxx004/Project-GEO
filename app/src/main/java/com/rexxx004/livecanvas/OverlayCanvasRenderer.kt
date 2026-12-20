@@ -121,9 +121,12 @@ internal class OverlayCanvasRenderer(
                 marquee = true
             )
             "Image / Logo" -> {
-                if (!detail.startsWith("content://")) return placeholder("IMAGE / LOGO")
+                if (!detail.startsWith("content://") && !detail.startsWith("data:image/", ignoreCase = true)) {
+                    return placeholder("IMAGE / LOGO")
+                }
                 OverlayImageView(context).apply {
-                    load(Uri.parse(detail))
+                    if (detail.startsWith("data:image/", ignoreCase = true)) loadDataUri(detail)
+                    else load(Uri.parse(detail))
                     scaleType = when (layer.optString("imageFit", "Fit")) {
                         "Fill", "Crop" -> ImageView.ScaleType.CENTER_CROP
                         else -> ImageView.ScaleType.FIT_CENTER

@@ -2,6 +2,8 @@ package com.geozen.live
 
 import android.content.Context
 import android.graphics.ImageDecoder
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -14,6 +16,47 @@ import kotlin.math.roundToInt
 internal class OverlayImageView(context: Context) : ImageView(context) {
     private var loadedUri: Uri? = null
     private var animatedDrawable: Drawable? = null
+
+    fun loadDataUri(value: String) {
+        if (!value.startsWith("data:image/", ignoreCase = true)) {
+            Log.w(TAG, "Unsupported overlay image data URI")
+            setImageDrawable(null)
+            return
+        }
+        val comma = value.indexOf(',')
+        if (comma < 0 || !value.substring(0, comma).contains(";base64", ignoreCase = true)) {
+            Log.w(TAG, "Overlay image data URI is not base64 encoded")
+            setImageDrawable(null)
+            return
+        }
+        val bytes = runCatching { Base64.decode(value.substring(comma + 1), Base64.DEFAULT) }
+            .getOrElse {
+                Log.w(TAG, "Overlay image data URI could not be decoded", it)
+                setImageDrawable(null)
+                return
+            }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            Log.w(TAG, "Overlay image data URI has invalid image dimensions")
+            setImageDrawable(null)
+            return
+        }
+        var sample = 1
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_DECODED_SIDE) sample *= 2
+        val bitmap = runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            })
+        }.getOrNull()
+        if (bitmap == null) {
+            Log.w(TAG, "Overlay image data URI could not be rendered")
+            setImageDrawable(null)
+        } else {
+            setImageBitmap(bitmap)
+        }
+    }
 
     fun load(uri: Uri) {
         if (loadedUri == uri) return
