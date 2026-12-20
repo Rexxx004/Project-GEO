@@ -2012,7 +2012,7 @@ private fun GeoApp(
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(if (selectedLanguage == "en") "LIVE publishing access" else "Akses publikasi LIVE", color = Muted, fontSize = 9.sp)
                                         Text(
-                                            if (selectedLanguage == "en") "Not available" else "Belum tersedia",
+                                            if (selectedLanguage == "en") "Not verified" else "Belum terverifikasi",
                                             color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -2038,6 +2038,29 @@ private fun GeoApp(
                                             BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() &&
                                             BuildConfig.TIKTOK_REDIRECT_URI.isNotBlank()
                                     ) { Text(if (selectedLanguage == "en") "Connect TikTok" else "Hubungkan TikTok") }
+                                }
+                            }
+                        }
+                        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    if (selectedLanguage == "en") "Official LIVE access status: Not verified" else "Status akses LIVE resmi: Belum terverifikasi",
+                                    color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (selectedLanguage == "en") "TikTok Login Kit confirms profile identity only. GEOZEN cannot verify LIVE eligibility or publish directly through an official TikTok API at this time. Use TikTok LIVE Center for eligibility and category settings."
+                                    else "TikTok Login Kit hanya mengonfirmasi identitas profil. GEOZEN belum dapat memverifikasi kelayakan LIVE atau memublikasikan siaran langsung melalui API resmi TikTok. Periksa kelayakan dan kategori melalui TikTok LIVE Center.",
+                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"))) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (selectedLanguage == "en") "LIVE guide" else "Panduan LIVE", fontSize = 10.sp) }
+                                    OutlinedButton(
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"))) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (selectedLanguage == "en") "TikTok Help" else "Bantuan TikTok", fontSize = 10.sp) }
                                 }
                             }
                         }
