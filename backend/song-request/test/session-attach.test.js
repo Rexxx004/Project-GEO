@@ -10,7 +10,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     ["t".repeat(40), { openId: "open-id-two", username: "second_account" }]
   ]);
   const oauth = http.createServer((request, response) => {
-    const token = String(request.headers.authorization || "").replace(/^Bearer\\s+/, "");
+    const token = String(request.headers.authorization || "").replace(/^Bearer\s+/, "");
     const profile = sessions.get(token);
     response.writeHead(profile ? 200 : 401, { "content-type": "application/json" });
     response.end(JSON.stringify(profile
@@ -72,7 +72,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
   try {
     let backendUrl;
     for (let attempt = 0; attempt < 100 && !backendUrl; attempt++) {
-      const port = output.match(/listening on :(\\d+)/)?.[1];
+      const port = output.match(/listening on :(\d+)/)?.[1];
       if (port) backendUrl = `http://127.0.0.1:${port}`;
       else {
         if (child.exitCode !== null) throw new Error(`Backend exited before startup: ${output}`);
