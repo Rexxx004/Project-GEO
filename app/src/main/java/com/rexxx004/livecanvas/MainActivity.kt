@@ -388,7 +388,14 @@ private fun LayerSnapshot.toLayer() = Layer(id, type).also {
     it.musicShowRequester = musicShowRequester; it.musicShowProgress = musicShowProgress; it.musicQueueCount = musicQueueCount
     it.musicStyle = musicStyle; it.musicAccentColor = musicAccentColor
 }
-private data class SongRequest(val title: String, val artist: String, val requester: String, val sourceUri: String = "", val trackId: String = "")
+private data class SongRequest(
+    val title: String,
+    val artist: String,
+    val requester: String,
+    val sourceUri: String = "",
+    val trackId: String = "",
+    val id: String = java.util.UUID.randomUUID().toString()
+)
 
 private fun createYouTubeMusicRequest(query: String, requester: String = "viewer"): SongRequest {
     val cleanQuery = query.trim()
@@ -1814,6 +1821,7 @@ private fun GeoApp(
                         }
                     )
                     "Songs" -> SongRequestScreen(
+                        language = selectedLanguage,
                         queue = songQueue.toList(), nowPlaying = songNowPlaying,
                         commandInput = songCommandInput, onCommandInput = { songCommandInput = it }, commandResult = songCommandResult,
                         role = songRole, onRole = { songRole = it }, playing = songPlaying,
@@ -1845,6 +1853,24 @@ private fun GeoApp(
                                 stopSongPlayer()
                                 songNowPlaying = null
                                 songCommandResult = "Antrean lokal dikosongkan."
+                            }
+                        },
+                        onRemoveItem = { id ->
+                            val index = songQueue.indexOfFirst { it.id == id }
+                            if (index >= 0 && songQueue[index].trackId.isBlank()) {
+                                songQueue.removeAt(index)
+                                songCommandResult = "Lagu dihapus dari antrean lokal."
+                            }
+                        },
+                        onMoveItem = { id, direction ->
+                            val index = songQueue.indexOfFirst { it.id == id }
+                            val target = if (direction == "up") index - 1 else index + 1
+                            if (index >= 0 && target in songQueue.indices &&
+                                songQueue[index].trackId.isBlank() && songQueue[target].trackId.isBlank()
+                            ) {
+                                val item = songQueue.removeAt(index)
+                                songQueue.add(target, item)
+                                songCommandResult = "Urutan antrean lokal diperbarui."
                             }
                         },
                         searching = songSearchBusy,
@@ -2929,15 +2955,18 @@ private fun MonitorSettingsGroup(title: String, description: String, content: @C
 
 @Composable
 private fun SongRequestScreen(
+    language: String,
     queue: List<SongRequest>, nowPlaying: SongRequest?,
     commandInput: String, onCommandInput: (String) -> Unit, commandResult: String,
     role: String, onRole: (String) -> Unit, playing: Boolean, onTogglePlaying: () -> Unit,
     progressPercent: Float, volume: Float, onVolumeChange: (Float) -> Unit,
     enabled: Boolean, onEnabled: (Boolean) -> Unit, maxQueue: Int, onMaxQueue: (Int) -> Unit,
     cooldown: Int, onCooldown: (Int) -> Unit, rejectDuplicates: Boolean, onRejectDuplicates: (Boolean) -> Unit,
-    onPrevious: () -> Unit, onNext: () -> Unit, onClear: () -> Unit, searching: Boolean,
-    onPickLocal: () -> Unit, onRunCommand: () -> Unit
+    onPrevious: () -> Unit, onNext: () -> Unit, onClear: () -> Unit,
+    onRemoveItem: (String) -> Unit, onMoveItem: (String, String) -> Unit,
+    searching: Boolean, onPickLocal: () -> Unit, onRunCommand: () -> Unit
 ) {
+    val en = language == "en"
     var roleMenu by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2949,7 +2978,7 @@ private fun SongRequestScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 11.sp)
+                Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 11.sp)
             }
         }
 
@@ -2960,7 +2989,7 @@ private fun SongRequestScreen(
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(if (enabled) "Fitur aktif" else "Fitur nonaktif", color = Muted, fontSize = 10.sp)
+                        Text(if (enabled) (if (en) "Requests enabled" else "Fitur aktif") else (if (en) "Requests disabled" else "Fitur nonaktif"), color = Muted, fontSize = 10.sp)
                     }
                     Switch(checked = enabled, onCheckedChange = onEnabled)
                 }
@@ -2968,12 +2997,20 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AdminPanelSettings, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Hak akses command (simulasi)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(if (en) "Command permissions (simulation)" else "Hak akses command (simulasi)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
-                Text("Pemilih role ini hanya untuk simulasi di aplikasi, bukan verifikasi akun penonton LIVE. Backend memeriksa host, moderator yang dikonfigurasi, dan status follow yang diterima dari listener.", color = Muted, fontSize = 10.sp)
+                Text(
+                    if (en) "This role selector is for local testing only, not LIVE viewer verification. The backend checks the host, configured moderators, and follow status received from the listener."
+                    else "Pemilih role ini hanya untuk simulasi di aplikasi, bukan verifikasi akun penonton LIVE. Backend memeriksa host, moderator yang dikonfigurasi, dan status follow yang diterima dari listener.",
+                    color = Muted, fontSize = 10.sp
+                )
                 Box {
                     OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Role uji: $role", modifier = Modifier.weight(1f), maxLines = 1)
+                        Text((if (en) "Test role: " else "Role uji: ") + when (role) {
+                            "Viewer sudah follow" -> if (en) "Viewer follows" else role
+                            "Viewer belum follow" -> if (en) "Viewer not following" else role
+                            else -> role
+                        }, modifier = Modifier.weight(1f), maxLines = 1)
                         Icon(Icons.Default.ArrowDropDown, null)
                     }
                     DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
@@ -2985,27 +3022,52 @@ private fun SongRequestScreen(
                 OutlinedTextField(
                     value = commandInput,
                     onValueChange = onCommandInput,
-                    label = { Text("Uji command LIVE") },
-                    placeholder = { Text("Contoh: !play judul lagu") },
+                    label = { Text(if (en) "LIVE command test" else "Uji command LIVE") },
+                    placeholder = { Text(if (en) "Example: !play song title" else "Contoh: !play judul lagu") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = onRunCommand, enabled = enabled && !searching && commandInput.isNotBlank()) {
-                            Icon(Icons.Default.Send, contentDescription = "Jalankan command", tint = Accent)
+                            Icon(Icons.Default.Send, contentDescription = if (en) "Run command" else "Jalankan command", tint = Accent)
                         }
                     }
                 )
                 Button(onClick = onRunCommand, enabled = enabled && !searching && commandInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (searching) "Mencari lagu…" else "Cari & putar / uji command")
+                    Text(if (searching) (if (en) "Searching…" else "Mencari lagu…") else (if (en) "Run command" else "Cari & putar / uji command"))
                 }
                 if (commandResult.isNotBlank()) {
                     Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(commandResult, color = Accent, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
                     }
                 }
-                Text(if (searching) "Sedang mencari lagu di katalog Audius…" else "Command uji akan mencari dan memutar lagu di GEOZEN. Command dari komentar LIVE diproses oleh backend saat listener aktif.", color = Muted, fontSize = 10.sp)
+                Text(
+                    if (searching) {
+                        if (en) "Searching the Audius catalog…" else "Sedang mencari lagu di katalog Audius…"
+                    } else if (en) {
+                        "Local test commands search and play tracks in GEOZEN. Commands from LIVE comments are handled by the backend while the listener is connected."
+                    } else {
+                        "Command uji akan mencari dan memutar lagu di GEOZEN. Command dari komentar LIVE diproses oleh backend saat listener aktif."
+                    },
+                    color = Muted, fontSize = 10.sp
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf("!help", "!queue", "!np", "!skip", "!pause", "!resume", "!clear").chunked(4).forEach { commands ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            commands.forEach { command ->
+                                TextButton(
+                                    onClick = { onCommandInput(command) },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                ) {
+                                    Text(command, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                }
+                            }
+                            repeat(4 - commands.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
             }
         }
 
@@ -3014,9 +3076,9 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.GraphicEq, null, tint = Accent, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Pemutar musik", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (en) "Music player" else "Pemutar musik", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text(if (playing) "PLAYING" else "PAUSED", color = if (playing) Color(0xFF80D6A2) else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(if (playing) (if (en) "PLAYING" else "DIPUTAR") else (if (en) "PAUSED" else "DIJEDA"), color = if (playing) Color(0xFF80D6A2) else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 Surface(color = Color(0xFF202938), shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3025,13 +3087,17 @@ private fun SongRequestScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(nowPlaying?.title ?: "Belum ada lagu aktif", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
-                            Text(nowPlaying?.let { it.artist + " • " + it.requester } ?: "Pilih file lokal atau kirim request dari LIVE", color = Muted, fontSize = 10.sp, maxLines = 2)
+                            Text(nowPlaying?.title ?: if (en) "No active track" else "Belum ada lagu aktif", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
+                            Text(
+                                nowPlaying?.let { it.artist + " • " + (if (en) "Requested by " else "Diminta oleh ") + it.requester }
+                                    ?: if (en) "Pick a local file or request a track in LIVE chat" else "Pilih file lokal atau kirim request dari LIVE",
+                                color = Muted, fontSize = 10.sp, maxLines = 2
+                            )
                             Text(when {
-                                nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> "Streaming dari katalog Audius"
-                                nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> "File audio lokal sedang diputar"
-                                nowPlaying != null -> "Sumber audio sedang disiapkan"
-                                else -> "Menunggu request"
+                                nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> if (en) "Streaming from Audius" else "Streaming dari katalog Audius"
+                                nowPlaying?.sourceUri?.startsWith("local:") == true && playing -> if (en) "Local audio file playing" else "File audio lokal sedang diputar"
+                                nowPlaying != null -> if (en) "Preparing audio source" else "Sumber audio sedang disiapkan"
+                                else -> if (en) "Waiting for a request" else "Menunggu request"
                             }, color = Accent, fontSize = 9.sp)
                         }
                     }
@@ -3039,9 +3105,13 @@ private fun SongRequestScreen(
                 OutlinedButton(onClick = onPickLocal, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.FolderOpen, null)
                     Spacer(Modifier.width(7.dp))
-                    Text("Pilih file musik dari perangkat")
+                    Text(if (en) "Choose local audio file" else "Pilih file musik dari perangkat")
                 }
-                Text("Request lagu memakai katalog Audius. Pengaturan batas, cooldown, dan duplikat di layar ini tersimpan di perangkat untuk simulasi; belum tersinkron ke listener backend.", color = Muted, fontSize = 10.sp)
+                Text(
+                    if (en) "Song requests use the Audius catalog. Queue limits, cooldown, and duplicate rules are currently saved locally for testing; they are not synchronized with the LIVE listener backend."
+                    else "Request lagu memakai katalog Audius. Pengaturan batas, cooldown, dan duplikat di layar ini tersimpan di perangkat untuk simulasi; belum tersinkron ke listener backend.",
+                    color = Muted, fontSize = 10.sp
+                )
                 Box(
                     Modifier.fillMaxWidth().height(5.dp)
                         .clip(RoundedCornerShape(50)).background(Color(0xFF30394A))
@@ -3070,7 +3140,7 @@ private fun SongRequestScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.VolumeUp, null, tint = Accent, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Volume lokal", color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                            Text(if (en) "Local volume" else "Volume lokal", color = Muted, fontSize = 9.sp, modifier = Modifier.weight(1f))
                             Text("${(volume.coerceIn(0f, 1f) * 100f).toInt()}%", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
                         Slider(
@@ -3085,28 +3155,52 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.QueueMusic, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("ANTREAN BERIKUTNYA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (en) "UP NEXT" else "ANTREAN BERIKUTNYA", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onClear, enabled = queue.isNotEmpty() || nowPlaying != null, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
                         Icon(Icons.Default.DeleteSweep, null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text("Kosongkan", fontSize = 9.sp)
+                        Text(if (en) "Clear" else "Kosongkan", fontSize = 9.sp)
                     }
                     Surface(color = Accent.copy(alpha = .14f), shape = RoundedCornerShape(20.dp)) {
                         Text("${queue.size}", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                     }
                 }
                 if (queue.isEmpty()) {
-                    Text("Belum ada request di antrean.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+                    Text(
+                        if (en) "Queue is empty. Use !play <title> or pick a local audio file."
+                        else "Belum ada request di antrean.",
+                        color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp)
+                    )
                 } else {
                     queue.forEachIndexed { index, item ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text((index + 1).toString().padStart(2, '0'), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                 Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 1)
-                                Text(item.artist + " • diminta " + item.requester, color = Muted, fontSize = 10.sp, maxLines = 1)
+                                Text(
+                                    item.artist + " • " + (if (en) "requested by " else "diminta ") + item.requester +
+                                        if (item.trackId.isNotBlank()) " • LIVE" else "",
+                                    color = Muted, fontSize = 10.sp, maxLines = 1
+                                )
                             }
-                            Icon(Icons.Default.DragHandle, null, tint = Muted, modifier = Modifier.size(17.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onMoveItem(item.id, "up") },
+                                    enabled = index > 0 && item.trackId.isBlank() && queue.getOrNull(index - 1)?.trackId.isNullOrBlank(),
+                                    modifier = Modifier.size(30.dp)
+                                ) { Icon(Icons.Default.KeyboardArrowUp, if (en) "Move up" else "Naik", tint = Muted) }
+                                IconButton(
+                                    onClick = { onMoveItem(item.id, "down") },
+                                    enabled = index < queue.lastIndex && item.trackId.isBlank() && queue.getOrNull(index + 1)?.trackId.isNullOrBlank(),
+                                    modifier = Modifier.size(30.dp)
+                                ) { Icon(Icons.Default.KeyboardArrowDown, if (en) "Move down" else "Turun", tint = Muted) }
+                                IconButton(
+                                    onClick = { onRemoveItem(item.id) },
+                                    enabled = item.trackId.isBlank(),
+                                    modifier = Modifier.size(30.dp)
+                                ) { Icon(Icons.Default.Close, if (en) "Remove" else "Hapus", tint = Color(0xFFFF8585)) }
+                            }
                         }
                         if (index != queue.lastIndex) Divider(color = Color(0xFF30394A).copy(alpha = .6f))
                     }
@@ -3119,26 +3213,34 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Tune, null, tint = Accent, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Aturan request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (en) "Queue rules" else "Aturan request", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Maksimal antrean", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
-                    Text("$maxQueue lagu", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (en) "Maximum queue size" else "Maksimal antrean", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text(if (en) "$maxQueue tracks" else "$maxQueue lagu", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Slider(value = maxQueue.toFloat(), onValueChange = { onMaxQueue(it.toInt()) }, valueRange = 1f..20f, steps = 18)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cooldown per viewer (lokal)", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
-                    Text("$cooldown detik", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (en) "Viewer request cooldown (local)" else "Cooldown per viewer (lokal)", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                    Text(if (en) "$cooldown sec" else "$cooldown detik", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, steps = 23)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
-                        Text("Berlaku pada uji lokal; belum dikirim ke konfigurasi backend.", color = Muted, fontSize = 9.sp)
+                        Text(if (en) "Reject duplicate tracks" else "Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
+                        Text(
+                            if (en) "Applies to local testing; not sent to the backend configuration yet."
+                            else "Berlaku pada uji lokal; belum dikirim ke konfigurasi backend.",
+                            color = Muted, fontSize = 9.sp
+                        )
                     }
                     Switch(checked = rejectDuplicates, onCheckedChange = onRejectDuplicates)
                 }
-                Text("Batas antrean, cooldown, dan duplikat disimpan di perangkat untuk simulasi. Backend LIVE saat ini memakai batas server sendiri dan belum menerima pengaturan ini dari aplikasi.", color = Muted, fontSize = 9.sp)
+                Text(
+                    if (en) "Queue size, cooldown, and duplicate rules are saved locally for testing. The LIVE backend currently uses its own server-side limits and does not yet receive these settings from the app."
+                    else "Batas antrean, cooldown, dan duplikat disimpan di perangkat untuk simulasi. Backend LIVE saat ini memakai batas server sendiri dan belum menerima pengaturan ini dari aplikasi.",
+                    color = Muted, fontSize = 9.sp
+                )
             }
         }
 
@@ -3147,10 +3249,14 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Terminal, null, tint = Accent, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Daftar command", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (en) "Available commands" else "Daftar command", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
                 Text("!play judul lagu • !queue • !np\n!skip • !pause • !resume • !clear • !help", color = Color.White, fontSize = 11.sp)
-                Text("Selain !play, command kontrol memerlukan role host, moderator, atau viewer yang sudah follow.", color = Muted, fontSize = 10.sp)
+                Text(
+                    if (en) "Except for !play, control commands require the host, a moderator, or a viewer who follows the channel."
+                    else "Selain !play, command kontrol memerlukan role host, moderator, atau viewer yang sudah follow.",
+                    color = Muted, fontSize = 10.sp
+                )
             }
         }
     }
