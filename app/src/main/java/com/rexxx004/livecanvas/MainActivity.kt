@@ -2750,7 +2750,7 @@ private fun OutputSettingsPanel(
                     FilterChip(
                         selected = outputOrientation == option,
                         onClick = { onOrientationChange(option) },
-                        label = { Text(when (option) { "Portrait" -> "Vertikal"; "Landscape" -> "Horizontal"; else -> "Ikuti canvas" }) }
+                        label = { Text(when (option) { "Portrait" -> if (isEnglish) "Portrait" else "Vertikal"; "Landscape" -> if (isEnglish) "Landscape" else "Horizontal"; else -> if (isEnglish) "Follow canvas" else "Ikuti canvas" }) }
                     )
                 }
             }
@@ -3545,7 +3545,9 @@ private val editorEnglishText = mapOf(
     "Musik ke siaran" to "Music to stream",
     "Monitor musik di HP" to "Local music monitor",
     "Mengurangi gema mikrofon." to "Reduces microphone echo.",
-    "Mengurangi suara latar mikrofon." to "Reduces microphone background noise.""
+    "Mengurangi suara latar mikrofon." to "Reduces microphone background noise.",
+    "Server URL (rtmp:// atau rtmps://)" to "Server URL (rtmp:// or rtmps://)",
+    "Stream key" to "Stream key"
 )
 
 @OptIn(ExperimentalFoundationApi::class)

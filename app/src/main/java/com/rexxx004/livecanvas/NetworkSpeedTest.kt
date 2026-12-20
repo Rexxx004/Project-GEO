@@ -49,8 +49,8 @@ private val networkEnglishText = mapOf(
     "Menyiapkan tes…" to "Preparing test…",
     "Pemeriksaan perangkat gagal: " to "Device check failed: ",
     "tidak dapat membaca encoder" to "could not read encoders",
-    networkText(" Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil.", english) to " A 720p60 encoder is also available, but the initial recommendation stays at 30 FPS for stability.",
-    networkText(" Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan.", english) to " No H.264 encoder detected; this resolution recommendation does not guarantee that output can run.",
+    " Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil." to " A 720p60 encoder is also available, but the initial recommendation stays at 30 FPS for stability.",
+    " Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan." to " No H.264 encoder detected; this resolution recommendation does not guarantee that output can run.",
     "Tes upload selesai. Rekomendasi memakai 65% upload sebagai cadangan." to "Upload test complete. The recommendation reserves 35% of measured upload as headroom.",
     "Tes upload gagal: " to "Upload test failed: ",
     "koneksi tidak tersedia" to "network unavailable",
@@ -93,7 +93,7 @@ fun NetworkSpeedTest(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(networkText("TES PERFORMA & KOMPATIBILITAS", english), color = Color.White, fontWeight = FontWeight.SemiBold)
             Text(
-                "Cek encoder dan resolusi, lalu uji upload internet. Ini bukan benchmark FPS atau uji panas jangka panjang.",
+                networkText("Cek encoder dan resolusi, lalu uji upload internet. Ini bukan benchmark FPS atau uji panas jangka panjang.", english),
                 color = Color(0xFF929DB0),
                 fontSize = 10.sp
             )
@@ -112,9 +112,9 @@ fun NetworkSpeedTest(
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(
                     when (stage) {
-                        "device" -> "Tahap 1/2 • Memeriksa encoder dan ukuran video…"
-                        "network" -> "Tahap 2/2 • Menguji upload dan jaringan…"
-                        else -> "Menyiapkan tes…"
+                        "device" -> networkText("Tahap 1/2 • Memeriksa encoder dan ukuran video…", english)
+                        "network" -> networkText("Tahap 2/2 • Menguji upload dan jaringan…", english)
+                        else -> networkText("Menyiapkan tes…", english)
                     },
                     color = Color(0xFFE0B15A),
                     fontSize = 10.sp
@@ -185,14 +185,14 @@ fun NetworkSpeedTest(
                                 else -> Triple("480p", "24", "700")
                             }
                             val fpsNote = if (supports72060) {
-                                " Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil."
+                                networkText(" Encoder 720p60 juga terdeteksi, tetapi rekomendasi awal tetap 30 FPS agar lebih stabil.", english)
                             } else {
                                 ""
                             }
                             val codecNote = if (hasH264) {
                                 ""
                             } else {
-                                " Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan."
+                                networkText(" Encoder H.264 tidak terdeteksi; rekomendasi resolusi ini belum menjamin output bisa dijalankan.", english)
                             }
                             onRecommendation(recommendation.first, recommendation.second, recommendation.third)
                             result = networkText("Tes upload selesai. Rekomendasi memakai 65% upload sebagai cadangan.", english) + fpsNote + codecNote
@@ -209,7 +209,7 @@ fun NetworkSpeedTest(
             ) {
                 androidx.compose.material3.Icon(Icons.Default.Speed, null)
                 Spacer(Modifier.width(6.dp))
-                Text(if (running) "Sedang menguji…" else "Test Performa")
+                Text(if (running) networkText("Sedang menguji…", english) else networkText("Test Performa", english))
             }
             result?.let { Text(it, color = Color(0xFF929DB0), fontSize = 10.sp) }
         }
