@@ -28,7 +28,7 @@ Required configuration:
 - `GEOZEN_OAUTH_BASE_URL`: GEOZEN Cloudflare Worker base URL.
 - `GEOZEN_CLOUDFLARE_RELAY_URL`: same Worker base URL; the backend appends `/v1/internal/live/event`.
 - `GEOZEN_CLOUDFLARE_RELAY_SECRET`: must match the Worker secret binding `RELAY_INGEST_SECRET`; do not put it in the Android app.
-- `GEOZEN_LIVE_RELAY_URL`: public HTTPS URL of this Node backend; set the same value as the GitHub Actions repository variable so Android can attach its signed-in account and use Node-backed queue features. Do not set it to the Cloudflare Worker URL.
+- `GEOZEN_LIVE_RELAY_URL`: private URL used by the JVM listener to post normalized events back to Node. For Docker Compose it is `http://song-request:8787`; for the combined Render container it is `http://127.0.0.1:10000`. Separately, the GitHub Actions repository variable with the same name must be the public HTTPS Node backend URL embedded in the Android APK. Those values differ by runtime.
 - `EULER_API_KEY`: Euler Stream API key, used only by the JVM listener container. Never expose it to Android, commit it, or paste it into chat.
 - `GEOZEN_LISTENER_CONTROL_URL`: private URL used by the Node relay to control the JVM listener; for Docker Compose use `http://tiktok-live-listener:8788`.
 
@@ -55,9 +55,13 @@ The Node service and JVM listener need a host that can run persistent containers
    ```
 
 3. Configure the HTTPS reverse proxy to send the backend hostname to `127.0.0.1:8787`. Set the GitHub Actions variable `GEOZEN_LIVE_RELAY_URL` to that public HTTPS base URL. Keep `GEOZEN_OAUTH_BASE_URL` pointed at the Cloudflare Worker. For queue controls to sync back to the Node service, set the Worker variable `NODE_CONTROL_URL` to the same backend URL.
-4. The Android floating monitor connects directly to Euler Stream using a short-lived creator-scoped JWT issued by the Cloudflare Worker. Configure `EULER_API_KEY` as a Worker secret, grant the connected TikTok account the required profile scope, and use **Hubungkan LIVE** in GEOZEN to start that monitor. The public username is taken from the authorized TikTok profile and is not manually overridden in the app. The separate Node sidecar remains optional and can be controlled through the authenticated backend listener endpoints.
+4. For the current combined Render deployment, configure the Render service with `EULER_API_KEY`, `GEOZEN_SONG_REQUEST_TOKEN`, `GEOZEN_OAUTH_BASE_URL`, `GEOZEN_CLOUDFLARE_RELAY_URL`, `GEOZEN_CLOUDFLARE_RELAY_SECRET`, `GEOZEN_LISTENER_CONTROL_URL=http://127.0.0.1:8788`, and `GEOZEN_LIVE_RELAY_URL=http://127.0.0.1:10000`. Keep the JVM control port private. The Android APK gets the **public** HTTPS Render service URL through the GitHub Actions repository variable `GEOZEN_LIVE_RELAY_URL`; it is not the same value as the JVM's internal URL.
 
-The Java container uses `http://song-request:8787` internally. Its `GEOZEN_LIVE_RELAY_URL` is intentionally different from the public URL compiled into Android.
+5. In Cloudflare Worker settings, set the `RELAY_INGEST_SECRET` secret to the same value as backend `GEOZEN_CLOUDFLARE_RELAY_SECRET`, and set the `NODE_CONTROL_URL` variable to the public HTTPS Render service URL (without a trailing slash). Do not put `EULER_API_KEY` in the Worker: the Worker does not consume it.
+
+The JVM listener reads `EULER_API_KEY` only from its backend environment and opens the Euler Stream WebSocket. Android asks Node to attach the current account using its GEOZEN session, then receives normalized events through the account-scoped Cloudflare Worker WebSocket relay. No Euler WebSocket URL or Euler API key is entered in the Android app.
+
+For Docker Compose, the Java container uses `http://song-request:8787` internally. Its `GEOZEN_LIVE_RELAY_URL` is intentionally different from the public URL compiled into Android.
 
 ## HTTP API
 

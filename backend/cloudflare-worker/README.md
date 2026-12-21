@@ -64,7 +64,7 @@ Register that exact HTTPS URI in TikTok Login Kit. Set the same exact string as 
 - Add the Android package `com.geozen.live` (the Gradle `applicationId` and manifest namespace used by this repository).
 - Use the MD5 and SHA-256 signing fingerprints from the Actions `signingReport` output. The workflow caches the debug keystore to keep the debug signing certificate stable across builds.
 - Add Login Kit and register the exact HTTPS App Link redirect URI.
-- Add `user.info.profile` alongside `user.info.basic` in both Sandbox and Production as applicable, then apply the changes. The Worker requests `username` and uses `profile_deep_link` only as a fallback. If TikTok does not grant the scope or return a username, the Euler token endpoint returns a clear error instead of silently targeting an empty username.
+- Add `user.info.profile` alongside `user.info.basic` in both Sandbox and Production as applicable, then apply the changes. The Worker requests `username` and uses `profile_deep_link` only as a fallback. If TikTok does not grant the scope or return a username, the backend cannot safely attach the Euler listener to the connected creator.
 - TikTok's current Android app registration may also request a Play Store listing URL. If GEOZEN is not yet published, check the portal's current testing/review requirements before expecting production approval.
 - The Client Key is a public app identifier and is injected through a GitHub Actions repository variable. The Client Secret remains only in the Cloudflare Worker secret store.
 

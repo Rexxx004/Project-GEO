@@ -14,5 +14,17 @@ services:
         generateValue: true
       - key: GEOZEN_OAUTH_BASE_URL
         sync: false
+      - key: GEOZEN_CLOUDFLARE_RELAY_URL
+        sync: false
+      - key: GEOZEN_CLOUDFLARE_RELAY_SECRET
+        sync: false
+      - key: EULER_API_KEY
+        sync: false
+      - key: GEOZEN_LISTENER_CONTROL_URL
+        value: http://127.0.0.1:8788
+      - key: GEOZEN_EULER_MAX_CONCURRENT_LISTENERS
+        value: "1"
+      # Internal JVM-to-Node URL inside this combined container.
+      # Android's public URL is configured separately in GitHub Actions.
       - key: GEOZEN_LIVE_RELAY_URL
         value: http://127.0.0.1:10000

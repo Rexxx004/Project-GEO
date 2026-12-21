@@ -6,14 +6,13 @@
 | --- | --- |
 | Kotlin, Jetpack Compose, Material 3 | Android screens, LIVE controls, and the overlay editor. |
 | Android `MediaProjection` | Captures the whole device display after the system consent prompt. “Game Capture” is not per-game capture; it is the same full-screen capture. |
-| RootEncoder 2.7.0 | Combines `ScreenSource`, the overlay view (`ViewSurfaceFilterRender`), audio sources, H.264/AAC encoding, and RTMP/RTMPS transport in `LiveBroadcastService`. |
+| RootEncoder 2.7.0 | Combines the overlay view (`ViewSurfaceFilterRender`), audio sources, H.264/AAC encoding, and RTMP/RTMPS transport in `LiveBroadcastService`. The overlay view contains the MediaProjection-backed screen-capture layer. |
 | Android microphone and `MixAudioSource` | Mixes microphone and supported internal playback audio into the broadcast. The microphone is optional at the platform level but currently required by GEOZEN before starting LIVE. |
 | AndroidX Media3 ExoPlayer | Plays supported music stream URLs on-device; the backend currently supplies Audius search/stream results. |
 | `OverlayCanvasRenderer` and Android `WebView` | Renders text, running text, images, visual LIVE alerts, music widgets, and HTTPS browser sources over the captured display. |
-| Cloudflare Worker + D1 + Durable Objects | TikTok Login Kit OAuth/session handling, short-lived creator-scoped Euler credentials, and the authenticated per-account event/queue relay. It does not grant LIVE publishing or event access by itself. |
-| Euler Stream WebSocket | The Android floating monitor connects to the configured TikTok account using a short-lived JWT issued by the Worker. The long-lived Euler API key stays in the Worker. |
-| Node.js/Express + Socket.IO | Song-request queue/search, normalized event relay, host controls, and the backend API. |
-| Optional JVM TikTokLiveJava sidecar | Can connect to a configured public LIVE username and forward normalized events to the Node relay. It is an unofficial client for TikTok's internal Webcast service, not an official TikTok API. It is separate from the Android monitor's direct Euler Stream connection. |
+| Cloudflare Worker + D1 + Durable Objects | TikTok Login Kit OAuth/session handling and the authenticated per-account event/queue WebSocket relay. It does not run the upstream Euler listener and does not grant LIVE publishing or event access by itself. |
+| Node.js/Express + Socket.IO | Song-request queue/search, session validation, host controls, per-account event history, and backend API. It starts/stops the private JVM listener for the signed-in TikTok account, then forwards normalized events to that account's Cloudflare room. |
+| JVM TikTokLiveJava sidecar + Euler Stream WebSocket | Runs on the backend host, reads the private `EULER_API_KEY` from its backend environment, and connects to the authorized creator's LIVE event stream. Android never receives the Euler key or connects directly to Euler. TikTokLiveJava is an unofficial client for TikTok's internal Webcast service, not an official TikTok API. |
 | OkHttp | Android HTTP calls and relay/WebSocket networking. |
 | ZXing | QR-code generation for supported integration flows. |
 | Android document picker | Lets the user select image files without broad media/storage access. |
