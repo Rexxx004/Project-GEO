@@ -1,0 +1,42 @@
+name: Altare launcher validation
+
+on:
+  push:
+    branches:
+      - geozen/native-uiux-polish
+    paths:
+      - "backend/altare-start.sh"
+      - "backend/song-request/**"
+      - "backend/tiktok-live-listener/**"
+      - ".github/workflows/altare-launcher.yml"
+  pull_request:
+    paths:
+      - "backend/altare-start.sh"
+      - "backend/song-request/**"
+      - "backend/tiktok-live-listener/**"
+      - ".github/workflows/altare-launcher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-launcher:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate launcher syntax
+        run: bash -n backend/altare-start.sh
+
+      - name: Validate Node service
+        working-directory: backend/song-request
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm test
+
+      - name: Build Java listener
+        working-directory: backend/tiktok-live-listener
+        run: mvn -B -ntp package
