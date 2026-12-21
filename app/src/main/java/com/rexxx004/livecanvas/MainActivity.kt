@@ -1617,6 +1617,10 @@ private fun GeoApp(
                         playNextSong()
                         songCommandResult = "Command LIVE: lanjut ke lagu berikutnya."
                     }
+                    "previous" -> {
+                        playPreviousSong()
+                        songCommandResult = "Command LIVE: lagu sebelumnya."
+                    }
                     "clear" -> {
                         songQueue.clear()
                         stopSongPlayer()
@@ -4289,7 +4293,7 @@ private fun Editor(
                             val isCaptureLayer = item?.type == "Screen Capture" || item?.type == "Game Capture"
                             if (item == null) Text(editorText("Pilih layer dari tab Layers.", en), color = Muted, fontSize = 10.sp)
                             else {
-                                if (item.locked) {
+                                if (item.locked && !isCaptureLayer) {
                                     Surface(
                                         color = Color(0xFF30291D),
                                         shape = RoundedCornerShape(10.dp),

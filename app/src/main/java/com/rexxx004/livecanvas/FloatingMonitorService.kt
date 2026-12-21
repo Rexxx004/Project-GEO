@@ -66,6 +66,7 @@ class FloatingMonitorService : Service() {
     private var bubbleAttached = false
     private var panelAttached = false
     private var activeSubpage: String? = null
+    private var monitorPanelTab: String = "feed"
     private var relaySocket: WebSocket? = null
     // LIVE events are collected by GEOZEN backend; Android only consumes its account room.
     private val relayClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
@@ -508,6 +509,9 @@ class FloatingMonitorService : Service() {
 
     private fun rebuildPanel() {
         if (activeSubpage != null) return
+        monitorRefreshTask?.let(mainHandler::removeCallbacks)
+        monitorRefreshTask = null
+        audioMixerSync.clear()
         val p = panelContent ?: return
         val draft = composerInput?.text?.toString().orEmpty()
         val composerHadFocus = composerInput?.hasFocus() == true
@@ -536,6 +540,14 @@ class FloatingMonitorService : Service() {
             letterSpacing = 0.08f
         })
         header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(this).apply {
+            text = "♥ ${compactNumber(likeTotal)}   🎁 ${eventHistory.count { it.contains("mengirim", true) }}"
+            textSize = 8f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(dp(3), 0, dp(4), 0)
+        })
         header.addView(actionText("Ⅱ", gold) { showPauseNotice() })
         header.addView(actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() })
         header.addView(actionText("⛶", gold) { maximizePanel() })
@@ -543,7 +555,32 @@ class FloatingMonitorService : Service() {
         header.addView(actionText("×", muted) { togglePanel() })
         p.addView(header)
         addDivider(p, Color.rgb(57, 64, 78))
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(5))
+        }
+        fun modeButton(label: String, selected: Boolean, target: String) = TextView(this).apply {
+            text = label
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(if (selected) Color.rgb(25, 28, 35) else muted)
+            background = rounded(if (selected) gold else Color.rgb(39, 46, 59), dp(9))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            setOnClickListener {
+                monitorPanelTab = target
+                refreshPanel()
+            }
+        }
+        modeRow.addView(modeButton("CHAT & EVENTS", monitorPanelTab == "feed", "feed"),
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
+        modeRow.addView(modeButton("QUICK CONTROLS", monitorPanelTab == "controls", "controls"),
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
+        p.addView(modeRow)
+        addDivider(p, Color.rgb(57, 64, 78))
 
+        if (monitorPanelTab == "feed") {
         // Main upper area: TikTok chat and activity feed. Every event row can be copied.
         val feedTitle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -644,6 +681,89 @@ class FloatingMonitorService : Service() {
         if (composerHadFocus) input.requestFocus()
 
         addDivider(p, Color.rgb(57, 64, 78))
+        } else {
+            p.addView(sectionTitle("QUICK AUDIO CONTROLS"))
+            addAudioControl(p, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(p, "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            addAudioControl(p, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+
+            addDivider(p, Color.rgb(57, 64, 78))
+            p.addView(sectionTitle("MUSIC PLAYER"))
+            val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
+            val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
+            val nowPlaying = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = rounded(Color.rgb(31, 37, 49), dp(11))
+            }
+            val trackTitle = playbackPrefs.getString("title", "").orEmpty()
+            val trackArtist = playbackPrefs.getString("artist", "").orEmpty()
+            val playing = playbackPrefs.getBoolean("playing", false)
+            nowPlaying.addView(TextView(this).apply {
+                text = trackTitle.ifBlank { "Belum ada lagu aktif" }
+                textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            nowPlaying.addView(TextView(this).apply {
+                text = if (trackTitle.isBlank()) "Pilih file lokal atau tunggu request dari LIVE."
+                    else trackArtist.ifBlank { "Unknown artist" } + if (playing) "  ·  PLAYING" else "  ·  PAUSED"
+                textSize = 9f; setTextColor(muted); setPadding(0, dp(3), 0, 0)
+            })
+            p.addView(nowPlaying, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(7) })
+
+            fun issueLocalSongCommand(action: String) {
+                val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
+                val issuedAt = maxOf(System.currentTimeMillis(), commandPrefs.getLong("issued_at", 0L) + 1L)
+                commandPrefs.edit().putString("action", action).putLong("issued_at", issuedAt).apply()
+            }
+            fun quickAction(label: String, enabled: Boolean = true, action: () -> Unit) = TextView(this).apply {
+                text = label
+                textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(if (enabled) Color.WHITE else muted)
+                background = rounded(Color.rgb(45, 54, 70), dp(8))
+                alpha = if (enabled) 1f else .45f
+                setPadding(dp(7), dp(10), dp(7), dp(10))
+                setOnClickListener { if (enabled) action() }
+            }
+            val trackSnapshot = runCatching {
+                JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
+                    .optJSONObject("current")?.optString("trackId").orEmpty()
+            }.getOrDefault("")
+            val remoteTrack = trackSnapshot.isNotBlank()
+            val musicControls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            musicControls.addView(quickAction("PREV", trackTitle.isNotBlank()) {
+                issueLocalSongCommand("previous")
+                Toast.makeText(this@FloatingMonitorService, "Perintah lagu sebelumnya diteruskan.", Toast.LENGTH_SHORT).show()
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+            musicControls.addView(quickAction(if (playing) "PAUSE" else "PLAY", trackTitle.isNotBlank()) {
+                issueLocalSongCommand(if (playing) "pause" else "resume")
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginHorizontal = dp(4) })
+            musicControls.addView(quickAction("NEXT", trackTitle.isNotBlank()) {
+                if (remoteTrack && relayConnected) sendRelayCommand("host_skip") else issueLocalSongCommand("skip")
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
+            p.addView(musicControls)
+
+            val note = TextView(this).apply {
+                text = "Mic, game, dan musik LIVE langsung mengubah mixer siaran. Kontrol musik memakai pemutar GEOZEN; NEXT memakai relay jika lagu berasal dari antrean LIVE."
+                textSize = 9f; setTextColor(muted); setPadding(0, dp(9), 0, 0)
+            }
+            p.addView(note)
+            val sync = object : Runnable {
+                override fun run() {
+                    if (!expanded || activeSubpage != null || monitorPanelTab != "controls") return
+                    audioMixerSync.values.toList().forEach { runCatching { it() } }
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+            monitorRefreshTask = sync
+            sync.run()
+        }
 
         // Bottom strip remains the original five controls: Viewer, Likes, Mixer, Queue, Monitor.
         val bottom = LinearLayout(this).apply {
