@@ -827,6 +827,7 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(10))
             }
+            controlsBody.addView(sectionTitle(if (english) "LIVE CONTROL" else "KONTROL LIVE"))
             val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
             val currentlyLive = currentStatus.equals("live", true) || currentStatus.equals("connecting", true)
             controlsBody.addView(TextView(this).apply {
