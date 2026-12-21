@@ -200,9 +200,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
         outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
         val requestedWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
         val requestedHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
-        val videoHeight = minOf(requestedWidth, requestedHeight).coerceIn(480, 1080).let { if (it % 2 == 0) it else it - 1 }
-        val videoWidth = (videoHeight * 16 / 9).coerceAtMost(1920).let { if (it % 2 == 0) it else it - 1 }
-        // Fixed landscape 16:9 encoder frame; MediaProjection must not follow device rotation.
+        // Preserve the configured output canvas orientation/aspect ratio, independent of phone rotation.
+        val videoWidth = requestedWidth.coerceIn(240, 1920).let { if (it % 2 == 0) it else it - 1 }
+        val videoHeight = requestedHeight.coerceIn(240, 1920).let { if (it % 2 == 0) it else it - 1 }
         outputVideoWidth = videoWidth
         outputVideoHeight = videoHeight
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
