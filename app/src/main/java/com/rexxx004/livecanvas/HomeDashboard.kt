@@ -410,29 +410,35 @@ fun HomeDashboard(
 
         Surface(
             color = HomePanel,
-            shape = RoundedCornerShape(13.dp),
+            shape = RoundedCornerShape(15.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, HomeAccent.copy(alpha = .30f)),
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenOutputSettings)
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
-                    Modifier.size(36.dp).background(HomeAccent.copy(alpha = .14f), RoundedCornerShape(10.dp)),
+                    Modifier.size(46.dp).background(HomeAccent.copy(alpha = .16f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Tune, null, tint = HomeAccent, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.Tune, null, tint = HomeAccent, modifier = Modifier.size(24.dp))
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(if (language == "en") "STREAM SETTINGS" else "PENGATURAN SIARAN", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        if (language == "en") "Resolution, output volume, encoder and floating monitor before LIVE."
-                        else "Atur resolusi output, volume, encoder, dan panel mengambang sebelum memulai LIVE.",
-                        color = HomeMuted, fontSize = 9.sp, lineHeight = 12.sp
+                        if (language == "en") "STREAM SETTINGS" else "PENGATURAN SIARAN",
+                        color = HomeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = .25.sp, maxLines = 1
+                    )
+                    Text(
+                        if (language == "en") "Set resolution, FPS, bitrate, audio volume, encoder and floating panel size before going LIVE."
+                        else "Atur resolusi, FPS, bitrate, volume audio, encoder, dan ukuran panel mengambang sebelum mulai LIVE.",
+                        color = HomeMuted, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = HomeMuted, modifier = Modifier.size(19.dp))
+                Icon(Icons.Default.ChevronRight, null, tint = HomeAccent, modifier = Modifier.size(22.dp))
             }
         }
 
