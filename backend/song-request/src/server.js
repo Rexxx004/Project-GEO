@@ -574,7 +574,7 @@ app.post("/api/native-event", async (req, res) => {
   return res.json({ ok: true });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   const address = server.address();
   const listeningPort = address && typeof address === "object" ? address.port : PORT;
   process.stdout.write("GEOZEN Song Request service listening on :" + listeningPort + "\n");
