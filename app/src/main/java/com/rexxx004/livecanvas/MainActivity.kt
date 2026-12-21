@@ -5109,7 +5109,7 @@ private fun GeozenCapturePreview(english: Boolean) {
             Box(Modifier.size(28.dp).background(Accent.copy(alpha = .18f), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.SportsEsports, null, tint = Accent, modifier = Modifier.size(17.dp))
             }
-            Text(editorText("SCREEN CAPTURE", language == "en"), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (english) "SCREEN CAPTURE" else "CAPTURE LAYAR", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(if (english) "LANDSCAPE FRAME · 16:9" else "BINGKAI LANDSCAPE · 16:9", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         Surface(color = Color(0xFF101722).copy(alpha = .88f), shape = RoundedCornerShape(5.dp), modifier = Modifier.align(Alignment.TopStart).padding(5.dp)) {
