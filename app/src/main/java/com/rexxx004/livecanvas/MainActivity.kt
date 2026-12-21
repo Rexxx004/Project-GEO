@@ -3422,27 +3422,27 @@ private fun SongRequestScreen(
     val en = language == "en"
     var roleMenu by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 0.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 0.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(7.dp).size(18.dp))
+                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(6.dp).size(17.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text("Song Request", color = UiText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 10.sp)
+                Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 9.sp)
             }
         }
 
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Song Request", color = UiText, fontWeight = FontWeight.SemiBold)
-                        Text(if (enabled) (if (en) "Requests enabled" else "Fitur aktif") else (if (en) "Requests disabled" else "Fitur nonaktif"), color = Muted, fontSize = 10.sp)
+                        Text(if (enabled) (if (en) "Requests enabled" else "Fitur aktif") else (if (en) "Requests disabled" else "Fitur nonaktif"), color = Muted, fontSize = 9.sp)
                     }
                     Switch(checked = enabled, onCheckedChange = onEnabled)
                 }
@@ -3450,12 +3450,12 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AdminPanelSettings, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(if (en) "Command permissions (simulation)" else "Hak akses command (simulasi)", color = UiText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(if (en) "Command permissions (simulation)" else "Hak akses command (simulasi)", color = UiText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                 }
                 Text(
                     if (en) "This role selector is for local testing only, not LIVE viewer verification. The backend checks the host, configured moderators, and follow status received from the listener."
                     else "Pemilih role ini hanya untuk simulasi di aplikasi, bukan verifikasi akun penonton LIVE. Backend memeriksa host, moderator yang dikonfigurasi, dan status follow yang diterima dari listener.",
-                    color = Muted, fontSize = 10.sp
+                    color = Muted, fontSize = 9.sp
                 )
                 Box {
                     OutlinedButton(onClick = { roleMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -3503,7 +3503,7 @@ private fun SongRequestScreen(
                     } else {
                         "Command uji mencari dan memutar lagu di pemutar musik. Command dari komentar LIVE diproses backend saat listener aktif."
                     },
-                    color = Muted, fontSize = 10.sp
+                    color = Muted, fontSize = 9.sp
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf("!help", "!queue", "!np", "!skip", "!pause", "!resume", "!clear").chunked(4).forEach { commands ->
@@ -3525,9 +3525,9 @@ private fun SongRequestScreen(
         }
 
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.GraphicEq, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.GraphicEq, null, tint = Accent, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(7.dp))
                     Text(if (en) "Music player" else "Pemutar musik", color = UiText, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
@@ -3536,15 +3536,15 @@ private fun SongRequestScreen(
                 Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(color = Accent.copy(alpha = .15f), shape = RoundedCornerShape(9.dp)) {
-                            Icon(Icons.Default.Album, null, tint = Accent, modifier = Modifier.padding(11.dp).size(27.dp))
+                            Icon(Icons.Default.Album, null, tint = Accent, modifier = Modifier.padding(9.dp).size(23.dp))
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(nowPlaying?.title ?: if (en) "No active track" else "Belum ada lagu aktif", color = UiText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
+                            Text(nowPlaying?.title ?: if (en) "No active track" else "Belum ada lagu aktif", color = UiText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 2)
                             Text(
                                 nowPlaying?.let { it.artist + " • " + (if (en) "Requested by " else "Diminta oleh ") + it.requester }
                                     ?: if (en) "Pick a local file or request a track in LIVE chat" else "Pilih file lokal atau kirim request dari LIVE",
-                                color = Muted, fontSize = 10.sp, maxLines = 2
+                                color = Muted, fontSize = 9.sp, maxLines = 2
                             )
                             Text(when {
                                 nowPlaying?.sourceUri?.startsWith("https://") == true && playing -> if (en) "Streaming from Audius" else "Streaming dari katalog Audius"
@@ -3582,13 +3582,13 @@ private fun SongRequestScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(42.dp), enabled = nowPlaying != null || queue.isNotEmpty()) {
+                    FilledTonalIconButton(onClick = onPrevious, modifier = Modifier.size(38.dp), enabled = nowPlaying != null || queue.isNotEmpty()) {
                         Icon(Icons.Default.SkipPrevious, "Sebelumnya")
                     }
-                    FilledIconButton(onClick = onTogglePlaying, modifier = Modifier.size(48.dp), enabled = nowPlaying != null) {
+                    FilledIconButton(onClick = onTogglePlaying, modifier = Modifier.size(44.dp), enabled = nowPlaying != null) {
                         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Jeda" else "Putar")
                     }
-                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(42.dp), enabled = nowPlaying != null || queue.isNotEmpty()) {
+                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(38.dp), enabled = nowPlaying != null || queue.isNotEmpty()) {
                         Icon(Icons.Default.SkipNext, "Berikutnya")
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -3636,7 +3636,7 @@ private fun SongRequestScreen(
                                 Text(
                                     item.artist + " • " + (if (en) "requested by " else "diminta ") + item.requester +
                                         if (item.trackId.isNotBlank()) " • LIVE" else "",
-                                    color = Muted, fontSize = 10.sp, maxLines = 1
+                                    color = Muted, fontSize = 9.sp, maxLines = 1
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3666,7 +3666,7 @@ private fun SongRequestScreen(
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Tune, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.Tune, null, tint = Accent, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(7.dp))
                     Text(if (en) "Queue rules" else "Aturan request", color = UiText, fontWeight = FontWeight.SemiBold)
                 }
@@ -3702,7 +3702,7 @@ private fun SongRequestScreen(
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Terminal, null, tint = Accent, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.Terminal, null, tint = Accent, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(7.dp))
                     Text(if (en) "Available commands" else "Daftar command", color = UiText, fontWeight = FontWeight.SemiBold)
                 }
@@ -3710,7 +3710,7 @@ private fun SongRequestScreen(
                 Text(
                     if (en) "Except for !play, control commands require the host, a moderator, or a viewer who follows the channel."
                     else "Selain !play, command kontrol memerlukan role host, moderator, atau viewer yang sudah follow.",
-                    color = Muted, fontSize = 10.sp
+                    color = Muted, fontSize = 9.sp
                 )
             }
         }
@@ -4059,7 +4059,7 @@ private fun Editor(
         Column(Modifier.fillMaxSize().padding(vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(editorText("Overlay presets", en), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(editorText("Overlay presets", en), color = UiText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text(editorText("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", en), color = Muted, fontSize = 10.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
