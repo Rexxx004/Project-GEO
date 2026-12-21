@@ -1007,6 +1007,7 @@ private fun GeoApp(
         )
     }
     val setupPrefs = remember { context.getSharedPreferences("geozen_setup", android.content.Context.MODE_PRIVATE) }
+    val hadSavedOutputOrientation = remember { setupPrefs.contains("output_orientation") }
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
     var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
     LaunchedEffect(darkThemeEnabled) {
@@ -1108,7 +1109,7 @@ private fun GeoApp(
     }
 
     LaunchedEffect(Unit) {
-        if (!setupPrefs.contains("output_orientation")) {
+        if (!hadSavedOutputOrientation) {
             val dimensions = outputFrameDimensions(outputResolution, "Portrait")
             outputOrientation = "Portrait"
             outputPreset.width = dimensions.first
