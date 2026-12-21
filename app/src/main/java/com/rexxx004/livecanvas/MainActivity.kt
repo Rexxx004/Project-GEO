@@ -2022,8 +2022,11 @@ private fun GeoApp(
                             val safeIndex = i.coerceIn(0, presets.lastIndex)
                             outputPresetIndex = safeIndex
                             val selectedOutput = presets[safeIndex]
-                            outputOrientation = if (selectedOutput.width >= selectedOutput.height) "Landscape" else "Portrait"
+                            val dimensions = outputFrameDimensions(outputResolution, outputOrientation)
+                            selectedOutput.width = dimensions.first
+                            selectedOutput.height = dimensions.second
                             normalizeCapturePresetLandscape(selectedOutput)
+                            if (activePresetIndex == safeIndex) { w = dimensions.first; h = dimensions.second }
                             setupPrefs.edit()
                                 .putString("presets", serializePresets(presets))
                                 .putString("output_orientation", outputOrientation)
