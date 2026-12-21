@@ -154,7 +154,7 @@ const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRE
 const LISTENER_CONTROL_URL = String(process.env.GEOZEN_LISTENER_CONTROL_URL || "").replace(/\/+$/, "");
 function emitAccount(openId, event, data) {
   io.to(accountRoom(openId)).emit(event, data);
-  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_control"].includes(event)) {
+  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control"].includes(event)) {
     void publishCloudflareRelay(openId, event, data);
   }
 }
@@ -432,9 +432,10 @@ async function processNativeComment(openId, data) {
   const username = String(user.username || "").replace(/^@/, "").toLowerCase();
   const hostName = String(data.hostUsername || "").replace(/^@/, "").toLowerCase();
   const moderators = (process.env.GEOZEN_COMMAND_MODERATORS || "").split(",").map(value => value.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
-  const isFollower = data.user?.isFollower === true;
-  const privileged = Boolean(data.user?.isLiveHost || data.user?.isModerator || data.user?.isAdmin ||
-    (username && (username === hostName || moderators.includes(username) || isFollower)));
+  // Following the host does not grant moderation privileges. Only the host, an
+  // explicitly flagged moderator/admin, or a configured moderator may control playback.
+  const privileged = Boolean(data.user?.isLiveHost === true || data.user?.isModerator === true ||
+    data.user?.isAdmin === true || (username && (username === hostName || moderators.includes(username))));
   const command = message.match(/^!(play|req|request|lagu|song|sr|skip|next|pause|resume|queue|np|nowplaying|clear|vol|volume|help)(?:\s+(.+))?$/i);
   if (!command) return;
   const action = command[1].toLowerCase(); const argument = String(command[2] || "").trim();
