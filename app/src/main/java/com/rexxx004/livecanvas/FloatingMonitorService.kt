@@ -2396,6 +2396,17 @@ class FloatingMonitorService : Service() {
                 latestEvent = "Request diterima: ${track?.optString("title", "Lagu") ?: "Lagu"} • ${data.optString("requester", "viewer")}"
                 refreshPanel()
             }
+            "song_request_rejected" -> {
+                val reason = data.optString("reason", "Request tidak dapat diproses.")
+                latestEvent = "Request ditolak: $reason • ${data.optString("requester", "viewer")}"
+                refreshPanel()
+            }
+            "song_command_result" -> {
+                val command = data.optString("command", "command")
+                val message = data.optString("message", "Perintah selesai.")
+                latestEvent = "!$command — $message"
+                refreshPanel()
+            }
             "song_control" -> {
                 val action = data.optString("action", "")
                 val value = data.optDouble("value", -1.0).toFloat()
