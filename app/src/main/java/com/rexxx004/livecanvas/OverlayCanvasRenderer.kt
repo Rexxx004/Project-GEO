@@ -1213,7 +1213,6 @@ private class ScreenCaptureElementView(
         clipChildren = true
         clipToPadding = true
         textureView.isOpaque = true
-        textureView.setBackgroundColor(Color.BLACK)
         addView(
             textureView,
             FrameLayout.LayoutParams(
