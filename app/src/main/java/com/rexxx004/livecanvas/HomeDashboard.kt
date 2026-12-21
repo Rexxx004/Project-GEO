@@ -228,6 +228,7 @@ fun HomeDashboard(
         HomeAccent = accentColor
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
+    var showAllTestEvents by remember { mutableStateOf(false) }
     var floatingVisible by remember { mutableStateOf(false) }
     var showLiveSetupDialog by remember { mutableStateOf(false) }
     LaunchedEffect(openLiveSetup) {
@@ -270,7 +271,7 @@ fun HomeDashboard(
                     contentAlignment = Alignment.Center
                 ) {
                     val dims = resolution.split("×").mapNotNull { it.trim().toFloatOrNull() }
-                    val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) maxOf(dims[0], dims[1]) / minOf(dims[0], dims[1]) else 16f / 9f
+                    val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
                     val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
                     val canvasWidth = canvasHeight * ratio
                     Box(
@@ -350,6 +351,34 @@ fun HomeDashboard(
             }
         }
 
+        Surface(
+            color = HomePanel,
+            shape = RoundedCornerShape(13.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenOutputSettings)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    Modifier.size(36.dp).background(HomeAccent.copy(alpha = .14f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Tune, null, tint = HomeAccent, modifier = Modifier.size(19.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (language == "en") "STREAM SETTINGS" else "PENGATURAN SIARAN", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (language == "en") "Resolution, output volume, encoder and floating monitor before LIVE."
+                        else "Atur resolusi output, volume, encoder, dan panel mengambang sebelum memulai LIVE.",
+                        color = HomeMuted, fontSize = 9.sp, lineHeight = 12.sp
+                    )
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = HomeMuted, modifier = Modifier.size(19.dp))
+            }
+        }
+
         Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Row(
@@ -382,11 +411,11 @@ fun HomeDashboard(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (isLive) {
                         OutlinedButton(
                             onClick = onStopLive,
-                            modifier = Modifier.weight(1f).heightIn(min = 43.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 43.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8585))
                         ) {
                             Icon(Icons.Default.Stop, null, modifier = Modifier.size(16.dp))
@@ -397,22 +426,13 @@ fun HomeDashboard(
                         Button(
                             onClick = { showLiveSetupDialog = true },
                             enabled = broadcastStatus != "stopping",
-                            modifier = Modifier.weight(1f).heightIn(min = 43.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 43.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = HomeAccent, contentColor = Color(0xFF17130B))
                         ) {
                             Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                    }
-                    OutlinedButton(
-                        onClick = onOpenOutputSettings,
-                        modifier = Modifier.heightIn(min = 43.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
-                    ) {
-                        Icon(Icons.Default.Settings, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (language == "en") "Stream Settings" else "Pengaturan Siaran", fontSize = 10.sp)
                     }
                 }
                 Surface(
@@ -448,35 +468,64 @@ fun HomeDashboard(
             }
         }
 
-        Text(if (language == "en") "EVENT & COMMENT TEST" else "UJI EVENT & KOMENTAR", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Surface(color = HomePanel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (language == "en") "EVENT SIMULATION" else "SIMULASI EVENT", color = HomeText, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("TEST ONLY", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(if (language == "en") "SIMULATE LIVE EVENTS" else "SIMULASI EVENT LIVE", color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (language == "en") "Feeds preview only • not real TikTok events" else "Masuk ke preview saja • bukan event TikTok asli", color = HomeMuted, fontSize = 8.sp)
+                    }
+                    Text("TEST ONLY", color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    TextButton(
+                        onClick = { showAllTestEvents = !showAllTestEvents },
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                    ) {
+                        Text(if (showAllTestEvents) (if (language == "en") "Less" else "Ringkas") else (if (language == "en") "More" else "Lainnya"), fontSize = 9.sp)
+                    }
                 }
-                OutlinedTextField(value = testComment, onValueChange = { testComment = it },
-                    label = { Text(if (language == "en") "Enter a test comment" else "Tulis komentar uji") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Button(onClick = { onTestEvent("COMMENT • $testComment") }, modifier = Modifier.fillMaxWidth(), enabled = testComment.isNotBlank()) {
-                    Icon(Icons.Default.Chat, null); Spacer(Modifier.width(6.dp)); Text(if (language == "en") "Test comment" else "Uji komentar")
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = testComment,
+                        onValueChange = { testComment = it },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        singleLine = true,
+                        placeholder = { Text(if (language == "en") "Test comment" else "Komentar uji", fontSize = 10.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp)
+                    )
+                    FilledTonalIconButton(
+                        onClick = { onTestEvent("COMMENT • $testComment") },
+                        enabled = testComment.isNotBlank(),
+                        modifier = Modifier.size(44.dp)
+                    ) { Icon(Icons.Default.Send, contentDescription = if (language == "en") "Send test comment" else "Kirim komentar uji") }
                 }
-                listOf(listOf("GIFT", "GIFT COMBO", "FOLLOW"), listOf("LIKE", "SHARE", "JOIN"), listOf("SUBSCRIBE", "QUESTION", "EMOTE"), listOf("GOAL", "FAN CLUB", "PK")).forEach { events ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                val standardEvents = listOf("GIFT", "FOLLOW", "LIKE", "SHARE", "JOIN", "COMMENT")
+                val extraEvents = listOf("GIFT COMBO", "SUBSCRIBE", "QUESTION", "EMOTE", "GOAL", "FAN CLUB", "PK")
+                (if (showAllTestEvents) standardEvents + extraEvents else standardEvents).chunked(3).forEach { events ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         events.forEach { event ->
-                            OutlinedButton(onClick = { onTestEvent("$event • Event simulasi") }, modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) {
-                                Text(event, fontSize = 8.sp, maxLines = 1)
+                            Surface(
+                                color = Color(0xFF202938),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f).height(31.dp).clickable { onTestEvent("$event • Event simulasi") },
+                                contentColor = HomeText
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(event, color = HomeText, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
                             }
                         }
+                        repeat(3 - events.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(if (language == "en") "ALERT PREVIEW" else "PREVIEW ALERT", color = HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text(testEvent, color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (language == "en") "Simulated events only. Real events require a connected event source." else "Event simulasi saja. Event asli memerlukan sumber event yang terhubung.", color = HomeMuted, fontSize = 9.sp)
-                    }
+                if (testEvent.isNotBlank()) {
+                    Text(
+                        (if (language == "en") "Preview: " else "Preview: ") + testEvent,
+                        color = HomeAccent, fontSize = 9.sp, maxLines = 2
+                    )
                 }
             }
         }
