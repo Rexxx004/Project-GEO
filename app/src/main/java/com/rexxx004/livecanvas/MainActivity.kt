@@ -1011,18 +1011,24 @@ private fun GeoApp(
     var selectedLanguage by remember { mutableStateOf(setupPrefs.getString("language", "id") ?: "id") }
     var darkThemeEnabled by remember { mutableStateOf(setupPrefs.getBoolean("dark_theme", true)) }
     LaunchedEffect(darkThemeEnabled) {
-        Bg = if (darkThemeEnabled) Color(0xFF0B0F16) else Color(0xFFF4F6FA)
+        Bg = if (darkThemeEnabled) Color(0xFF0B0F16) else Color(0xFFF3F6FA)
         Panel = if (darkThemeEnabled) Color(0xFF171E2A) else Color(0xFFFFFFFF)
-        Muted = if (darkThemeEnabled) Color(0xFF929DB0) else Color(0xFF586477)
-        UiText = if (darkThemeEnabled) Color.White else Color(0xFF18202C)
+        Muted = if (darkThemeEnabled) Color(0xFF929DB0) else Color(0xFF536174)
+        UiText = if (darkThemeEnabled) Color.White else Color(0xFF172235)
     }
     var accentColorName by remember { mutableStateOf(setupPrefs.getString("accent_color", "Amber") ?: "Amber") }
     LaunchedEffect(accentColorName) {
         Accent = when (accentColorName) {
-            "Blue" -> Color(0xFF64B5F6)
-            "Violet" -> Color(0xFFB39DDB)
-            "Emerald" -> Color(0xFF66BB6A)
-            else -> Color(0xFFE0B15A)
+            "Blue" -> Color(0xFF3B82F6)
+            "Violet" -> Color(0xFF8B5CF6)
+            "Emerald" -> Color(0xFF16A36A)
+            "Rose" -> Color(0xFFE45A88)
+            "Cyan" -> Color(0xFF0891B2)
+            "Coral" -> Color(0xFFEA6B52)
+            "Indigo" -> Color(0xFF5965D9)
+            "Lime" -> Color(0xFF7E9E28)
+            "Silver" -> Color(0xFF8291A5)
+            else -> Color(0xFFD8AA55)
         }
     }
     var languageMenuExpanded by remember { mutableStateOf(false) }
@@ -1989,7 +1995,13 @@ private fun GeoApp(
                         bitrate = bitrate,
                         captureReady = capturePermissionGranted,
                         outputPreview = outputPreset.layers.filter { it.visible }.map { layer ->
-                            OverlayPreviewItem(layer.type, layer.x, layer.y, layer.width, layer.height, layer.detail, layer.textColor, layer.textSize, layer.textBold, layer.visible)
+                            OverlayPreviewItem(
+                                layer.type, layer.x, layer.y, layer.width, layer.height, layer.detail,
+                                layer.textColor, layer.textSize, layer.textBold, layer.visible,
+                                layer.musicStyle, layer.musicAccentColor, layer.musicShowCover,
+                                layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester,
+                                layer.musicShowProgress
+                            )
                         },
                         recording = recording,
                         onPrepareCapture = { prepareOutputCapture() },
@@ -2497,8 +2509,8 @@ private fun GeoApp(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(if (selectedLanguage == "en") "Account Management" else "Manajemen Akun", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (selectedLanguage == "en") "Manage the TikTok identity used by GEOZEN and its LIVE connection."
-                                else "Kelola identitas TikTok yang digunakan GEOZEN dan koneksi LIVE.",
+                                if (selectedLanguage == "en") "Manage the TikTok account and its LIVE connection."
+                                else "Kelola akun TikTok dan koneksi LIVE yang terhubung.",
                                 color = Muted, fontSize = 11.sp
                             )
                         }
@@ -2560,43 +2572,6 @@ private fun GeoApp(
                                 }
                             }
                         }
-                        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    if (selectedLanguage == "en") "Official LIVE access status: Not verified" else "Status akses LIVE resmi: Belum terverifikasi",
-                                    color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    if (selectedLanguage == "en") "TikTok Login Kit confirms profile identity only. GEOZEN cannot verify LIVE eligibility or publish directly through an official TikTok API at this time. Use TikTok LIVE Center for eligibility and category settings."
-                                    else "TikTok Login Kit hanya mengonfirmasi identitas profil. GEOZEN belum dapat memverifikasi kelayakan LIVE atau memublikasikan siaran langsung melalui API resmi TikTok. Periksa kelayakan dan kategori melalui TikTok LIVE Center.",
-                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(
-                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/live_monitor?apply_mode=11"))) },
-                                        modifier = Modifier.weight(1.15f)
-                                    ) { Text(if (selectedLanguage == "en") "LIVE Center" else "LIVE Center", fontSize = 9.sp, maxLines = 1) }
-                                    OutlinedButton(
-                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"))) },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (selectedLanguage == "en") "LIVE guide" else "Panduan", fontSize = 9.sp, maxLines = 1) }
-                                    OutlinedButton(
-                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"))) },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (selectedLanguage == "en") "TikTok Help" else "Bantuan", fontSize = 9.sp, maxLines = 1) }
-                                }
-                            }
-                        }
-                    }
-                    "Settings" -> Column(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                            Text(if (selectedLanguage == "en") "App settings" else "Pengaturan aplikasi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (selectedLanguage == "en") "Language, appearance, LIVE listener and developer settings."
-                                else "Bahasa, tampilan, listener LIVE, dan dukungan pengembang.",
-                                color = Muted, fontSize = 11.sp
-                            )
-                        Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(
@@ -2630,10 +2605,47 @@ private fun GeoApp(
                                     ) { Text(if (selectedLanguage == "en") "Stop listener" else "Hentikan listener") }
                                 }
                                 if (!tiktokConnected) {
-                                    Text(if (selectedLanguage == "en") "Connect your GEOZEN TikTok account first to authorize listener control." else "Hubungkan akun TikTok GEOZEN terlebih dahulu untuk mengizinkan kontrol listener.", color = Muted, fontSize = 9.sp)
+                                    Text(if (selectedLanguage == "en") "Connect your TikTok account first to enable the LIVE listener." else "Hubungkan akun TikTok terlebih dahulu untuk mengaktifkan listener.", color = Muted, fontSize = 9.sp)
                                 }
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    if (selectedLanguage == "en") "Official LIVE access status: Not verified" else "Status akses LIVE resmi: Belum terverifikasi",
+                                    color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (selectedLanguage == "en") "TikTok Login Kit confirms profile identity only. GEOZEN cannot verify LIVE eligibility or publish directly through an official TikTok API at this time. Use TikTok LIVE Center for eligibility and category settings."
+                                    else "TikTok Login Kit hanya mengonfirmasi identitas profil. GEOZEN belum dapat memverifikasi kelayakan LIVE atau memublikasikan siaran langsung melalui API resmi TikTok. Periksa kelayakan dan kategori melalui TikTok LIVE Center.",
+                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://livecenter.tiktok.com/live_monitor?apply_mode=11"))) },
+                                        modifier = Modifier.weight(1.15f)
+                                    ) { Text(if (selectedLanguage == "en") "LIVE Center" else "LIVE Center", fontSize = 9.sp, maxLines = 1) }
+                                    OutlinedButton(
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/live/studio/help/article/Before-you-go-LIVE/Apply-for-LIVE-access"))) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (selectedLanguage == "en") "LIVE guide" else "Panduan", fontSize = 9.sp, maxLines = 1) }
+                                    OutlinedButton(
+                                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://support.tiktok.com/id/live-gifts-wallet/tiktok-live/issues-with-tiktok-live"))) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (selectedLanguage == "en") "TikTok Help" else "Bantuan", fontSize = 9.sp, maxLines = 1) }
+                                }
+                            }
+                        }
+                    }
+                    "Settings" -> Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                            Text(if (selectedLanguage == "en") "App settings" else "Pengaturan aplikasi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (selectedLanguage == "en") "Language, appearance, updates and support."
+                                else "Bahasa, tampilan, pembaruan, dan dukungan pengembang.",
+                                color = Muted, fontSize = 11.sp
+                            )
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2657,19 +2669,25 @@ private fun GeoApp(
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(if (selectedLanguage == "en") "Accent color" else "Warna aksen", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
-                                Text(if (selectedLanguage == "en") "Changes the highlight color used across GEOZEN. Your choice is saved on this device." else "Mengubah warna sorotan di seluruh GEOZEN. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
+                                Text(if (selectedLanguage == "en") "Choose the accent color used throughout the app. Your choice is saved on this device." else "Mengubah warna aksen tampilan aplikasi. Pilihan disimpan di perangkat ini.", color = Muted, fontSize = 10.sp)
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                                 ) {
-                                    listOf("Amber", "Blue", "Violet", "Emerald").forEach { colorName ->
+                                    listOf("Amber", "Blue", "Violet", "Emerald", "Rose", "Cyan", "Coral", "Indigo", "Lime", "Silver").forEach { colorName ->
                                         FilterChip(
                                             selected = accentColorName == colorName,
                                             onClick = {
                                                 accentColorName = colorName
                                                 setupPrefs.edit().putString("accent_color", colorName).apply()
                                             },
-                                            label = { Text(if (selectedLanguage == "en") colorName else when (colorName) { "Amber" -> "Emas"; "Blue" -> "Biru"; "Violet" -> "Ungu"; else -> "Hijau" }) }
+                                            label = {
+                                                Text(if (selectedLanguage == "en") colorName else when (colorName) {
+                                                    "Amber" -> "Emas"; "Blue" -> "Biru"; "Violet" -> "Ungu"; "Emerald" -> "Hijau";
+                                                    "Rose" -> "Merah muda"; "Cyan" -> "Sian"; "Coral" -> "Koral";
+                                                    "Indigo" -> "Nila"; "Lime" -> "Lime"; else -> "Perak"
+                                                })
+                                            }
                                         )
                                     }
                                 }
@@ -2863,6 +2881,7 @@ private fun FloatingMonitorSettingsCard() {
     var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).toFloat()) }
     var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
     var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f)) }
+    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 20f)) }
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 25).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -2889,9 +2908,15 @@ private fun FloatingMonitorSettingsCard() {
                     }
                     Surface(color = Color(0xEE171E2A).copy(alpha = masterOpacity), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(editorText("GEOZEN • LIVE MONITOR", EditorEnglish), color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(editorText("Komentar masuk: Halo, suaranya jelas!", EditorEnglish), color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
-                            Text(editorText("Gift: Rose  •  Follow: @viewer", EditorEnglish), color = Color.White.copy(alpha = .85f), fontSize = masterTextSize.sp, maxLines = 1)
+                            Text(editorText("LIVE MONITOR", EditorEnglish), color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Chat, null, tint = Accent, modifier = Modifier.size(masterIconSize.dp))
+                                Text(editorText("Komentar masuk: Halo, suaranya jelas!", EditorEnglish), color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.CardGiftcard, null, tint = Color(0xFFFFD27A), modifier = Modifier.size(masterIconSize.dp))
+                                Text(editorText("Gift: Rose  •  Follow: @viewer", EditorEnglish), color = Color.White.copy(alpha = .85f), fontSize = masterTextSize.sp, maxLines = 1)
+                            }
                             Text(editorText(if (EditorEnglish) "Preview ${maxEvents.toInt()} events • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp" else "Preview ${maxEvents.toInt()} event • ${masterWidth.toInt()} × ${masterHeight.toInt()} dp", EditorEnglish), color = Muted, fontSize = 8.sp)
                         }
                     }
@@ -2963,6 +2988,10 @@ private fun FloatingMonitorSettingsCard() {
                     masterTextSize = it
                     prefs.edit().putFloat("master_text_sp", it).apply()
                 }, " sp", "Mengatur ukuran teks komentar dan informasi panel.", percentageIsFraction = false)
+                SettingSlider(editorText("Ukuran ikon event"), masterIconSize, 12f, 30f, {
+                    masterIconSize = it
+                    prefs.edit().putFloat("master_icon_sp", it).apply()
+                }, " sp", "Mengatur ukuran ikon di samping komentar dan event.", percentageIsFraction = false)
                 SettingSlider(editorText("Jumlah event terlihat"), maxEvents, 5f, 25f, {
                     maxEvents = it
                     prefs.edit().putInt("master_max_events", it.toInt()).apply()
@@ -3359,7 +3388,7 @@ private fun AudioLevelControl(
 @Composable
 private fun MonitorSettingsGroup(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     var expanded by remember(title) { mutableStateOf(false) }
-    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Surface(color = Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Column(Modifier.padding(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
                 Column(Modifier.weight(1f)) {
@@ -4245,16 +4274,29 @@ private fun Editor(
                                 "Running Text" -> RunningTextPreview(
                                     layer.detail.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
                                         .joinToString(layer.marqueeSeparator.ifBlank { " • " })
-                                        .ifBlank { "GEOZEN • RUNNING TEXT" },
+                                        .ifBlank { "LIVE • RUNNING TEXT" },
                                     layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection, layer.textBold, layer.fontFamily
                                 )
-                                "Text" -> Text(layer.detail.ifBlank { "Your text" },
-                                    color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
-                                    fontSize = layer.textSize.coerceIn(7f, 96f).sp,
-                                    fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
-                                    fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
-                                    textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp), maxLines = 5)
+                                "Text" -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+                                    val content = layer.detail.ifBlank { "Your text" }
+                                    val estimatedFit = maxWidth.value / (content.length.coerceAtLeast(1) * .52f)
+                                    val fittedSize = minOf(
+                                        layer.textSize.coerceIn(8f, 96f),
+                                        (maxHeight.value * .58f).coerceAtLeast(8f),
+                                        estimatedFit.coerceAtLeast(8f)
+                                    )
+                                    Text(
+                                        content,
+                                        color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
+                                        fontSize = fittedSize.sp,
+                                        fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
+                                        fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
+                                        textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp),
+                                        maxLines = (maxHeight.value / (fittedSize * 1.25f)).toInt().coerceIn(1, 8),
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                }
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
                                 "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
                                 "Camera" -> SourcePlaceholder(
@@ -5137,7 +5179,7 @@ private fun EventSetting(label: String, checked: Boolean, description: String = 
 private fun OverlaySettingsGroup(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     var expanded by remember(title) { mutableStateOf(true) }
     Surface(
-        color = Color(0xFF202938),
+        color = Panel,
         shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .06f)),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
@@ -5298,36 +5340,67 @@ private fun ColorPaletteSetting(title: String, selected: String, onSelect: (Stri
 
 @Composable
 private fun MusicWidgetPreview(detail: String, style: String, accentHex: String, showCover: Boolean, showTitle: Boolean, showArtist: Boolean, showRequester: Boolean, showProgress: Boolean) {
-    val accent = runCatching { Color(android.graphics.Color.parseColor(accentHex)) }.getOrDefault(Color(0xFF1DB954))
+    val accent = runCatching { Color(android.graphics.Color.parseColor(accentHex)) }.getOrDefault(Color(0xFFD8AA55))
     val cardColor = when (style) {
-        "Minimal", "Ticker", "Cover Only" -> Color.Transparent
-        "Glass" -> Color(0x9912171F)
-        "Neon" -> Color(0xE60A0E18)
-        else -> Color(0xF012171F)
+        "Glass" -> Color(0xB817202E)
+        "Neon" -> Color(0xF00D1420)
+        "Minimal", "Ticker", "Cover Only" -> Color(0x55202B3B)
+        else -> Color(0xF01A2433)
     }
-    val cardShape = RoundedCornerShape(if (style == "Compact") 8.dp else 16.dp)
-    val cardModifier = Modifier.fillMaxSize().then(if (style == "Neon") Modifier.border(1.dp, accent, cardShape) else Modifier)
-    Surface(color = cardColor, shape = cardShape, modifier = cardModifier) {
-        Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showCover) {
-                Box(Modifier.size(if (style == "Compact") 38.dp else 54.dp).background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color(0xFF26364D))), RoundedCornerShape(9.dp)),
-                    contentAlignment = Alignment.Center) {
-                    if (style == "Vinyl") Text("◉", color = Color.White, fontSize = 30.sp)
-                    else if (style == "Waveform") Text("▥", color = Color.White, fontSize = 26.sp)
-                    else Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(27.dp))
+    val cardShape = RoundedCornerShape(if (style == "Compact") 10.dp else 15.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(15.dp))) {
+        val artworkSize = minOf(88.dp, (maxHeight - 16.dp).coerceAtLeast(32.dp), (maxWidth * .34f).coerceAtLeast(32.dp))
+        Surface(
+            color = cardColor,
+            shape = cardShape,
+            border = androidx.compose.foundation.BorderStroke(
+                if (style == "Neon") 1.dp else .6.dp,
+                accent.copy(alpha = if (style == "Neon") .9f else .24f)
+            ),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Row(Modifier.fillMaxSize().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showCover) {
+                    Box(
+                        Modifier.size(artworkSize).clip(RoundedCornerShape(11.dp))
+                            .background(Brush.linearGradient(listOf(accent, Color(0xFF293D54)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (style) {
+                            "Vinyl" -> Text("◉", color = Color.White, fontSize = (artworkSize.value * .58f).sp)
+                            "Waveform" -> Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(artworkSize * .55f))
+                            else -> Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(artworkSize * .52f))
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
                 }
-                Spacer(Modifier.width(10.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text("NOW PLAYING", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                if (showTitle) Text(detail.ifBlank { "Midnight City" }, color = Color.White, fontSize = if (style == "Compact") 10.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (showArtist) Text("M83 • Hurry Up, We're Dreaming", color = Color.White.copy(alpha = .68f), fontSize = 9.sp, maxLines = 1)
-                if (showRequester) Text("Requested by @viewer", color = Muted, fontSize = 8.sp, maxLines = 1)
-                if (showProgress) {
-                    Spacer(Modifier.height(5.dp))
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .18f), RoundedCornerShape(4.dp))) {
-                        Box(Modifier.fillMaxWidth(.42f).fillMaxHeight().background(accent, RoundedCornerShape(4.dp)))
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("NOW PLAYING", color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp, maxLines = 1)
+                        Spacer(Modifier.width(5.dp))
+                        Text("♫", color = accent.copy(alpha = .8f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (showTitle) Text(
+                        detail.ifBlank { "Midnight City" }, color = Color.White,
+                        fontSize = if (style == "Compact") 10.sp else 13.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    if (showArtist) Text(
+                        "M83 • Hurry Up, We're Dreaming", color = Color.White.copy(alpha = .72f),
+                        fontSize = 9.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    if (showRequester) Text(
+                        "Requested by @viewer", color = accent.copy(alpha = .94f),
+                        fontSize = 8.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    if (showProgress) {
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .18f), RoundedCornerShape(3.dp))) {
+                            Box(Modifier.fillMaxWidth(.42f).fillMaxHeight().background(accent, RoundedCornerShape(3.dp)))
+                        }
                     }
                 }
             }
@@ -5345,9 +5418,13 @@ private fun RunningTextPreview(text: String, textSize: Float, textColor: String,
         label = "runningText"
     )
     val color = runCatching { Color(android.graphics.Color.parseColor(textColor)) }.getOrDefault(Color.White)
-    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.CenterStart) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.CenterStart) {
+        val estimatedFit = maxWidth.value / (text.length.coerceAtLeast(1) * .5f)
+        val fittedSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f), estimatedFit.coerceAtLeast(8f))
         Text(
-            text = text, color = color, fontSize = textSize.coerceIn(8f, 96f).sp, maxLines = 1,
+            text = text, color = color, fontSize = fittedSize.sp,
+            maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
             modifier = Modifier.graphicsLayer {
