@@ -45,9 +45,13 @@ import android.widget.ImageView
 import android.graphics.BitmapFactory
 import android.widget.SeekBar
 import android.widget.ScrollView
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import kotlin.math.abs
 
 /**
@@ -72,6 +76,9 @@ internal fun migrateGeozenMonitorPreferences(prefs: SharedPreferences) {
 class FloatingMonitorService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: View? = null
+    private var bubbleAvatar: ImageView? = null
+    private var bubbleBadge: TextView? = null
+    private var bubblePulseAnimator: ValueAnimator? = null
     private var panel: View? = null
     private var panelContent: LinearLayout? = null
     private var eventPopup: TextView? = null
@@ -232,36 +239,87 @@ class FloatingMonitorService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(18); y = dp(260) }
 
+    private fun panelGlassBackground(alpha: Int, liveActive: Boolean = false): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(Color.argb(alpha, 14, 16, 23))
+            cornerRadius = dp(20).toFloat()
+            val strokeColor = if (liveActive) {
+                Color.argb((alpha * 0.72f).toInt(), 254, 44, 85)
+            } else {
+                Color.argb((alpha * 0.24f).toInt(), 255, 255, 255)
+            }
+            setStroke(dp(1), strokeColor)
+        }
+
     private fun showBubble() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val b = ImageView(this).apply {
+        val container = FrameLayout(this).apply {
             contentDescription = "LIVE monitor"
+            clipChildren = false
+            clipToPadding = false
+            elevation = dp(10).toFloat()
+        }
+        val avatar = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(190, 150, 65))
-                setStroke(dp(2), Color.WHITE)
+                setColor(Color.rgb(22, 26, 36))
             }
-            clipToOutline = true
             setImageResource(com.geozen.live.R.mipmap.ic_launcher)
-            elevation = dp(8).toFloat()
         }
+        val avatarLp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ).apply {
+            val inset = dp(3)
+            setMargins(inset, inset, inset, inset)
+        }
+        container.addView(avatar, avatarLp)
+
+        val liveBadge = TextView(this).apply {
+            text = "IDLE"
+            textSize = 7f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            letterSpacing = 0.06f
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(71, 85, 105))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(14, 16, 23))
+            }
+        }
+        val badgeLp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(0)
+        }
+        container.addView(liveBadge, badgeLp)
+
         val avatarUrl = getSharedPreferences("geozen_tiktok_auth", Context.MODE_PRIVATE)
             .getString("profile_avatar_url", "").orEmpty()
-        loadAvatarIntoBubble(b, avatarUrl)
+        bubble = container
+        bubbleAvatar = avatar
+        bubbleBadge = liveBadge
+        loadAvatarIntoBubble(avatar, avatarUrl)
+
         val bubbleSize = uiPrefs.getInt("bubble_size_dp", 44).coerceIn(42, 82)
-        val bp = params(dp(bubbleSize), dp(bubbleSize))
-        bubble = b
+        val bp = params(dp(bubbleSize + 6), dp(bubbleSize + 6))
         bubbleParams = bp
         updateBubbleStatus()
-        b.setOnTouchListener(object : View.OnTouchListener {
+        container.setOnTouchListener(object : View.OnTouchListener {
             var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragged = false
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
                     MotionEvent.ACTION_DOWN -> {
                         mainHandler.removeCallbacks(bubbleIdleTask)
                         v.animate().cancel()
-                        v.animate().alpha(1f).scaleX(0.90f).scaleY(0.90f).setDuration(90).start()
+                        v.animate().alpha(1f).scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
                         downX = e.rawX; downY = e.rawY; startX = bp.x; startY = bp.y; dragged = false
                         return true
                     }
@@ -269,10 +327,10 @@ class FloatingMonitorService : Service() {
                         val dx = (e.rawX - downX).toInt(); val dy = (e.rawY - downY).toInt()
                         if (abs(dx) + abs(dy) > dp(5)) dragged = true
                         bp.x = (startX + dx).coerceAtLeast(0); bp.y = (startY + dy).coerceAtLeast(0)
-                        runCatching { windowManager.updateViewLayout(b, bp) }
+                        runCatching { windowManager.updateViewLayout(container, bp) }
                         return true
                     }
-                    MotionEvent.ACTION_UP -> {
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
                         if (!dragged) {
                             togglePanel()
@@ -280,9 +338,19 @@ class FloatingMonitorService : Service() {
                             val screenWidth = resources.displayMetrics.widthPixels
                             val screenHeight = resources.displayMetrics.heightPixels
                             val currentBubbleSize = bp.width
-                            bp.x = if (bp.x + currentBubbleSize / 2 < screenWidth / 2) dp(8) else (screenWidth - currentBubbleSize - dp(8)).coerceAtLeast(0)
-                            bp.y = bp.y.coerceIn(dp(8), (screenHeight - currentBubbleSize - dp(8)).coerceAtLeast(dp(8)))
-                            runCatching { windowManager.updateViewLayout(b, bp) }
+                            val targetX = if (bp.x + currentBubbleSize / 2 < screenWidth / 2) dp(8) else (screenWidth - currentBubbleSize - dp(8)).coerceAtLeast(0)
+                            val targetY = bp.y.coerceIn(dp(12), (screenHeight - currentBubbleSize - dp(12)).coerceAtLeast(dp(12)))
+                            val fromX = bp.x
+                            bp.y = targetY
+                            ValueAnimator.ofInt(fromX, targetX).apply {
+                                duration = 190L
+                                interpolator = DecelerateInterpolator()
+                                addUpdateListener { animator ->
+                                    bp.x = animator.animatedValue as Int
+                                    if (bubbleAttached) runCatching { windowManager.updateViewLayout(container, bp) }
+                                }
+                                start()
+                            }
                         }
                         scheduleBubbleDim()
                         return true
@@ -291,19 +359,19 @@ class FloatingMonitorService : Service() {
                 return true
             }
         })
-        windowManager.addView(b, bp)
+        windowManager.addView(container, bp)
         bubbleAttached = true
         scheduleBubbleDim()
     }
 
     private fun applyUiPreferences() {
-        val bubbleSize = dp(uiPrefs.getInt("bubble_size_dp", 54).coerceIn(42, 82))
+        val bubbleSize = dp(uiPrefs.getInt("bubble_size_dp", 44).coerceIn(42, 82) + 6)
         bubbleParams?.let { lp ->
             if (lp.width != bubbleSize || lp.height != bubbleSize) {
                 lp.width = bubbleSize
                 lp.height = bubbleSize
                 lp.x = lp.x.coerceIn(dp(8), (resources.displayMetrics.widthPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
-                lp.y = lp.y.coerceIn(dp(8), (resources.displayMetrics.heightPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
+                lp.y = lp.y.coerceIn(dp(12), (resources.displayMetrics.heightPixels - bubbleSize - dp(12)).coerceAtLeast(dp(12)))
                 bubble?.let { view -> if (bubbleAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
             }
         }
@@ -327,12 +395,9 @@ class FloatingMonitorService : Service() {
                     panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
                 }
             }
-            val alpha = (255 * uiPrefs.getFloat("master_opacity", 1f).coerceIn(.55f, 1f)).toInt()
-            panel?.background = GradientDrawable().apply {
-                setColor(Color.argb(alpha, 20, 24, 33))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.argb((alpha * .9f).toInt(), 190, 150, 65))
-            }
+            val alpha = (255 * uiPrefs.getFloat("master_opacity", 0.96f).coerceIn(.55f, 1f)).toInt()
+            val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+            panel?.background = panelGlassBackground(alpha, status.equals("live", true))
         }
     }
 
@@ -342,24 +407,57 @@ class FloatingMonitorService : Service() {
     }
 
     private fun updateBubbleStatus() {
-        val view = bubble as? ImageView ?: return
+        val container = bubble ?: return
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline")
             ?.lowercase(java.util.Locale.ROOT) ?: "offline"
-        val (label, color) = when (status) {
-            "live" -> "LIVE" to Color.rgb(80, 220, 135)
-            "connecting" -> "CONNECTING" to Color.rgb(255, 190, 80)
-            "error", "permission_required" -> "ERROR" to Color.rgb(245, 100, 100)
-            else -> "STANDBY" to Color.rgb(150, 158, 172)
+        val (label, badgeText, ringColor) = when (status) {
+            "live" -> Triple("LIVE", "LIVE", Color.rgb(254, 44, 85))
+            "connecting" -> Triple("CONNECTING", "LINK", Color.rgb(245, 166, 35))
+            "error", "permission_required" -> Triple("ERROR", "ERR", Color.rgb(239, 68, 68))
+            else -> Triple("STANDBY", "IDLE", Color.rgb(100, 116, 139))
         }
-        view.contentDescription = "LIVE monitor — $label"
-        view.background = GradientDrawable().apply {
+        container.contentDescription = "LIVE monitor — $label"
+        container.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.rgb(190, 150, 65))
-            setStroke(dp(3), color)
+            setColor(Color.argb(235, 14, 16, 23))
+            setStroke(dp(2), ringColor)
+        }
+        bubbleBadge?.apply {
+            text = badgeText
+            background = GradientDrawable().apply {
+                setColor(ringColor)
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(14, 16, 23))
+            }
+        }
+        if (status == "live") {
+            if (bubblePulseAnimator == null) {
+                bubblePulseAnimator = ValueAnimator.ofFloat(1f, 1.07f, 1f).apply {
+                    duration = 1400L
+                    repeatCount = ValueAnimator.INFINITE
+                    addUpdateListener { anim ->
+                        val s = anim.animatedValue as Float
+                        bubble?.let {
+                            if (bubbleAttached && !expanded) {
+                                it.scaleX = s
+                                it.scaleY = s
+                            }
+                        }
+                    }
+                    start()
+                }
+            }
+        } else {
+            bubblePulseAnimator?.cancel()
+            bubblePulseAnimator = null
+            container.scaleX = 1f
+            container.scaleY = 1f
         }
     }
 
     private fun hideBubble() {
+        bubblePulseAnimator?.cancel()
+        bubblePulseAnimator = null
         bubble?.let { if (bubbleAttached) runCatching { windowManager.removeView(it) } }
         bubbleAttached = false
         mainHandler.removeCallbacks(bubbleIdleTask)
@@ -368,7 +466,12 @@ class FloatingMonitorService : Service() {
     private fun showBubbleAgain() {
         val view = bubble ?: return
         val lp = bubbleParams ?: return
-        if (!bubbleAttached) runCatching { windowManager.addView(view, lp); bubbleAttached = true; scheduleBubbleDim() }
+        if (!bubbleAttached) runCatching {
+            windowManager.addView(view, lp)
+            bubbleAttached = true
+            updateBubbleStatus()
+            scheduleBubbleDim()
+        }
     }
 
     private fun hideMasterForSubpanel() {
@@ -428,7 +531,7 @@ class FloatingMonitorService : Service() {
                 connection.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
             if (bitmap != null) mainHandler.post {
-                if (bubble === target) target.setImageBitmap(bitmap)
+                if (bubbleAvatar === target) target.setImageBitmap(bitmap)
                 else bitmap.recycle()
             }
         }.apply { name = "GEOZEN-Avatar"; isDaemon = true }.start()
@@ -441,14 +544,11 @@ class FloatingMonitorService : Service() {
             hideBubble()
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = GradientDrawable().apply {
-                    val alpha = (255 * uiPrefs.getFloat("master_opacity", 1f).coerceIn(.55f, 1f)).toInt()
-                    setColor(Color.argb(alpha, 20, 24, 33))
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), Color.argb((alpha * .9f).toInt(), 190, 150, 65))
-                }
-                elevation = dp(12).toFloat()
+                setPadding(dp(11), dp(8), dp(11), dp(8))
+                val alpha = (255 * uiPrefs.getFloat("master_opacity", 0.96f).coerceIn(.55f, 1f)).toInt()
+                val liveNow = (prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline").equals("live", true)
+                background = panelGlassBackground(alpha, liveNow)
+                elevation = dp(18).toFloat()
             }
             panel = content
             panelContent = content
@@ -542,360 +642,500 @@ class FloatingMonitorService : Service() {
         composerInput = null
         feedScrollView = null
         val gold = Color.rgb(226, 190, 111)
-        val muted = Color.rgb(166, 174, 188)
+        val liveRose = Color.rgb(254, 44, 85)
+        val cyan = Color.rgb(37, 244, 238)
+        val emerald = Color.rgb(74, 217, 145)
+        val muted = Color.rgb(152, 162, 179)
+        val cardBg = Color.argb(228, 22, 26, 36)
+        val pillBg = Color.rgb(32, 37, 50)
+        val hairline = Color.argb(34, 255, 255, 255)
         val masterIconSize = uiPrefs.getFloat("master_icon_sp", 12f).coerceIn(10f, 16f)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         lastPanelStatus = status
         val isLive = status.equals("live", true)
+        val isConnecting = status.equals("connecting", true)
+        val currentlyLive = isLive || isConnecting
+        val giftCount = eventHistory.count { it.contains("mengirim", true) || it.contains("gift", true) }
 
-        // Responsive two-row header: title never competes with the five action targets.
+        // TikTok LIVE Mobile-inspired single-bar header with drag handle & pill stats
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(2))
+            setPadding(0, 0, 0, dp(4))
         }
-        val brandRow = LinearLayout(this).apply {
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val dragCluster = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-        }
-        brand.addView(TextView(this).apply {
-            text = "LIVE MONITOR"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        })
-        brand.addView(TextView(this).apply {
-            text = if (isLive) "● LIVE  ·  RELAY " + if (relayConnected) "CONNECTED" else "RECONNECTING" else "● STANDBY"
-            textSize = 8f
-            setTextColor(if (isLive) Color.rgb(104, 224, 153) else muted)
-            letterSpacing = 0.04f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        })
-        brandRow.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        brandRow.addView(TextView(this).apply {
-            text = "♥ ${compactNumber(likeTotal)}   🎁 ${eventHistory.count { it.contains("mengirim", true) }}"
-            textSize = 8f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(muted)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            setPadding(dp(4), 0, 0, 0)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        brandRow.isClickable = true
-        brandRow.contentDescription = if (english) "Drag LIVE monitor panel" else "Geser panel monitor LIVE"
-        brandRow.setOnTouchListener(object : View.OnTouchListener {
-            var downX = 0f
-            var downY = 0f
-            var startX = 0
-            var startY = 0
-            override fun onTouch(v: View, event: MotionEvent): Boolean {
-                val lp = panelParams ?: return false
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = event.rawX
-                        downY = event.rawY
-                        startX = lp.x
-                        startY = lp.y
-                        return true
+            isClickable = true
+            contentDescription = if (english) "Drag LIVE monitor panel" else "Geser panel monitor LIVE"
+            setOnTouchListener(object : View.OnTouchListener {
+                var downX = 0f
+                var downY = 0f
+                var startX = 0
+                var startY = 0
+                override fun onTouch(v: View, event: MotionEvent): Boolean {
+                    val lp = panelParams ?: return false
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = event.rawX; downY = event.rawY; startX = lp.x; startY = lp.y
+                            return true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val maxX = (resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0)
+                            val maxY = (resources.displayMetrics.heightPixels - lp.height - dp(8)).coerceAtLeast(dp(8))
+                            lp.x = (startX + (event.rawX - downX).toInt()).coerceIn(0, maxX)
+                            lp.y = (startY + (event.rawY - downY).toInt()).coerceIn(dp(8), maxY)
+                            panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                            return true
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            uiPrefs.edit()
+                                .putInt("master_panel_x_px", lp.x)
+                                .putInt("master_panel_y_px", lp.y)
+                                .apply()
+                            return true
+                        }
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        val maxX = (resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0)
-                        val maxY = (resources.displayMetrics.heightPixels - lp.height - dp(8)).coerceAtLeast(dp(8))
-                        lp.x = (startX + (event.rawX - downX).toInt()).coerceIn(0, maxX)
-                        lp.y = (startY + (event.rawY - downY).toInt()).coerceIn(dp(8), maxY)
-                        panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
-                        return true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        uiPrefs.edit()
-                            .putInt("master_panel_x_px", lp.x)
-                            .putInt("master_panel_y_px", lp.y)
-                            .apply()
-                        return true
-                    }
+                    return true
                 }
-                return true
+            })
+        }
+        // LIVE pill badge
+        dragCluster.addView(TextView(this).apply {
+            text = when {
+                isLive -> "● LIVE"
+                isConnecting -> "● LINK"
+                else -> "STANDBY"
             }
+            textSize = 9f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            letterSpacing = 0.05f
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = GradientDrawable().apply {
+                setColor(when {
+                    isLive -> liveRose
+                    isConnecting -> Color.rgb(245, 166, 35)
+                    else -> Color.rgb(55, 65, 81)
+                })
+                cornerRadius = dp(12).toFloat()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(6)
         })
-        header.addView(brandRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(32)
-        ))
+        // Inline viewer & like pill chip
+        dragCluster.addView(TextView(this).apply {
+            text = "👁 ${compactNumber(viewerCount.toLong())}   ♥ ${compactNumber(likeTotal)}"
+            textSize = 9f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = roundedBorder(pillBg, hairline, 12)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(4)
+        })
+        topRow.addView(dragCluster, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val headerActions = LinearLayout(this).apply {
+        fun roundIconBtn(symbol: String, tint: Int, desc: String, bg: Int = pillBg, onClick: () -> Unit) = TextView(this).apply {
+            text = symbol
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(tint)
+            contentDescription = desc
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(bg)
+                setStroke(dp(1), hairline)
+            }
+            setOnClickListener { onClick() }
+        }
+        topRow.addView(roundIconBtn("⛶", Color.WHITE, if (english) "Maximize" else "Perbesar") { maximizePanel() },
+            LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(4) })
+        topRow.addView(roundIconBtn("⚙", gold, if (english) "Monitor dashboard" else "Dashboard monitor") { showMonitorDashboard() },
+            LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(4) })
+        topRow.addView(roundIconBtn("×", muted, if (english) "Close panel" else "Tutup panel") { togglePanel() },
+            LinearLayout.LayoutParams(dp(28), dp(28)))
+        header.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
+
+        // Compact status + relay + quick pause/stop bar
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        metaRow.addView(TextView(this).apply {
+            text = (if (relayConnected) "● Relay terhubung" else "● Relay offline") +
+                (if (giftCount > 0) "  ·  🎁 $giftCount" else "")
+            textSize = 8f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(if (relayConnected) emerald else muted)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (currentlyLive) {
+            metaRow.addView(TextView(this).apply {
+                text = "Ⅱ"
+                textSize = 9f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(gold)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = roundedBorder(pillBg, hairline, 10)
+                setOnClickListener { showPauseNotice() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(4)
+            })
+            metaRow.addView(TextView(this).apply {
+                text = if (english) "END" else "STOP"
+                textSize = 8f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = rounded(Color.rgb(220, 53, 69), 10)
+                setOnClickListener { confirmEndLive() }
+            })
+        }
+        header.addView(metaRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        p.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Segmented pill switcher
+        val modeTrack = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-        }
-        listOf(
-            actionText("Ⅱ", gold) { showPauseNotice() },
-            actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() },
-            actionText("⛶", gold) { maximizePanel() },
-            actionText("⚙", gold) { showMonitorDashboard() },
-            actionText("×", muted) { togglePanel() }
-        ).forEach { action ->
-            headerActions.addView(action, LinearLayout.LayoutParams(
-                0, dp(34), 1f
-            ))
-        }
-        header.addView(headerActions, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
-        ))
-        p.addView(header, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        addDivider(p, Color.rgb(57, 64, 78))
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(5))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = roundedBorder(Color.rgb(22, 26, 36), hairline, 14)
         }
         fun modeButton(label: String, selected: Boolean, target: String) = TextView(this).apply {
             text = label
             textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
-            setTextColor(if (selected) Color.rgb(25, 28, 35) else muted)
-            background = rounded(if (selected) gold else Color.rgb(39, 46, 59), dp(8))
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setTextColor(if (selected) Color.rgb(14, 16, 23) else muted)
+            background = if (selected) rounded(Color.WHITE, 11) else null
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             setOnClickListener {
                 monitorPanelTab = target
                 refreshPanel()
             }
         }
-        modeRow.addView(modeButton(if (english) "CHAT & EVENTS" else "CHAT & EVENT", monitorPanelTab == "feed", "feed"),
-            LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
-        modeRow.addView(modeButton(if (english) "QUICK CONTROLS" else "KONTROL CEPAT", monitorPanelTab == "controls", "controls"),
-            LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(5) })
-        p.addView(modeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addDivider(p, Color.rgb(57, 64, 78))
+        modeTrack.addView(modeButton(if (english) "Chat & Events" else "Chat & Event", monitorPanelTab == "feed", "feed"),
+            LinearLayout.LayoutParams(0, dp(29), 1f))
+        modeTrack.addView(modeButton(if (english) "Quick Controls" else "Kontrol Cepat", monitorPanelTab == "controls", "controls"),
+            LinearLayout.LayoutParams(0, dp(29), 1f))
+        p.addView(modeTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(6)
+        })
 
         if (monitorPanelTab == "feed") {
-        // Main upper area: TikTok chat and activity feed. Every event row can be copied.
-        val feedTitle = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        feedTitle.addView(sectionTitle("LIVE CHAT / ACTIVITY FEED"),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        feedTitle.addView(TextView(this).apply {
-            text = if (relayConnected) "● RELAY ONLINE" else "● RELAY OFFLINE"
-            textSize = 8f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (relayConnected) Color.rgb(104, 224, 153) else muted)
-        })
-        p.addView(feedTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val simulationRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(6))
-        }
-        fun simulationButton(label: String, message: String, color: Int) = TextView(this).apply {
-            text = label
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(color)
-            background = rounded(Color.rgb(35, 42, 55), dp(8))
-            setPadding(dp(5), dp(8), dp(5), dp(8))
-            setOnClickListener {
-                eventHistory.addLast("[SIMULASI] $message")
-                while (eventHistory.size > 200) eventHistory.removeFirst()
-                refreshPanel()
+            // Compact simulation chips row
+            val simulationRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(5))
             }
-        }
-        simulationRow.addView(simulationButton("+ GIFT", "Penonton mengirim Rose (uji)", Color.rgb(240, 191, 105)),
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(4) })
-        simulationRow.addView(simulationButton("+ FOLLOW", "Penonton baru mengikuti (uji)", Color.rgb(104, 224, 153)),
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        simulationRow.addView(simulationButton("+ LIKE", "Penonton menyukai LIVE (uji)", Color.rgb(238, 112, 143)),
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4) })
-        p.addView(simulationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val feed = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(3), dp(8), dp(3))
-            background = rounded(Color.rgb(31, 37, 49), 10)
-        }
-        val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 25).coerceIn(5, 25))
-        if (visibleEvents.isEmpty()) {
-            feed.addView(TextView(this).apply {
-                text = when {
-                    !relayConnected -> "Relay Cloudflare belum terhubung. Komentar dan event belum tersedia."
-                    backendListenerState != "connected" -> "Menunggu koneksi Euler Stream untuk akun TikTok ini."
-                    else -> "Monitor aktif. Menunggu komentar dan aktivitas LIVE…"
-                }
-                textSize = 10f; setTextColor(muted); setPadding(0, dp(8), 0, dp(8))
-            })
-        } else {
-            visibleEvents.forEachIndexed { index, event ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(2), 0, dp(2))
-                }
-                val eventIcon = when {
-                    event.contains("mengirim", true) || event.contains("gift", true) -> "🎁"
-                    event.contains("mengikuti", true) || event.contains("follow", true) -> "＋"
-                    event.contains("menyukai", true) || event.contains("like", true) -> "♥"
-                    event.contains("komentar", true) || event.contains("comment", true) -> "▤"
-                    event.contains("membagikan", true) || event.contains("share", true) -> "↗"
-                    else -> "•"
-                }
-                row.addView(TextView(this).apply {
-                    text = eventIcon
-                    textSize = masterIconSize
-                    gravity = Gravity.CENTER
-                    includeFontPadding = false
-                    setTextColor(if (index == 0) gold else muted)
-                }, LinearLayout.LayoutParams(dp((masterIconSize + 7f).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(5)
-                })
-                val displayEvent = event.replace(
-                    Regex(":\\s*(?:💬|🎁|✨|➕|↗|👋|♥|❓)\\s*"),
-                    ": "
-                )
-                val item = TextView(this).apply {
-                    text = displayEvent
-                    textSize = uiPrefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)
-                    setTextColor(if (index == 0) Color.WHITE else muted)
-                    maxLines = 2
-                    includeFontPadding = false
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                }
-                row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(TextView(this).apply {
-                    text = "COPY"; textSize = 8f; typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(gold); setPadding(dp(7), dp(5), dp(2), dp(5))
-                    setOnClickListener { copyToClipboard(event) }
-                })
-                feed.addView(row)
-                if (index < visibleEvents.lastIndex) addDivider(feed, Color.rgb(57, 64, 78))
-            }
-        }
-        val feedScroll = ScrollView(this).apply {
-            isFillViewport = false
-            clipToPadding = false
-            addView(feed, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-        feedScrollView = feedScroll
-        p.addView(feedScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply { bottomMargin = dp(5) })
-        feedScroll.post { feedScroll.scrollTo(0, previousScrollY) }
-
-        // Draft composer only: the current relay has no authorized TikTok host-chat send endpoint.
-        val composer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(5), 0, dp(4))
-        }
-        val input = EditText(this).apply {
-            setText(draft)
-            hint = "Draft komentar saja; belum bisa dikirim…"
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            setHintTextColor(muted)
-            maxLines = 1
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
-            imeOptions = EditorInfo.IME_ACTION_SEND
-            setPadding(dp(10), 0, dp(10), 0)
-            background = rounded(Color.rgb(37, 44, 57), 20)
-        }
-        composer.addView(input, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(7) })
-        composer.addView(TextView(this).apply {
-            text = "SALIN"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(20, 24, 33))
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = rounded(gold, 18)
-            setOnClickListener {
-                if (input.text.isNotBlank()) copyToClipboard(input.text.toString())
-            }
-        })
-        composer.addView(TextView(this).apply {
-            text = "CATAT"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(dp(9), dp(10), dp(9), dp(10))
-            background = rounded(Color.rgb(45, 54, 70), 18)
-            setOnClickListener {
-                val note = input.text.toString().trim()
-                if (note.isNotBlank()) {
-                    eventHistory.addLast("HOST • $note")
+            fun simulationChip(label: String, message: String, fg: Int, bgAlphaColor: Int) = TextView(this).apply {
+                text = label
+                textSize = 8.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(fg)
+                background = roundedBorder(bgAlphaColor, fg and 0x55FFFFFF, 12)
+                setPadding(dp(6), dp(5), dp(6), dp(5))
+                setOnClickListener {
+                    eventHistory.addLast("[SIMULASI] $message")
                     while (eventHistory.size > 200) eventHistory.removeFirst()
-                    input.text.clear()
                     refreshPanel()
                 }
             }
-        })
-        composerInput = input
-        p.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (composerHadFocus) input.requestFocus()
+            simulationRow.addView(simulationChip("+ Gift", "Penonton mengirim Rose (uji)", Color.rgb(255, 210, 122), Color.argb(46, 255, 193, 7)),
+                LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginEnd = dp(4) })
+            simulationRow.addView(simulationChip("+ Follow", "Penonton baru mengikuti (uji)", emerald, Color.argb(42, 74, 217, 145)),
+                LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            simulationRow.addView(simulationChip("+ Like", "Penonton menyukai LIVE (uji)", Color.rgb(255, 118, 152), Color.argb(44, 254, 44, 85)),
+                LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginStart = dp(4) })
+            p.addView(simulationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        addDivider(p, Color.rgb(57, 64, 78))
-        } else {
-            val controlsBody = LinearLayout(this).apply {
+            // TikTok LIVE Mobile-style chat bubble stream
+            val feed = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), dp(4), dp(2), dp(10))
+                setPadding(dp(2), dp(2), dp(2), dp(4))
             }
-            controlsBody.addView(sectionTitle(if (english) "LIVE CONTROL" else "KONTROL LIVE"))
-            val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-            val currentlyLive = currentStatus.equals("live", true) || currentStatus.equals("connecting", true)
-            controlsBody.addView(TextView(this).apply {
-                text = if (currentlyLive) { if (english) "LIVE is running" else "LIVE sedang berjalan" } else { if (english) "Stream offline" else "Siaran offline" }
-                textSize = 10f; typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (currentlyLive) Color.rgb(104, 224, 153) else muted)
-                setPadding(0, 0, 0, dp(6))
+            val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 25).coerceIn(5, 25))
+            if (visibleEvents.isEmpty()) {
+                feed.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(18), dp(12), dp(18))
+                    background = roundedBorder(cardBg, hairline, 14)
+                    addView(TextView(this@FloatingMonitorService).apply {
+                        text = if (english) "No LIVE events yet" else "Belum ada aktivitas LIVE"
+                        textSize = 11f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.CENTER
+                    })
+                    addView(TextView(this@FloatingMonitorService).apply {
+                        text = when {
+                            !relayConnected -> "Relay Cloudflare belum terhubung. Komentar dan event belum tersedia."
+                            backendListenerState != "connected" -> "Menunggu koneksi Euler Stream untuk akun TikTok ini."
+                            else -> "Monitor aktif. Menunggu komentar dan aktivitas LIVE…"
+                        }
+                        textSize = 9.5f
+                        setTextColor(muted)
+                        gravity = Gravity.CENTER
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                })
+            } else {
+                visibleEvents.forEachIndexed { index, event ->
+                    val isGift = event.contains("mengirim", true) || event.contains("gift", true)
+                    val isFollow = event.contains("mengikuti", true) || event.contains("follow", true)
+                    val isLike = event.contains("menyukai", true) || event.contains("like", true)
+                    val isShare = event.contains("membagikan", true) || event.contains("share", true)
+                    val isHost = event.startsWith("HOST •")
+                    val isComment = event.contains("komentar", true) || event.contains("comment", true)
+
+                    val badgeColor = when {
+                        isGift -> Color.rgb(255, 200, 87)
+                        isFollow -> emerald
+                        isLike -> liveRose
+                        isShare -> cyan
+                        isHost -> gold
+                        isComment -> Color.rgb(120, 195, 255)
+                        else -> muted
+                    }
+                    val eventIcon = when {
+                        isGift -> "🎁"
+                        isFollow -> "＋"
+                        isLike -> "♥"
+                        isShare -> "↗"
+                        isHost -> "★"
+                        isComment -> "💬"
+                        else -> "•"
+                    }
+                    val rowBg = when {
+                        isGift -> Color.argb(56, 255, 193, 7)
+                        isFollow -> Color.argb(44, 74, 217, 145)
+                        isHost -> Color.argb(48, 226, 190, 111)
+                        index == 0 -> Color.argb(235, 32, 37, 50)
+                        else -> Color.argb(190, 22, 26, 36)
+                    }
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(8), dp(6), dp(7), dp(6))
+                        background = roundedBorder(rowBg, if (index == 0) badgeColor and 0x77FFFFFF else hairline, 12)
+                    }
+                    row.addView(TextView(this).apply {
+                        text = eventIcon
+                        textSize = (masterIconSize - 1f).coerceAtLeast(9f)
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        setTextColor(badgeColor)
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.argb(42, Color.red(badgeColor), Color.green(badgeColor), Color.blue(badgeColor)))
+                        }
+                    }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(7) })
+                    val displayEvent = event.replace(
+                        Regex(":\\s*(?:💬|🎁|✨|➕|↗|👋|♥|❓)\\s*"),
+                        ": "
+                    )
+                    val item = TextView(this).apply {
+                        text = displayEvent
+                        textSize = uiPrefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)
+                        setTextColor(if (index == 0 || isGift || isHost) Color.WHITE else Color.rgb(220, 226, 236))
+                        maxLines = 2
+                        includeFontPadding = false
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                    row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(TextView(this).apply {
+                        text = if (english) "Copy" else "Salin"
+                        textSize = 8f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(muted)
+                        setPadding(dp(7), dp(4), dp(7), dp(4))
+                        background = rounded(Color.argb(95, 255, 255, 255) and 0x28FFFFFF, 9)
+                        setOnClickListener { copyToClipboard(event) }
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = dp(5)
+                    })
+                    feed.addView(row, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(4) })
+                }
+            }
+            val feedScroll = ScrollView(this).apply {
+                isFillViewport = false
+                isVerticalScrollBarEnabled = false
+                clipToPadding = false
+                addView(feed, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            feedScrollView = feedScroll
+            p.addView(feedScroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ).apply { bottomMargin = dp(5) })
+            feedScroll.post { feedScroll.scrollTo(0, previousScrollY) }
+
+            // Draft composer bar: modern rounded pill
+            val composer = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(3), dp(4), dp(3))
+                background = roundedBorder(Color.rgb(24, 28, 38), hairline, 20)
+            }
+            val input = EditText(this).apply {
+                setText(draft)
+                hint = if (english) "Host note / comment draft…" else "Draft komentar / catatan host…"
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                setHintTextColor(muted)
+                maxLines = 1
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                imeOptions = EditorInfo.IME_ACTION_SEND
+                setPadding(dp(10), 0, dp(6), 0)
+                background = null
+            }
+            composer.addView(input, LinearLayout.LayoutParams(0, dp(34), 1f))
+            composer.addView(TextView(this).apply {
+                text = if (english) "Copy" else "Salin"
+                textSize = 8.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(9), dp(7), dp(9), dp(7))
+                background = rounded(pillBg, 14)
+                setOnClickListener {
+                    if (input.text.isNotBlank()) copyToClipboard(input.text.toString())
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(4)
             })
-            controlsBody.addView(actionText(
-                if (currentlyLive) { if (english) "END LIVE" else "AKHIRI LIVE" } else { if (english) "START LIVE" else "MULAI LIVE" },
-                if (currentlyLive) Color.rgb(238, 120, 120) else gold
-            ) {
-                if (currentlyLive) {
-                    confirmEndLive()
-                } else {
-                    runCatching {
-                        startActivity(
-                            Intent(this, MainActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                .putExtra(MainActivity.EXTRA_OPEN_TAB, "Studio")
-                                .putExtra(MainActivity.EXTRA_START_LIVE, true)
-                        )
-                    }.onFailure { error ->
-                        Toast.makeText(this, "Gagal membuka alur LIVE: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+            composer.addView(TextView(this).apply {
+                text = if (english) "Note" else "Catat"
+                textSize = 8.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(14, 16, 23))
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = rounded(gold, 14)
+                setOnClickListener {
+                    val note = input.text.toString().trim()
+                    if (note.isNotBlank()) {
+                        eventHistory.addLast("HOST • $note")
+                        while (eventHistory.size > 200) eventHistory.removeFirst()
+                        input.text.clear()
+                        refreshPanel()
                     }
                 }
             })
-            addDivider(controlsBody, Color.rgb(57, 64, 78))
-            controlsBody.addView(sectionTitle(if (english) "QUICK AUDIO CONTROLS" else "KONTROL AUDIO CEPAT"))
-            addAudioControl(controlsBody, if (english) "Microphone" else "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-            addAudioControl(controlsBody, if (english) "Game / internal audio" else "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            addAudioControl(controlsBody, if (english) "LIVE music" else "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            composerInput = input
+            p.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+            if (composerHadFocus) input.requestFocus()
+        } else {
+            val controlsBody = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(1), dp(2), dp(1), dp(8))
+            }
+            // LIVE status card with prominent CTA
+            val liveCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(11), dp(9), dp(10), dp(9))
+                background = roundedBorder(
+                    if (currentlyLive) Color.argb(40, 254, 44, 85) else cardBg,
+                    if (currentlyLive) Color.argb(120, 254, 44, 85) else hairline,
+                    14
+                )
+            }
+            val liveMeta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            liveMeta.addView(TextView(this).apply {
+                text = if (currentlyLive) (if (english) "ON AIR" else "SIARAN AKTIF") else (if (english) "STANDBY" else "SIAP SIARAN")
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (currentlyLive) liveRose else Color.WHITE)
+            })
+            liveMeta.addView(TextView(this).apply {
+                text = if (currentlyLive) (if (english) "Broadcast running" else "LIVE sedang berjalan") else (if (english) "Tap to open Go LIVE" else "Ketuk untuk mulai siaran")
+                textSize = 8.5f
+                setTextColor(muted)
+            })
+            liveCard.addView(liveMeta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            liveCard.addView(TextView(this).apply {
+                text = if (currentlyLive) (if (english) "END LIVE" else "AKHIRI") else (if (english) "GO LIVE" else "MULAI")
+                textSize = 9.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (currentlyLive) Color.WHITE else Color.rgb(14, 16, 23))
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+                background = rounded(if (currentlyLive) liveRose else gold, 16)
+                setOnClickListener {
+                    if (currentlyLive) {
+                        confirmEndLive()
+                    } else {
+                        runCatching {
+                            startActivity(
+                                Intent(this@FloatingMonitorService, MainActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    .putExtra(MainActivity.EXTRA_OPEN_TAB, "Studio")
+                                    .putExtra(MainActivity.EXTRA_START_LIVE, true)
+                            )
+                        }.onFailure { error ->
+                            Toast.makeText(this@FloatingMonitorService, "Gagal membuka alur LIVE: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            })
+            controlsBody.addView(liveCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
 
-            addDivider(controlsBody, Color.rgb(57, 64, 78))
+            controlsBody.addView(sectionTitle(if (english) "QUICK AUDIO MIXER" else "MIXER AUDIO CEPAT"))
+            val mixerCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = roundedBorder(cardBg, hairline, 14)
+            }
+            addAudioControl(mixerCard, if (english) "Microphone" else "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(mixerCard, if (english) "Game / internal audio" else "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            addAudioControl(mixerCard, if (english) "LIVE music" else "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            controlsBody.addView(mixerCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+
             controlsBody.addView(sectionTitle(if (english) "MUSIC PLAYER" else "PEMUTAR MUSIK"))
             val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
+            val musicCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = roundedBorder(cardBg, hairline, 14)
+            }
             val nowPlaying = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(9), dp(8), dp(9), dp(8))
-                background = rounded(Color.rgb(31, 37, 49), dp(11))
             }
             val artworkTile = TextView(this).apply {
                 text = "♫"
-                textSize = 25f
+                textSize = 20f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(70, 84, 107), dp(9))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(254, 44, 85), Color.rgb(65, 84, 128))
+                ).apply { cornerRadius = dp(10).toFloat() }
             }
-            nowPlaying.addView(artworkTile, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            nowPlaying.addView(artworkTile, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                 marginEnd = dp(9)
             })
             val trackInfo = LinearLayout(this).apply {
@@ -903,17 +1143,17 @@ class FloatingMonitorService : Service() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val nowPlayingTitle = TextView(this).apply {
-                textSize = 12f
+                textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
-                maxLines = 2
+                maxLines = 1
                 includeFontPadding = false
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val nowPlayingDetails = TextView(this).apply {
-                textSize = 9f
+                textSize = 8.5f
                 setTextColor(muted)
-                setPadding(0, dp(3), 0, 0)
+                setPadding(0, dp(2), 0, 0)
                 maxLines = 1
                 includeFontPadding = false
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -921,47 +1161,41 @@ class FloatingMonitorService : Service() {
             trackInfo.addView(nowPlayingTitle)
             trackInfo.addView(nowPlayingDetails)
             nowPlaying.addView(trackInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            controlsBody.addView(nowPlaying, LinearLayout.LayoutParams(
+            musicCard.addView(nowPlaying, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(6) })
+            ).apply { bottomMargin = dp(8) })
 
             fun issueLocalSongCommand(action: String) {
                 val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
                 val issuedAt = maxOf(System.currentTimeMillis(), commandPrefs.getLong("issued_at", 0L) + 1L)
                 commandPrefs.edit().putString("action", action).putLong("issued_at", issuedAt).apply()
             }
-            fun quickAction(label: String, enabled: Boolean = true, action: () -> Unit) = TextView(this).apply {
+            fun quickAction(label: String, isPrimary: Boolean = false, action: () -> Unit) = TextView(this).apply {
                 text = label
-                textSize = 10f
+                textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(if (enabled) Color.WHITE else muted)
-                background = rounded(Color.rgb(45, 54, 70), dp(9))
-                alpha = if (enabled) 1f else .45f
-                setPadding(dp(5), dp(7), dp(5), dp(7))
-                minHeight = dp(34)
-                setOnClickListener { if (enabled) action() }
+                setTextColor(if (isPrimary) Color.rgb(14, 16, 23) else Color.WHITE)
+                background = if (isPrimary) rounded(gold, 12) else roundedBorder(pillBg, hairline, 12)
+                setPadding(dp(5), dp(6), dp(5), dp(6))
+                minHeight = dp(32)
+                setOnClickListener { action() }
             }
-            val trackSnapshot = runCatching {
-                JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
-                    .optJSONObject("current")?.optString("trackId").orEmpty()
-            }.getOrDefault("")
-            val remoteTrack = trackSnapshot.isNotBlank()
             val musicControls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            val previousButton = quickAction("|◀") {
+            val previousButton = quickAction("⏮") {
                 issueLocalSongCommand("previous")
                 Toast.makeText(this@FloatingMonitorService, "Perintah lagu sebelumnya diteruskan.", Toast.LENGTH_SHORT).show()
             }
-            val playPauseButton = quickAction("PLAY") { }
+            val playPauseButton = quickAction("PUTAR", isPrimary = true) { }
             playPauseButton.setOnClickListener {
                 val currentPlaying = playbackPrefs.getBoolean("playing", false)
                 val currentTitle = playbackPrefs.getString("title", "").orEmpty()
                 if (currentTitle.isNotBlank()) issueLocalSongCommand(if (currentPlaying) "pause" else "resume")
             }
-            val nextButton = quickAction("▶|") {
+            val nextButton = quickAction("⏭") {
                 val currentRemoteTrack = runCatching {
                     JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
                         .optJSONObject("current")?.optString("trackId").orEmpty().isNotBlank()
@@ -975,24 +1209,24 @@ class FloatingMonitorService : Service() {
                     issueLocalSongCommand("skip")
                 }
             }
-            musicControls.addView(previousButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
-            musicControls.addView(playPauseButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-            musicControls.addView(nextButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
-            controlsBody.addView(musicControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            musicControls.addView(previousButton, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(5) })
+            musicControls.addView(playPauseButton, LinearLayout.LayoutParams(0, dp(32), 1.4f).apply { marginEnd = dp(5) })
+            musicControls.addView(nextButton, LinearLayout.LayoutParams(0, dp(32), 1f))
+            musicCard.addView(musicControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            controlsBody.addView(musicCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-            val note = TextView(this).apply {
-                text = "Mikrofon, audio game, dan volume musik mengatur mixer siaran. Kontrol lagu berlaku pada pemutar aktif atau antrean LIVE."
-                textSize = 8f; setTextColor(muted); setPadding(0, dp(6), 0, 0)
-            }
-            controlsBody.addView(note)
             fun updateQuickPlayer() {
                 val title = playbackPrefs.getString("title", "").orEmpty()
                 val artist = playbackPrefs.getString("artist", "").orEmpty()
                 val currentPlaying = playbackPrefs.getBoolean("playing", false)
                 nowPlayingTitle.text = title.ifBlank { if (english) "No active track" else "Belum ada lagu aktif" }
-                nowPlayingDetails.text = if (title.isBlank()) { if (english) "Choose a local file or wait for a LIVE request." else "Pilih file lokal atau tunggu request dari LIVE." }
-                    else artist.ifBlank { if (english) "Unknown artist" else "Artis tidak diketahui" } + if (currentPlaying) { if (english) "  ·  PLAYING" else "  ·  DIPUTAR" } else { if (english) "  ·  PAUSED" else "  ·  DIJEDA" }
-                playPauseButton.text = if (currentPlaying) { if (english) "PAUSE" else "JEDA" } else { if (english) "PLAY" else "PUTAR" }
+                nowPlayingDetails.text = if (title.isBlank()) {
+                    if (english) "Select a track or wait for LIVE request." else "Pilih lagu atau tunggu request LIVE."
+                } else {
+                    artist.ifBlank { if (english) "Unknown artist" else "Artis tidak diketahui" } +
+                        if (currentPlaying) (if (english) " · PLAYING" else " · DIPUTAR") else (if (english) " · PAUSED" else " · DIJEDA")
+                }
+                playPauseButton.text = if (currentPlaying) (if (english) "PAUSE" else "JEDA") else (if (english) "PLAY" else "PUTAR")
                 playPauseButton.alpha = if (title.isBlank()) .45f else 1f
                 previousButton.alpha = if (title.isBlank()) .45f else 1f
                 nextButton.alpha = if (title.isBlank()) .45f else 1f
@@ -1019,35 +1253,38 @@ class FloatingMonitorService : Service() {
             }
             p.addView(controlsScroll, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            ))
+            ).apply { bottomMargin = dp(5) })
         }
 
-        // Bottom strip remains the original five controls: Viewer, Likes, Mixer, Queue, Monitor.
+        // Sleek floating bottom dock bar: Viewer, Likes, Mixer, Queue, Monitor + compact resize grip
+        val dockRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = roundedBorder(Color.rgb(22, 26, 36), hairline, 14)
         }
-        bottom.addView(metricControl("♙", compactNumber(viewerCount.toLong()), "VIEWER", gold) { showViewerDetails() }, bottomCell())
-        bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKES", Color.rgb(238, 112, 143)) { showLikesDetails() }, bottomCell())
+        bottom.addView(metricControl("👁", compactNumber(viewerCount.toLong()), "VIEW", cyan) { showViewerDetails() }, bottomCell())
+        bottom.addView(metricControl("♥", compactNumber(likeTotal), "LIKE", liveRose) { showLikesDetails() }, bottomCell())
         bottom.addView(iconControl("≋", "MIXER", gold) { showAudioMixer() }, bottomCell())
-        bottom.addView(iconControl("♫", "QUEUE", Color.rgb(174, 132, 245)) { showQueuePage() }, bottomCell())
-        bottom.addView(iconControl("▣", "MONITOR", gold) { showMonitorDashboard() }, bottomCell())
-        p.addView(bottom, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(2) })
+        bottom.addView(iconControl("♫", "QUEUE", Color.rgb(192, 132, 252)) { showQueuePage() }, bottomCell())
+        bottom.addView(iconControl("◉", "STATS", emerald) { showMonitorDashboard() }, bottomCell())
+        dockRow.addView(bottom, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(5)
+        })
 
-        // Bottom-right resize grip: panel dimensions are user-controlled and
-        // are not recalculated when the device orientation changes.
         val resizeGrip = TextView(this).apply {
             text = "↘"
-            textSize = 16f
+            textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(gold)
             contentDescription = if (english) "Resize panel" else "Ubah ukuran panel"
-            background = rounded(Color.rgb(39, 46, 59), dp(8))
-            setPadding(dp(5), 0, dp(5), 0)
-            minimumWidth = dp(44)
-            minimumHeight = dp(28)
+            background = roundedBorder(pillBg, hairline, 12)
+            minimumWidth = dp(34)
+            minimumHeight = dp(38)
             isClickable = true
             setOnTouchListener(object : View.OnTouchListener {
                 var downX = 0f
@@ -1058,10 +1295,7 @@ class FloatingMonitorService : Service() {
                     val lp = panelParams ?: return false
                     when (event.action) {
                         MotionEvent.ACTION_DOWN -> {
-                            downX = event.rawX
-                            downY = event.rawY
-                            startWidth = lp.width
-                            startHeight = lp.height
+                            downX = event.rawX; downY = event.rawY; startWidth = lp.width; startHeight = lp.height
                             return true
                         }
                         MotionEvent.ACTION_MOVE -> {
@@ -1080,12 +1314,10 @@ class FloatingMonitorService : Service() {
                 }
             })
         }
-        p.addView(resizeGrip, LinearLayout.LayoutParams(
-            dp(44), dp(28)
-        ).apply {
-            gravity = Gravity.END
-            topMargin = dp(3)
-        })
+        dockRow.addView(resizeGrip, LinearLayout.LayoutParams(dp(34), dp(42)))
+        p.addView(dockRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
     }
 
     private fun bottomCell() = LinearLayout.LayoutParams(
@@ -1099,16 +1331,23 @@ class FloatingMonitorService : Service() {
             setOnClickListener { action() }
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(2), dp(5), dp(2), dp(5))
+            setPadding(dp(2), dp(4), dp(2), dp(4))
             addView(TextView(this@FloatingMonitorService).apply {
-                text = symbol; textSize = 14f; gravity = Gravity.CENTER; setTextColor(color)
+                text = "$symbol $value"
+                textSize = 9.5f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextColor(color)
+                typeface = Typeface.DEFAULT_BOLD
             })
             addView(TextView(this@FloatingMonitorService).apply {
-                text = value; textSize = 10f; gravity = Gravity.CENTER
-                setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
-            })
-            addView(TextView(this@FloatingMonitorService).apply {
-                text = label; textSize = 8f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+                text = label
+                textSize = 7f
+                letterSpacing = 0.05f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextColor(Color.rgb(152, 162, 179))
+                setPadding(0, dp(2), 0, 0)
             })
         }
 
@@ -1133,18 +1372,34 @@ class FloatingMonitorService : Service() {
             monitorRefreshTask?.let(mainHandler::removeCallbacks)
             monitorRefreshTask = null
             root.removeAllViews()
+            val hairline = Color.argb(34, 255, 255, 255)
+            val pillBg = Color.rgb(32, 37, 50)
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(2), 0, dp(8))
+                setPadding(0, dp(2), 0, dp(6))
             }
-            header.addView(actionText("‹", Color.rgb(226, 190, 111)) { navigateBack() })
+            header.addView(TextView(this).apply {
+                text = "‹"
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                contentDescription = "Kembali ke panel utama"
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(pillBg)
+                    setStroke(dp(1), hairline)
+                }
+                setOnClickListener { navigateBack() }
+            }, LinearLayout.LayoutParams(dp(30), dp(30)))
             val titleHandle = TextView(this).apply {
                 text = title
-                textSize = 13f
-                typeface = Typeface.DEFAULT_BOLD
+                textSize = 11.5f
+                letterSpacing = 0.05f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 setTextColor(Color.WHITE)
-                setPadding(dp(10), dp(8), 0, dp(8))
+                setPadding(dp(10), dp(6), 0, dp(6))
                 isClickable = true
                 contentDescription = if (getSharedPreferences("geozen_setup", Context.MODE_PRIVATE).getString("language", "id") == "en") "Drag panel" else "Geser panel"
                 setOnTouchListener(object : View.OnTouchListener {
@@ -1180,9 +1435,22 @@ class FloatingMonitorService : Service() {
                 })
             }
             header.addView(titleHandle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            header.addView(actionText("×", Color.LTGRAY) { navigateBack() })
+            header.addView(TextView(this).apply {
+                text = "×"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(152, 162, 179))
+                contentDescription = "Tutup panel"
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(pillBg)
+                    setStroke(dp(1), hairline)
+                }
+                setOnClickListener { navigateBack() }
+            }, LinearLayout.LayoutParams(dp(30), dp(30)))
             root.addView(header)
-            addDivider(root, Color.rgb(57, 64, 78))
+            addDivider(root, Color.argb(28, 255, 255, 255))
             val scroll = ScrollView(this)
             val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1195,12 +1463,12 @@ class FloatingMonitorService : Service() {
             ))
             val resizeGrip = TextView(this).apply {
                 text = "↘"
-                textSize = 16f
+                textSize = 14f
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(226, 190, 111))
-                background = rounded(Color.rgb(39, 46, 59), dp(8))
+                background = roundedBorder(pillBg, hairline, 12)
                 contentDescription = if (getSharedPreferences("geozen_setup", Context.MODE_PRIVATE).getString("language", "id") == "en") "Resize panel" else "Ubah ukuran panel"
-                minimumWidth = dp(44)
+                minimumWidth = dp(38)
                 minimumHeight = dp(28)
                 setOnTouchListener(object : View.OnTouchListener {
                     var downX = 0f
@@ -1261,50 +1529,65 @@ class FloatingMonitorService : Service() {
 
     private fun showViewerDetails() {
         openSubpage("viewer", "VIEWER") { body ->
-            body.addView(TextView(this).apply {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBorder(Color.argb(228, 22, 26, 36), Color.argb(34, 255, 255, 255), 14)
+            }
+            card.addView(TextView(this).apply {
                 text = "PENONTON SAAT INI"
-                textSize = 10f; setTextColor(Color.rgb(166, 174, 188))
+                textSize = 9f; letterSpacing = 0.08f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(37, 244, 238))
             })
-            body.addView(TextView(this).apply {
-                text = viewerCount.toString()
-                textSize = 34f; typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE); setPadding(0, 0, 0, dp(8))
+            card.addView(TextView(this).apply {
+                text = compactNumber(viewerCount.toLong())
+                textSize = 32f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE); setPadding(0, dp(2), 0, dp(4))
             })
-            body.addView(TextView(this).apply {
-                text = "Daftar semua akun yang sedang menonton tidak disediakan oleh relay yang terhubung. Data berikut hanya akun yang baru bergabung."
-                textSize = 10f; setTextColor(Color.rgb(166, 174, 188))
+            card.addView(TextView(this).apply {
+                text = "Daftar lengkap semua penonton tidak disediakan relay. Di bawah ini akun yang baru bergabung."
+                textSize = 9.5f; setTextColor(Color.rgb(152, 162, 179))
             })
+            body.addView(card, matchWrap())
             body.addView(sectionTitle("BARU BERGABUNG"))
             if (recentJoiners.isEmpty()) {
-                body.addView(TextView(this).apply { text = "Belum ada event bergabung."; setTextColor(Color.LTGRAY); textSize = 11f })
+                body.addView(TextView(this).apply { text = "Belum ada event bergabung."; setTextColor(Color.rgb(152, 162, 179)); textSize = 10.5f; setPadding(dp(4), dp(4), dp(4), dp(4)) })
             } else recentJoiners.toList().asReversed().forEachIndexed { index, name ->
                 body.addView(TextView(this).apply {
-                    text = "${index + 1}. $name"; textSize = 12f
-                    setTextColor(Color.WHITE); setPadding(0, dp(5), 0, dp(5))
-                })
+                    text = "${index + 1}. $name"; textSize = 11f
+                    setTextColor(Color.WHITE); setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = roundedBorder(Color.argb(210, 22, 26, 36), Color.argb(24, 255, 255, 255), 10)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
             }
         }
     }
 
     private fun showLikesDetails() {
         openSubpage("likes", "LIKES & TOP LIKERS") { body ->
-            body.addView(TextView(this).apply {
-                text = "TOTAL LIKES"; textSize = 10f
-                setTextColor(Color.rgb(166, 174, 188))
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBorder(Color.argb(228, 22, 26, 36), Color.argb(34, 255, 255, 255), 14)
+            }
+            card.addView(TextView(this).apply {
+                text = "TOTAL LIKES"; textSize = 9f; letterSpacing = 0.08f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(254, 44, 85))
             })
-            body.addView(TextView(this).apply {
-                text = compactNumber(likeTotal); textSize = 34f
+            card.addView(TextView(this).apply {
+                text = compactNumber(likeTotal); textSize = 32f
                 typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
             })
+            body.addView(card, matchWrap())
             body.addView(sectionTitle("TOP LIKERS · SESI RELAY INI"))
             if (topLikers.isEmpty()) body.addView(TextView(this).apply {
                 text = "Belum ada data kontribusi like per akun."
-                textSize = 11f; setTextColor(Color.LTGRAY)
+                textSize = 10.5f; setTextColor(Color.rgb(152, 162, 179)); setPadding(dp(4), dp(4), dp(4), dp(4))
             }) else topLikers.entries.sortedByDescending { it.value }.take(20).forEachIndexed { index, entry ->
                 body.addView(TextView(this).apply {
                     text = "${index + 1}. ${entry.key}  ·  ${compactNumber(entry.value)} likes"
-                    textSize = 12f; setTextColor(Color.WHITE); setPadding(0, dp(5), 0, dp(5))
-                })
+                    textSize = 11f; setTextColor(Color.WHITE); setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = roundedBorder(Color.argb(210, 22, 26, 36), Color.argb(24, 255, 255, 255), 10)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
             }
         }
     }
@@ -1314,16 +1597,22 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isClickable = true
-            setPadding(dp(2), dp(5), dp(2), dp(5))
+            isFocusable = true
+            setPadding(dp(2), dp(4), dp(2), dp(4))
             addView(TextView(this@FloatingMonitorService).apply {
-                text = symbol; textSize = 15f; gravity = Gravity.CENTER; setTextColor(color)
+                text = symbol; textSize = 13f; gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(color)
             })
             addView(TextView(this@FloatingMonitorService).apply {
-                text = label; textSize = 8f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+                text = label; textSize = 7f; letterSpacing = 0.05f; gravity = Gravity.CENTER; includeFontPadding = false
+                setTextColor(Color.rgb(152, 162, 179))
+                setPadding(0, dp(2), 0, 0)
             })
-            setOnClickListener { action(); animate().scaleX(0.94f).scaleY(0.94f).setDuration(75).withEndAction {
-                animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-            }.start() }
+            setOnClickListener {
+                action()
+                animate().scaleX(0.92f).scaleY(0.92f).setDuration(75).withEndAction {
+                    animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                }.start()
+            }
         }
 
     private fun copyToClipboard(value: String) {
@@ -1335,13 +1624,19 @@ class FloatingMonitorService : Service() {
     private fun showAudioMixer() {
         audioMixerSync.clear()
         openSubpage("mixer", "AUDIO MIXER") { body ->
-            addAudioControl(body, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-            addAudioControl(body, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            addAudioControl(body, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
-            addAudioControl(body, "Musik monitor / headphone", "music_monitor", LiveBroadcastService.KEY_MUSIC_VOLUME)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(8), dp(11), dp(8))
+                background = roundedBorder(Color.argb(228, 22, 26, 36), Color.argb(34, 255, 255, 255), 14)
+            }
+            addAudioControl(card, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(card, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            addAudioControl(card, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            addAudioControl(card, "Musik monitor / headphone", "music_monitor", LiveBroadcastService.KEY_MUSIC_VOLUME)
+            body.addView(card, matchWrap())
             body.addView(TextView(this).apply {
-                text = "Mixer monitor dan tab Pengaturan memakai preferensi yang sama. Musik LIVE mengatur level yang dikirim ke siaran; musik monitor hanya mengatur volume lokal."
-                textSize = 10f; setTextColor(Color.rgb(166, 174, 188)); setPadding(0, dp(10), 0, 0)
+                text = "Mixer monitor dan tab Pengaturan memakai preferensi yang sama. Musik LIVE mengatur level ke siaran; musik monitor mengatur volume lokal."
+                textSize = 9.5f; setTextColor(Color.rgb(152, 162, 179)); setPadding(dp(4), dp(6), dp(4), 0)
             })
             val sync = object : Runnable {
                 override fun run() {
@@ -1537,9 +1832,16 @@ class FloatingMonitorService : Service() {
     }
     private fun showMonitorDashboard() {
         openSubpage("monitor", "LIVE TECHNICAL MONITOR") { body ->
+            val cardBg = Color.argb(228, 22, 26, 36)
+            val hairline = Color.argb(34, 255, 255, 255)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(8), dp(11), dp(8))
+                background = roundedBorder(cardBg, hairline, 14)
+            }
             fun metric(): TextView = TextView(this).apply {
-                textSize = 11f; setTextColor(Color.WHITE); setPadding(0, dp(6), 0, dp(6))
-                body.addView(this)
+                textSize = 10.5f; setTextColor(Color.WHITE); setPadding(0, dp(5), 0, dp(5))
+                card.addView(this)
             }
             val statusView = metric()
             val durationView = metric()
@@ -1548,8 +1850,25 @@ class FloatingMonitorService : Service() {
             val listenerView = metric()
             val viewerView = metric()
             val likesView = metric()
-            val warningView = metric().apply { setTextColor(Color.rgb(238, 150, 110)) }
-            val eventView = metric()
+            body.addView(card, matchWrap())
+
+            val warningCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(9), dp(11), dp(9))
+                background = roundedBorder(Color.argb(42, 245, 166, 35), Color.argb(110, 245, 166, 35), 12)
+            }
+            val warningView = TextView(this).apply {
+                textSize = 10f; setTextColor(Color.rgb(255, 210, 122))
+            }
+            warningCard.addView(warningView)
+            body.addView(warningCard, matchWrap())
+
+            val eventView = TextView(this).apply {
+                textSize = 10f; setTextColor(Color.rgb(152, 162, 179))
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+            }
+            body.addView(eventView)
+
             val refresh = object : Runnable {
                 override fun run() {
                     if (!expanded || activeSubpage != "monitor") return
@@ -1566,6 +1885,7 @@ class FloatingMonitorService : Service() {
                     durationView.text = "Durasi LIVE: $duration"
                     bitrateView.text = "Bitrate encoder: $bitrateText"
                     relayView.text = "Event relay: ${if (relayIsConnected) "TERHUBUNG" else "TERPUTUS"}"
+                    relayView.setTextColor(if (relayIsConnected) Color.rgb(74, 217, 145) else Color.rgb(254, 44, 85))
                     listenerView.text = "Euler Stream: $backendListenerState"
                     viewerView.text = "Penonton (snapshot): $viewerCount"
                     likesView.text = "Total likes: ${compactNumber(likeTotal)}"
@@ -1574,7 +1894,7 @@ class FloatingMonitorService : Service() {
                     if (!relayIsConnected) warnings.add("Event relay belum tersambung.")
                     if (backendListenerState == "account_unlinked") warnings.add("Akun TikTok belum ditautkan ke relay.")
                     if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("Euler Stream berstatus $backendListenerState.")
-                    warningView.text = if (warnings.isEmpty()) "Peringatan: tidak ada peringatan terdeteksi." else "Peringatan:\\n• " + warnings.joinToString("\\n• ")
+                    warningView.text = if (warnings.isEmpty()) "✓ Tidak ada peringatan terdeteksi." else "Peringatan:\n• " + warnings.joinToString("\n• ")
                     eventView.text = "Aktivitas terakhir: $latestEvent"
                     mainHandler.postDelayed(this, 1000L)
                 }
@@ -1587,15 +1907,22 @@ class FloatingMonitorService : Service() {
     private fun rounded(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
 
+    private fun roundedBorder(color: Int, strokeColor: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), strokeColor)
+        }
+
     private fun subpageActionButton(label: String, color: Int = Color.rgb(224, 177, 90), action: () -> Unit) =
         TextView(this).apply {
             text = label
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(20, 24, 33))
+            setTextColor(if (Color.red(color) > 190 && Color.green(color) < 120) Color.WHITE else Color.rgb(14, 16, 23))
             setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = rounded(color, 10)
+            background = rounded(color, 14)
             setOnClickListener { action() }
         }
 
@@ -1678,28 +2005,48 @@ class FloatingMonitorService : Service() {
     }
 
     private fun addAudioControl(parent: LinearLayout, title: String, target: String, preferenceKey: String) {
+        val gold = Color.rgb(226, 190, 111)
+        val liveRose = Color.rgb(254, 44, 85)
+        val accentTint = if (target == "music_live") Color.rgb(192, 132, 252) else gold
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(2), 0, dp(2))
+            setPadding(0, dp(3), 0, dp(3))
         }
         val defaultLevel = when (target) {
             "music_monitor" -> 0.45f
             "music_live" -> 0.75f
             else -> 0.8f
         }
+        val initialPct = (prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f) * 100).toInt().coerceIn(0, 100)
         val valueLabel = TextView(this).apply {
-            textSize = 9f
-            setTextColor(Color.LTGRAY)
-            text = "$title: ${(prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f) * 100).toInt()}%"
+            textSize = 9.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            text = "$title  ·  $initialPct%"
         }
         var muteButton: TextView? = null
+        fun styleMute(progress: Int) {
+            val mutedNow = progress == 0
+            muteButton?.apply {
+                text = if (mutedNow) "UNMUTE" else "MUTE"
+                setTextColor(if (mutedNow) liveRose else gold)
+                background = roundedBorder(
+                    if (mutedNow) Color.argb(46, 254, 44, 85) else Color.rgb(32, 37, 50),
+                    if (mutedNow) Color.argb(120, 254, 44, 85) else Color.argb(38, 255, 255, 255),
+                    10
+                )
+            }
+        }
         val slider = SeekBar(this).apply {
             max = 100
-            progress = (prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f) * 100).toInt().coerceIn(0, 100)
+            progress = initialPct
+            progressTintList = ColorStateList.valueOf(accentTint)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.argb(65, 255, 255, 255))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) valueLabel.text = "$title: $progress%"
-                    muteButton?.text = if (progress == 0) "NYALAKAN" else "MUTE"
+                    if (fromUser) valueLabel.text = "$title  ·  $progress%"
+                    styleMute(progress)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -1714,26 +2061,26 @@ class FloatingMonitorService : Service() {
         }
         header.addView(valueLabel, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         val mute = TextView(this).apply {
-            text = if (slider.progress == 0) "NYALAKAN" else "MUTE"
-            textSize = 9f
-            setTextColor(Color.rgb(226, 190, 111))
-            setPadding(dp(6), dp(3), dp(2), dp(3))
+            textSize = 7.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), dp(3), dp(8), dp(3))
             setOnClickListener {
                 val next = if (slider.progress == 0) 100 else 0
                 slider.progress = next
-                valueLabel.text = "$title: $next%"
-                text = if (next == 0) "NYALAKAN" else "MUTE"
+                valueLabel.text = "$title  ·  $next%"
+                styleMute(next)
                 applyAudioLevel(target, preferenceKey, next / 100f)
             }
         }
         muteButton = mute
+        styleMute(initialPct)
         audioMixerSync[target] = {
             val current = prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f)
             if (!slider.isPressed) {
                 val percent = (current * 100f).toInt().coerceIn(0, 100)
                 if (slider.progress != percent) slider.progress = percent
-                valueLabel.text = "$title: $percent%"
-                mute.text = if (percent == 0) "NYALAKAN" else "MUTE"
+                valueLabel.text = "$title  ·  $percent%"
+                styleMute(percent)
             }
         }
         header.addView(mute)
@@ -2134,26 +2481,32 @@ class FloatingMonitorService : Service() {
         val popupBgAlpha = (255 * uiPrefs.getFloat("popup_background_alpha", .94f).coerceIn(.35f, 1f)).toInt()
         val popupWidth = uiPrefs.getInt("popup_width_dp", 230).coerceIn(160, 340)
         val popupTextSize = uiPrefs.getFloat("popup_text_sp", 11f).coerceIn(9f, 18f)
+        val accentBorder = when (eventType.lowercase()) {
+            "gift", "gift_combo" -> Color.argb(popupBgAlpha, 255, 200, 87)
+            "follow" -> Color.argb(popupBgAlpha, 74, 217, 145)
+            "like" -> Color.argb(popupBgAlpha, 254, 44, 85)
+            else -> Color.argb(popupBgAlpha, 37, 244, 238)
+        }
         val current = eventPopup
         if (current == null) {
             val view = TextView(this).apply {
                 this.text = text
                 textSize = popupTextSize
                 setTextColor(Color.WHITE)
-                setPadding(dp(14), dp(11), dp(14), dp(11))
+                setPadding(dp(13), dp(9), dp(13), dp(9))
                 maxLines = 3
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 background = GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
                     intArrayOf(
-                        Color.argb(popupBgAlpha, 43, 50, 66),
-                        Color.argb(popupBgAlpha, 20, 25, 36)
+                        Color.argb(popupBgAlpha, 26, 30, 42),
+                        Color.argb(popupBgAlpha, 14, 16, 23)
                     )
                 ).apply {
-                    cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), Color.argb(popupBgAlpha, 226, 190, 111))
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), accentBorder)
                 }
-                elevation = dp(14).toFloat()
+                elevation = dp(16).toFloat()
                 alpha = 0f
                 translationX = dp(16).toFloat()
             }
@@ -2169,6 +2522,16 @@ class FloatingMonitorService : Service() {
                 .onFailure { eventPopup = null }
         } else {
             current.text = text
+            current.background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.argb(popupBgAlpha, 26, 30, 42),
+                    Color.argb(popupBgAlpha, 14, 16, 23)
+                )
+            ).apply {
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), accentBorder)
+            }
             current.animate().cancel()
             current.alpha = 1f
             current.translationX = 0f
@@ -2193,6 +2556,8 @@ class FloatingMonitorService : Service() {
     private fun hideMonitorUi() {
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.removeCallbacks(bubbleIdleTask)
+        bubblePulseAnimator?.cancel()
+        bubblePulseAnimator = null
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = null
         monitorRefreshTask?.let(mainHandler::removeCallbacks)
@@ -2206,6 +2571,8 @@ class FloatingMonitorService : Service() {
         panel = null
         panelContent = null
         bubble = null
+        bubbleAvatar = null
+        bubbleBadge = null
         expanded = false
         // Deliberately preserve relaySocket, listener heartbeat, and backend session.
     }
@@ -2213,6 +2580,8 @@ class FloatingMonitorService : Service() {
     private fun removeViews() {
         mainHandler.removeCallbacks(refreshTask)
         mainHandler.removeCallbacks(bubbleIdleTask)
+        bubblePulseAnimator?.cancel()
+        bubblePulseAnimator = null
         relayReconnectTask?.let(mainHandler::removeCallbacks)
         relayReconnectTask = null
         relayConnected = false
@@ -2227,7 +2596,7 @@ class FloatingMonitorService : Service() {
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
         panelAttached = false; bubbleAttached = false
-        panel = null; panelContent = null; bubble = null; expanded = false
+        panel = null; panelContent = null; bubble = null; bubbleAvatar = null; bubbleBadge = null; expanded = false
         listenerHeartbeatTask?.let(mainHandler::removeCallbacks)
         listenerHeartbeatTask = null
         backendAttachRetryTask?.let(mainHandler::removeCallbacks)

@@ -1,246 +1,194 @@
 package com.geozen.live
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
+import com.geozen.live.ui.components.GeozenCard
+import com.geozen.live.ui.components.GeozenStatusPill
+import com.geozen.live.ui.theme.GeozenMonoFont
+import com.geozen.live.ui.theme.GeozenTheme
+import com.geozen.live.ui.theme.LocalGeozenPalette
 
-private var HomePanel by mutableStateOf(Color(0xFF171E2A))
-private var HomeAccent by mutableStateOf(Color(0xFFE0B15A))
-private var HomeMuted by mutableStateOf(Color(0xFF929DB0))
-private var HomeText by mutableStateOf(Color.White)
-
-data class OverlayPreviewItem(val type: String, val x: Float, val y: Float, val width: Float, val height: Float, val detail: String, val textColor: String, val textSize: Float, val bold: Boolean, val visible: Boolean = true, val musicStyle: String = "Modern", val musicAccentColor: String = "#D8AA55", val musicShowCover: Boolean = true, val musicShowTitle: Boolean = true, val musicShowArtist: Boolean = true, val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = true)
+data class OverlayPreviewItem(
+    val type: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val detail: String,
+    val textColor: String,
+    val textSize: Float,
+    val bold: Boolean,
+    val visible: Boolean = true,
+    val musicStyle: String = "Modern",
+    val musicAccentColor: String = "#D8AA55",
+    val musicShowCover: Boolean = true,
+    val musicShowTitle: Boolean = true,
+    val musicShowArtist: Boolean = true,
+    val musicShowRequester: Boolean = true,
+    val musicShowProgress: Boolean = true,
+    val scale: Float = 1f,
+    val rotation: Float = 0f,
+    val opacity: Float = 1f,
+    val fontFamily: String = "Default",
+    val textAlignment: String = "Kiri",
+    val textBold: Boolean = bold,
+    val marqueeSeparator: String = " • ",
+    val scrollSpeed: Float = 35f,
+    val scrollDirection: String = "Kiri ke kanan",
+    val imageFit: String = "Fit",
+    val webTransparentBackground: Boolean = true,
+    val borderColor: String = "#E0B15A",
+    val borderWidth: Float = 0f,
+    val cornerRadius: Float = 0f,
+    val backgroundColor: String = "#101827",
+    val gradientEndColor: String = "#26364D",
+    val musicBgOpacity: Float = 0.92f,
+    val musicCornerRadius: Float = 16f,
+    val musicShowBadge: Boolean = true,
+    val musicShowTime: Boolean = false,
+    val musicShowEq: Boolean = true,
+    val alertMessageTemplate: String = "{username} • {event}",
+    val eventGift: Boolean = true,
+    val eventFollow: Boolean = true,
+    val showCapturePreview: Boolean = true
+)
 
 @Composable
-private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Boolean, language: String, testEvent: String) {
-    BoxWithConstraints(
-        Modifier.fillMaxSize().clipToBounds()
-            .background(Brush.verticalGradient(listOf(Color(0xFF17283A), Color(0xFF0B1320), Color(0xFF111C2B))))
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val horizon = size.height * .68f
-            val far = Path().apply {
-                moveTo(0f, horizon); lineTo(size.width * .18f, size.height * .36f)
-                lineTo(size.width * .31f, size.height * .60f); lineTo(size.width * .48f, size.height * .29f)
-                lineTo(size.width * .66f, size.height * .58f); lineTo(size.width * .82f, size.height * .38f)
-                lineTo(size.width, size.height * .60f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
-            }
-            drawPath(far, Color(0xFF263E50))
-            val near = Path().apply {
-                moveTo(0f, size.height * .77f); lineTo(size.width * .20f, size.height * .57f)
-                lineTo(size.width * .38f, size.height * .76f); lineTo(size.width * .60f, size.height * .49f)
-                lineTo(size.width * .78f, size.height * .75f); lineTo(size.width, size.height * .58f)
-                lineTo(size.width, size.height); lineTo(0f, size.height); close()
-            }
-            drawPath(near, Color(0xFF172D39))
-            val grid = Color(0xFF8BA7B8).copy(alpha = .13f)
-            for (i in 1..5) {
-                val x = size.width * i / 6f
-                drawLine(grid, Offset(x, horizon), Offset(size.width / 2f + (x - size.width / 2f) * 1.35f, size.height), 1f)
-            }
-            for (i in 1..3) {
-                val y = horizon + (size.height - horizon) * i / 4f
-                drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
-            }
-            val crosshair = Color(0xFFE0B15A).copy(alpha = .55f)
-            drawLine(crosshair, Offset(size.width * .5f - 8f, size.height * .54f), Offset(size.width * .5f + 8f, size.height * .54f), 1.5f)
-            drawLine(crosshair, Offset(size.width * .5f, size.height * .54f - 8f), Offset(size.width * .5f, size.height * .54f + 8f), 1.5f)
-        }
-        val isPortraitCanvas = maxHeight > maxWidth
-        val canvasRatioLabel = if (isPortraitCanvas) "9:16" else "16:9"
-        Surface(
-            color = Color(0xCC0A111C), shape = RoundedCornerShape(7.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55E0B15A)),
-            modifier = Modifier.align(Alignment.TopStart).padding(9.dp)
+private fun HomeOutputPreview(
+    layers: List<OverlayPreviewItem>,
+    canvasWidthPx: Int,
+    canvasHeightPx: Int,
+    captureBitmap: android.graphics.Bitmap?,
+    captureReady: Boolean,
+    language: String,
+    testEvent: String,
+    liveMusicTitle: String,
+    liveMusicArtist: String,
+    liveMusicPlaying: Boolean,
+    liveMusicPositionMs: Long,
+    liveMusicDurationMs: Long
+) {
+    val palette = LocalGeozenPalette.current
+    val isEnglish = language == "en"
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        GeozenScenePreview(
+            layers = layers,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            accentColor = palette.accent,
+            captureBitmap = captureBitmap,
+            captureReady = captureReady,
+            english = isEnglish,
+            testEvent = testEvent,
+            liveMusicTitle = liveMusicTitle,
+            liveMusicArtist = liveMusicArtist,
+            liveMusicPlaying = liveMusicPlaying,
+            liveMusicPositionMs = liveMusicPositionMs,
+            liveMusicDurationMs = liveMusicDurationMs,
+            compact = false,
+            showEmptyLabel = true
+        )
+
+        Row(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC070B12))))
+                .padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.ScreenShare, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(5.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    if (language == "en") if (isPortraitCanvas) "PORTRAIT OUTPUT" else "LANDSCAPE OUTPUT"
-                    else if (isPortraitCanvas) "OUTPUT POTRET" else "OUTPUT LANDSCAPE",
-                    color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold
+                    if (isEnglish) "OUTPUT PREVIEW" else "PREVIEW OUTPUT",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontFamily = GeozenMonoFont,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    when {
+                        captureBitmap != null -> if (isEnglish) "Live screen feed active" else "Layar langsung aktif"
+                        captureReady -> if (isEnglish) "Capture permission ready" else "Izin capture siap"
+                        else -> if (isEnglish) "Showing installed overlays" else "Menampilkan overlay terpasang"
+                    },
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 7.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-        Surface(
-            color = Color(0xCC0A111C), shape = RoundedCornerShape(7.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .13f)),
-            modifier = Modifier.align(Alignment.TopEnd).padding(9.dp)
-        ) {
-            Text(canvasRatioLabel, color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-        }
-        layers.filter { it.visible && it.type !in listOf("Screen Capture", "Game Capture") }.forEach { layer ->
-            val layerWidth = (maxWidth * layer.width.coerceIn(.06f, 1f)).coerceIn(34.dp, maxWidth)
-            val layerHeight = (maxHeight * layer.height.coerceIn(.04f, 1f)).coerceIn(18.dp, maxHeight)
-            val x = (maxWidth * layer.x.coerceIn(0f, 1f)).coerceIn(0.dp, (maxWidth - layerWidth).coerceAtLeast(0.dp))
-            val y = (maxHeight * layer.y.coerceIn(0f, 1f)).coerceIn(0.dp, (maxHeight - layerHeight).coerceAtLeast(0.dp))
-            val textColor = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White)
-            Box(
-                Modifier.offset(x, y).width(layerWidth).height(layerHeight).clip(RoundedCornerShape(6.dp))
-                    .background(when (layer.type) {
-                        "Shape / Panel" -> Color(0xDD172434)
-                        "LIVE Alert" -> Color(0xDD101A28)
-                        "Music Widget" -> Color(0xDD111C2A)
-                        else -> Color(0xAA0A111C)
-                    }).padding(horizontal = 5.dp, vertical = 3.dp),
-                contentAlignment = Alignment.CenterStart
+            Surface(
+                color = Color(0xCC0A111C),
+                shape = RoundedCornerShape(6.dp),
+                border = BorderStroke(0.75.dp, palette.accent.copy(alpha = 0.45f))
             ) {
-                when (layer.type) {
-                    "Text", "Running Text" -> {
-                        val content = layer.detail.ifBlank { if (layer.type == "Running Text") "LIVE • FOLLOW • GIFT" else "Teks overlay" }
-                        val estimatedFit = if (content.isNotBlank()) layerWidth.value / (content.length.coerceAtLeast(1) * .55f) else layer.textSize
-                        val fittedSize = minOf(
-                            layer.textSize.coerceIn(8f, 96f),
-                            (layerHeight.value * .58f).coerceAtLeast(8f),
-                            estimatedFit.coerceAtLeast(8f)
-                        )
-                        Text(
-                            content,
-                            color = textColor, fontSize = fittedSize.sp,
-                            fontWeight = if (layer.bold) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = if (layer.type == "Running Text") 1 else 5,
-                            softWrap = layer.type != "Running Text",
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
-                    "LIVE Alert" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Notifications, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(testEvent.ifBlank { "LIVE EVENT PREVIEW" }, color = Color.White, fontSize = 8.sp, maxLines = 2)
-                    }
-                    "Music Widget" -> {
-                        val widgetAccent = runCatching { Color(android.graphics.Color.parseColor(layer.musicAccentColor)) }.getOrDefault(Color(0xFFD8AA55))
-                        Row(
-                            Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFF202B3B), Color(0xFF101824))))
-                                .padding(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (layer.musicShowCover) {
-                                Box(
-                                    Modifier.fillMaxHeight(.76f).aspectRatio(1f)
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(Brush.linearGradient(listOf(widgetAccent, Color(0xFF293A50)))),
-                                    contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.fillMaxSize(.54f)) }
-                                Spacer(Modifier.width(7.dp))
-                            }
-                            Column(
-                                Modifier.weight(1f).fillMaxHeight(),
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(if (language == "en") "NOW PLAYING" else "SEDANG DIPUTAR", color = widgetAccent, fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                if (layer.musicShowTitle) Text(
-                                    layer.detail.ifBlank { "Midnight City" }, color = Color.White,
-                                    fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                if (layer.musicShowArtist) Text(
-                                    "M83 • Hurry Up, We're Dreaming", color = Color.White.copy(alpha = .72f),
-                                    fontSize = 7.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                if (layer.musicShowRequester) Text(
-                                    if (language == "en") "Requested by @viewer" else "Diminta oleh @viewer", color = widgetAccent,
-                                    fontSize = 6.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                if (layer.musicShowProgress) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = .2f), RoundedCornerShape(3.dp))) {
-                                        Box(Modifier.fillMaxWidth(.42f).fillMaxHeight().background(widgetAccent, RoundedCornerShape(3.dp)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    "Browser Source" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Language, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("WEB SOURCE", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                    }
-                    "Camera" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Videocam, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("CAMERA", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                    }
-                    "Image / Logo" -> Icon(Icons.Default.Image, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
-                    else -> Text(layer.type.uppercase(), color = Color.White, fontSize = 7.sp, maxLines = 1)
-                }
+                Text(
+                    if (isEnglish) "Tap to edit" else "Ketuk edit",
+                    color = palette.accent,
+                    fontFamily = GeozenMonoFont,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                )
             }
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (language == "en") "OUTPUT PREVIEW" else "PREVIEW OUTPUT", color = Color.White.copy(alpha = .8f), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (captureReady) {
-                    if (language == "en") "Screen consent ready for this session" else "Izin capture siap untuk sesi ini"
-                } else {
-                    if (language == "en") "Live screen appears after capture starts" else "Tampilan layar asli muncul saat capture dimulai"
-                },
-                color = Color.White.copy(alpha = .65f), fontSize = 6.sp
-            )
         }
     }
 }
 
-private val popularLiveGames = listOf(
-    "Mobile Legends: Bang Bang", "PUBG Mobile", "Free Fire", "Free Fire MAX", "Honor of Kings",
-    "Arena of Valor", "Call of Duty: Mobile", "Genshin Impact", "Honkai: Star Rail", "Zenless Zone Zero",
-    "Wuthering Waves", "Minecraft", "Roblox", "Valorant", "League of Legends", "Dota 2",
-    "Counter-Strike 2", "Apex Legends", "Fortnite", "PUBG: Battlegrounds", "Grand Theft Auto V",
-    "Red Dead Redemption 2", "The Sims 4", "Stumble Guys", "Brawl Stars", "Clash of Clans",
-    "Clash Royale", "EA SPORTS FC Mobile", "eFootball", "Asphalt Legends", "Honkai Impact 3rd",
-    "Identity V", "LifeAfter", "原神", "逆水寒", "Among Us", "Terraria", "Stardew Valley",
-    "Rocket League", "Overwatch 2", "The Finals", "Teamfight Tactics", "Marvel Rivals",
-    "A Minecraft server", "Other / Custom"
-)
-
-
 @Composable
-private fun HomeQuickAction(
-    modifier: Modifier = Modifier,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
+private fun OutputSpecChip(text: String) {
+    val palette = LocalGeozenPalette.current
     Surface(
-        color = HomePanel,
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier.clickable(onClick = onClick)
+        color = palette.panelElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.7f))
     ) {
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(icon, contentDescription = title, tint = HomeAccent, modifier = Modifier.size(17.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = HomeText, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(subtitle, color = HomeMuted, fontSize = 7.sp, maxLines = 1)
-            }
-        }
+        Text(
+            text = text,
+            color = palette.text,
+            fontFamily = GeozenMonoFont,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            maxLines = 1
+        )
     }
 }
 
@@ -271,355 +219,716 @@ fun HomeDashboard(
     onOpenEditor: () -> Unit,
     onOpenOutputSettings: () -> Unit
 ) {
-    val context = LocalContext.current
-    SideEffect {
-        HomePanel = if (darkTheme) Color(0xFF171E2A) else Color.White
-        HomeMuted = if (darkTheme) Color(0xFF929DB0) else Color(0xFF536174)
-        HomeText = if (darkTheme) Color.White else Color(0xFF172235)
-        HomeAccent = accentColor
+    GeozenTheme(darkTheme = darkTheme, accentColor = accentColor) {
+        HomeDashboardContent(
+            outputName = outputName,
+            resolution = resolution,
+            fps = fps,
+            bitrate = bitrate,
+            captureReady = captureReady,
+            outputPreview = outputPreview,
+            recording = recording,
+            onPrepareCapture = onPrepareCapture,
+            onClearCapture = onClearCapture,
+            onToggleRecording = onToggleRecording,
+            openLiveSetup = openLiveSetup,
+            onLiveSetupOpened = onLiveSetupOpened,
+            language = language,
+            testEvent = testEvent,
+            onTestEvent = onTestEvent,
+            broadcastStatus = broadcastStatus,
+            broadcastMessage = broadcastMessage,
+            onGoLive = onGoLive,
+            onStopLive = onStopLive,
+            onOpenTikTokLiveMonitor = onOpenTikTokLiveMonitor,
+            onOpenEditor = onOpenEditor,
+            onOpenOutputSettings = onOpenOutputSettings
+        )
     }
+}
+
+@Composable
+private fun HomeDashboardContent(
+    outputName: String,
+    resolution: String,
+    fps: String,
+    bitrate: String,
+    captureReady: Boolean,
+    outputPreview: List<OverlayPreviewItem>,
+    recording: Boolean,
+    onPrepareCapture: () -> Unit,
+    onClearCapture: () -> Unit,
+    onToggleRecording: () -> Unit,
+    openLiveSetup: Boolean,
+    onLiveSetupOpened: () -> Unit,
+    language: String,
+    testEvent: String,
+    onTestEvent: (String) -> Unit,
+    broadcastStatus: String,
+    broadcastMessage: String,
+    onGoLive: () -> Unit,
+    onStopLive: () -> Unit,
+    onOpenTikTokLiveMonitor: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onOpenOutputSettings: () -> Unit
+) {
+    val palette = LocalGeozenPalette.current
+    val context = LocalContext.current
+    val isEnglish = language == "en"
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     var showAllTestEvents by remember { mutableStateOf(false) }
-    var floatingVisible by remember { mutableStateOf(false) }
     var showLiveSetupDialog by remember { mutableStateOf(false) }
+    var showPreviewDialog by remember { mutableStateOf(false) }
+
+    val monitorPrefs = remember(context) {
+        context.getSharedPreferences("geozen_monitor_ui", Context.MODE_PRIVATE)
+    }
+    var floatingVisible by remember(monitorPrefs) {
+        mutableStateOf(monitorPrefs.getBoolean("monitor_visible", false))
+    }
+    DisposableEffect(monitorPrefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key == "monitor_visible") {
+                floatingVisible = prefs.getBoolean("monitor_visible", false)
+            }
+        }
+        monitorPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { monitorPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    // Observe live screen capture frames + live music playback state for Home output preview
+    val liveCaptureBitmap by LiveCapturePreviewBridge.frame.collectAsState()
+    DisposableEffect(Unit) {
+        LiveCapturePreviewBridge.registerObserver()
+        onDispose { LiveCapturePreviewBridge.unregisterObserver() }
+    }
+    val musicPlaybackPrefs = remember(context) {
+        context.getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
+    }
+    var liveMusicTitle by remember { mutableStateOf(musicPlaybackPrefs.getString("title", "").orEmpty()) }
+    var liveMusicArtist by remember { mutableStateOf(musicPlaybackPrefs.getString("artist", "").orEmpty()) }
+    var liveMusicPlaying by remember { mutableStateOf(musicPlaybackPrefs.getBoolean("playing", false)) }
+    var liveMusicPositionMs by remember { mutableStateOf(musicPlaybackPrefs.getLong("position_ms", 0L)) }
+    var liveMusicDurationMs by remember { mutableStateOf(musicPlaybackPrefs.getLong("duration_ms", 0L)) }
+    DisposableEffect(musicPlaybackPrefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
+            liveMusicTitle = p.getString("title", "").orEmpty()
+            liveMusicArtist = p.getString("artist", "").orEmpty()
+            liveMusicPlaying = p.getBoolean("playing", false)
+            liveMusicPositionMs = p.getLong("position_ms", 0L)
+            liveMusicDurationMs = p.getLong("duration_ms", 0L)
+        }
+        musicPlaybackPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { musicPlaybackPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     LaunchedEffect(openLiveSetup) {
         if (openLiveSetup) {
             showLiveSetupDialog = true
             onLiveSetupOpened()
         }
     }
-    LaunchedEffect(context) {
-        val monitorPrefs = context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE)
-        while (true) {
-            floatingVisible = monitorPrefs.getBoolean("monitor_visible", false)
-            delay(500)
-        }
-    }
-    val isLive = broadcastStatus == "live" || broadcastStatus == "connecting"
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        // Compact output monitor intentionally sits above the live controls.
-        Surface(color = HomePanel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (language == "en") "COMPOSITED OUTPUT" else "OUTPUT KOMPOSISI", color = HomeAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(outputName + "  •  " + resolution, color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    TextButton(onClick = onOpenEditor, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
-                        Text(if (language == "en") "Preset" else "Preset", color = HomeAccent, fontSize = 10.sp)
-                        Icon(Icons.Default.KeyboardArrowUp, null, tint = HomeAccent, modifier = Modifier.size(17.dp))
-                    }
+    val isLive = broadcastStatus == "live" || broadcastStatus == "connecting"
+    val statusColor = when (broadcastStatus.lowercase()) {
+        "live" -> palette.success
+        "connecting" -> palette.warning
+        "error", "permission_required" -> palette.danger
+        else -> palette.accent
+    }
+    val statusContainer = when (broadcastStatus.lowercase()) {
+        "live" -> palette.successContainer
+        "connecting" -> palette.warningContainer
+        "error", "permission_required" -> palette.dangerContainer
+        else -> palette.panelElevated
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "livePulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "pulseAlpha"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Primary Output Monitor Card
+        GeozenCard(highlighted = isLive, contentPadding = 12.dp, verticalSpacing = 10.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (isEnglish) "COMPOSITED OUTPUT" else "OUTPUT KOMPOSISI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        outputName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                BoxWithConstraints(
-                    Modifier.fillMaxWidth().height(240.dp).background(Color(0xFF070A10), RoundedCornerShape(10.dp))
-                        .border(1.dp, HomeAccent.copy(alpha = .35f), RoundedCornerShape(10.dp)).padding(7.dp),
-                    contentAlignment = Alignment.Center
+                TextButton(
+                    onClick = onOpenEditor,
+                    modifier = Modifier.testTag("open_editor_preset_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    val dims = resolution.split("×").mapNotNull { it.trim().toFloatOrNull() }
-                    val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
-                    val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
-                    val canvasWidth = canvasHeight * ratio
-                    Box(
-                        Modifier.width(canvasWidth).height(canvasHeight)
-                            .background(Color(0xFF101827), RoundedCornerShape(5.dp))
-                            .clipToBounds()
-                    ) {
-                        HomeOutputPreview(
-                            layers = outputPreview,
-                            captureReady = captureReady,
-                            language = language,
-                            testEvent = testEvent
-                        )
-                    }
+                    Icon(Icons.Default.Layers, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        if (isEnglish) "Edit Preset" else "Edit Preset",
+                        color = palette.accent,
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            }
+
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .height(250.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF06090F))
+                    .border(
+                        width = if (isLive) 1.5.dp else 1.dp,
+                        color = if (isLive) palette.success.copy(alpha = 0.65f) else palette.accent.copy(alpha = 0.32f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable(onClick = onOpenEditor)
+                    .testTag("home_output_preview")
+                    .padding(8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val dims = resolution.split("×").mapNotNull { it.trim().toFloatOrNull() }
+                val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
+                val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
+                val canvasWidth = canvasHeight * ratio
+                Box(
+                    Modifier
+                        .width(canvasWidth)
+                        .height(canvasHeight)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF0E1624))
+                        .clipToBounds()
                 ) {
-                    Text("▣  $resolution", color = HomeMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
-                    Text("•  $fps FPS", color = HomeMuted, fontSize = 9.sp)
-                    Text("•  $bitrate kbps", color = HomeMuted, fontSize = 9.sp)
+                    HomeOutputPreview(
+                        layers = outputPreview,
+                        canvasWidthPx = dims.getOrNull(0)?.toInt() ?: 720,
+                        canvasHeightPx = dims.getOrNull(1)?.toInt() ?: 1280,
+                        captureBitmap = liveCaptureBitmap,
+                        captureReady = captureReady,
+                        language = language,
+                        testEvent = testEvent,
+                        liveMusicTitle = liveMusicTitle,
+                        liveMusicArtist = liveMusicArtist,
+                        liveMusicPlaying = liveMusicPlaying,
+                        liveMusicPositionMs = liveMusicPositionMs,
+                        liveMusicDurationMs = liveMusicDurationMs
+                    )
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    onClick = { showPreviewDialog = true },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .testTag("expand_output_preview_button")
                 ) {
-                    OutlinedButton(
-                        onClick = if (captureReady) onClearCapture else onPrepareCapture,
-                        enabled = !isLive && !recording,
-                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
-                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp)
+                    Surface(
+                        color = Color(0xCC0A111C),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f))
                     ) {
-                        Icon(if (captureReady) Icons.Default.CheckCircle else Icons.Default.ScreenShare, null, tint = HomeAccent, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            if (captureReady) (if (language == "en") "Capture Ready" else "Capture Siap")
-                            else (if (language == "en") "Prepare Capture" else "Siapkan Capture"),
-                            fontSize = 8.sp, maxLines = 1
-                        )
-                    }
-                    Button(
-                        onClick = onToggleRecording,
-                        enabled = recording || captureReady || isLive,
-                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
-                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (recording) Color(0xFF9D3945) else HomeAccent,
-                            contentColor = if (recording) Color.White else Color(0xFF17130B)
-                        )
-                    ) {
-                        Icon(if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord, null, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            if (recording) (if (language == "en") "Stop Recording" else "Stop Rekam")
-                            else (if (language == "en") "Record Output" else "Rekam Output"),
-                            fontSize = 8.sp, maxLines = 1
+                        Icon(
+                            Icons.Default.Fullscreen,
+                            contentDescription = if (isEnglish) "Expand preview" else "Perbesar preview",
+                            tint = palette.accent,
+                            modifier = Modifier.padding(4.dp).size(18.dp)
                         )
                     }
                 }
+            }
+
+            val activeOverlayCount = outputPreview.count {
+                it.visible && it.type != "Screen Capture" && it.type != "Game Capture"
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutputSpecChip(resolution)
+                OutputSpecChip("$fps FPS")
+                OutputSpecChip("$bitrate kbps")
+                Spacer(Modifier.weight(1f))
                 Text(
-                    when {
-                        recording -> if (language == "en") "Recording the composed screen and overlays to an MP4 file." else "Merekam layar dan overlay menjadi file MP4."
-                        isLive -> if (language == "en") "Recording can run alongside the LIVE output." else "Perekaman bisa berjalan bersamaan dengan output LIVE."
-                        captureReady -> if (language == "en") "Capture permission is ready. Recording can start without going LIVE." else "Izin capture siap. Rekaman dapat dimulai tanpa harus LIVE."
-                        else -> if (language == "en") "Prepare capture first to preview or record the composed output." else "Siapkan capture untuk merekam hasil komposisi."
-                    },
-                    color = HomeMuted, fontSize = 8.sp
-                )
-                val activeOverlayCount = outputPreview.count { it.visible && it.type != "Screen Capture" && it.type != "Game Capture" }
-                Text(
-                    if (language == "en") "$activeOverlayCount active overlays • Preview layout only; real sources appear when active." else "$activeOverlayCount overlay aktif • Preview susunan; sumber asli tampil saat aktif.",
-                    color = HomeMuted, fontSize = 8.sp
+                    if (isEnglish) "$activeOverlayCount overlays" else "$activeOverlayCount overlay",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted
                 )
             }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = if (captureReady) onClearCapture else onPrepareCapture,
+                    enabled = !isLive && !recording,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (captureReady) palette.success.copy(alpha = 0.55f) else palette.border
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("prepare_capture_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        if (captureReady) Icons.Default.CheckCircle else Icons.Default.ScreenShare,
+                        contentDescription = null,
+                        tint = if (captureReady) palette.success else palette.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (captureReady) (if (isEnglish) "Capture Ready" else "Capture Siap")
+                        else (if (isEnglish) "Prepare Capture" else "Siapkan Capture"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = onToggleRecording,
+                    enabled = recording || captureReady || isLive,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("record_output_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (recording) palette.danger else palette.accent,
+                        contentColor = if (recording) Color.White else palette.onAccent
+                    )
+                ) {
+                    Icon(
+                        if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (recording) (if (isEnglish) "Stop Rec" else "Stop Rekam")
+                        else (if (isEnglish) "Record MP4" else "Rekam MP4"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Text(
+                when {
+                    recording -> if (isEnglish) "Recording composed screen and overlays to MP4." else "Merekam layar dan overlay menjadi file MP4."
+                    isLive -> if (isEnglish) "Recording can run alongside the LIVE output." else "Perekaman bisa berjalan bersamaan dengan output LIVE."
+                    captureReady -> if (isEnglish) "Capture permission is ready. You can record without going LIVE." else "Izin capture siap. Rekaman bisa dimulai tanpa harus LIVE."
+                    else -> if (isEnglish) "Prepare screen capture to preview or record the composed output." else "Siapkan capture terlebih dahulu untuk merekam hasil komposisi."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.muted
+            )
         }
 
+        // Stream Settings Quick Entry Card
         Surface(
-            color = HomePanel,
-            shape = RoundedCornerShape(15.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, HomeAccent.copy(alpha = .30f)),
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenOutputSettings)
+            color = palette.panel,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.34f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onOpenOutputSettings)
+                .testTag("stream_settings_card")
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
-                    Modifier.size(46.dp).background(HomeAccent.copy(alpha = .16f), RoundedCornerShape(12.dp)),
+                    Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    palette.accent.copy(alpha = 0.22f),
+                                    palette.accent.copy(alpha = 0.08f)
+                                )
+                            )
+                        )
+                        .border(1.dp, palette.accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Tune, null, tint = HomeAccent, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Default.Tune, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        if (language == "en") "STREAM SETTINGS" else "PENGATURAN SIARAN",
-                        color = HomeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = .25.sp, maxLines = 1
+                        if (isEnglish) "STREAM SETTINGS" else "PENGATURAN SIARAN",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent,
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        if (language == "en") "Set resolution, FPS, bitrate, audio volume, encoder and floating panel size before going LIVE."
-                        else "Atur resolusi, FPS, bitrate, volume audio, encoder, dan ukuran panel mengambang sebelum mulai LIVE.",
-                        color = HomeMuted, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 3,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        if (isEnglish) "Resolution, FPS, bitrate, audio mixer, encoder & floating panel."
+                        else "Resolusi, FPS, bitrate, mixer audio, encoder & panel mengambang.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = HomeAccent, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
             }
         }
 
-        Surface(color = HomePanel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // LIVE Control Center Card
+        GeozenCard(contentPadding = 14.dp, verticalSpacing = 12.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (isEnglish) "LIVE Control Center" else "Pusat Kontrol LIVE",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.text
+                    )
+                    Text(
+                        if (isEnglish) "Screen capture and active overlays combined."
+                        else "Screen capture digabung dengan overlay aktif.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted
+                    )
+                }
+                GeozenStatusPill(
+                    text = when {
+                        floatingVisible -> if (isEnglish) "BUBBLE ON" else "BUBBLE AKTIF"
+                        isLive -> if (isEnglish) "STARTING" else "MENYIAPKAN"
+                        else -> if (isEnglish) "AUTO ON LIVE" else "SAAT LIVE"
+                    },
+                    color = if (floatingVisible) palette.success else palette.accent,
+                    containerColor = if (floatingVisible) palette.successContainer else palette.panelElevated,
+                    icon = Icons.Default.Radio
+                )
+            }
+
+            if (isLive) {
+                OutlinedButton(
+                    onClick = onStopLive,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.2.dp, palette.danger.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .testTag("end_live_button"),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.danger)
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(if (language == "en") "LIVE CONTROL CENTER" else "PUSAT KONTROL LIVE", color = HomeText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Stop, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isEnglish) "END LIVE" else "AKHIRI LIVE",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                Button(
+                    onClick = { showLiveSetupDialog = true },
+                    enabled = broadcastStatus != "stopping",
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .testTag("start_live_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    )
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isEnglish) "START LIVE" else "MULAI LIVE",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Surface(
+                color = statusContainer,
+                shape = RoundedCornerShape(11.dp),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .alpha(if (isLive) pulseAlpha else 1f)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        broadcastStatus.replace('_', ' ').uppercase(),
+                        fontFamily = GeozenMonoFont,
+                        color = statusColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        broadcastMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.text,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                color = palette.panelElevated,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        if (isEnglish) "OUTPUT PIPELINE" else "ALUR OUTPUT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.text,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (isEnglish) "Broadcast sends composed screen and overlays to your configured RTMP destination. Direct TikTok publishing is not claimed."
+                        else "Siaran mengirim layar dan overlay ke destinasi RTMP yang dikonfigurasi. Publikasi langsung TikTok belum diklaim.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = broadcastStatus == "live") {
+                OutlinedButton(
+                    onClick = onOpenTikTokLiveMonitor,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Default.Edit, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isEnglish) "EDIT LIVE TITLE IN TIKTOK" else "UBAH JUDUL LIVE DI TIKTOK",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Event Simulation Card
+        GeozenCard(contentPadding = 12.dp, verticalSpacing = 10.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (isEnglish) "Simulate LIVE Events" else "Simulasi Event LIVE",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.text
+                    )
+                    Text(
+                        if (isEnglish) "Preview alerts only • not real TikTok events"
+                        else "Hanya preview alert • bukan event TikTok asli",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted
+                    )
+                }
+                GeozenStatusPill(
+                    text = "TEST",
+                    color = palette.accent
+                )
+                TextButton(
+                    onClick = { showAllTestEvents = !showAllTestEvents },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        if (showAllTestEvents) (if (isEnglish) "Less" else "Ringkas")
+                        else (if (isEnglish) "More" else "Lainnya"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = testComment,
+                    onValueChange = { testComment = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("test_comment_input"),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    placeholder = {
                         Text(
-                            if (language == "en") "Screen capture and visible overlays are combined in the output preview."
-                            else "Output menggabungkan screen capture dengan seluruh overlay yang aktif.",
-                            color = HomeMuted, fontSize = 10.sp
+                            if (isEnglish) "Test comment" else "Komentar uji",
+                            style = MaterialTheme.typography.bodyMedium
                         )
-                    }
-                    Surface(
-                        color = if (floatingVisible) Color(0xFF24382F) else HomePanel,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                    ) {
-                        Row(Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Radio, null, tint = if (floatingVisible) Color(0xFF80D6A2) else HomeAccent, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                if (floatingVisible) (if (language == "en") "Bubble Active" else "Bubble Aktif")
-                                else if (isLive) (if (language == "en") "Starting…" else "Menyiapkan…")
-                                else if (language == "en") "Auto on LIVE" else "Aktif saat LIVE",
-                                color = HomeText, fontSize = 9.sp, fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium
+                )
+                FilledTonalIconButton(
+                    onClick = { onTestEvent("COMMENT • $testComment") },
+                    enabled = testComment.isNotBlank(),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("send_test_comment_button"),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = palette.accent.copy(alpha = 0.18f),
+                        contentColor = palette.accent
+                    )
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = if (isEnglish) "Send test comment" else "Kirim komentar uji",
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (isLive) {
-                        OutlinedButton(
-                            onClick = onStopLive,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 43.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8585))
+            }
+
+            val standardEvents = listOf("GIFT", "FOLLOW", "LIKE", "SHARE", "JOIN", "COMMENT")
+            val extraEvents = listOf("GIFT COMBO", "SUBSCRIBE", "QUESTION", "EMOTE", "GOAL", "FAN CLUB", "PK")
+            (if (showAllTestEvents) standardEvents + extraEvents else standardEvents).chunked(3).forEach { events ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    events.forEach { event ->
+                        Surface(
+                            color = palette.panelElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onTestEvent("$event • Event simulasi") }
                         ) {
-                            Icon(Icons.Default.Stop, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (language == "en") "END LIVE" else "AKHIRI LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Button(
-                            onClick = { showLiveSetupDialog = true },
-                            enabled = broadcastStatus != "stopping",
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 43.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = HomeAccent, contentColor = Color(0xFF17130B))
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (language == "en") "START LIVE" else "MULAI LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                Text(
+                                    event,
+                                    color = palette.text,
+                                    fontFamily = GeozenMonoFont,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
+                    repeat(3 - events.size) { Spacer(Modifier.weight(1f)) }
                 }
+            }
+
+            if (testEvent.isNotBlank()) {
                 Surface(
-                    color = if (broadcastStatus == "live") Color(0xFF173629) else Color(0xFF202938),
+                    color = palette.accent.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(9.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(if (broadcastStatus == "live") Color(0xFF65D99A) else HomeAccent, RoundedCornerShape(50)))
-                        Spacer(Modifier.width(8.dp))
-                        Text(broadcastStatus.replace('_', ' ').uppercase(), color = if (broadcastStatus == "live") Color(0xFF80D6A2) else HomeAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(9.dp))
-                        Text(broadcastMessage, color = HomeText, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    }
-                }
-                Surface(color = HomePanel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (language == "en") "OUTPUT PIPELINE" else "ALUR OUTPUT", color = HomeText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (language == "en") "Use the configured output destination to send the composed screen and overlays. Browser-based RTMP publishing needs a server relay; GEOZEN does not claim direct TikTok publishing access."
-                            else "Gunakan tujuan output yang sudah dikonfigurasi untuk mengirim layar dan overlay. Push RTMP dari browser memerlukan relay server; GEOZEN belum mengklaim memiliki akses publikasi LIVE langsung ke TikTok.",
-                            color = HomeMuted, fontSize = 9.sp, lineHeight = 13.sp
-                        )
-                    }
-                }
-                if (broadcastStatus == "live") {
-                    OutlinedButton(onClick = onOpenTikTokLiveMonitor, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Edit, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text(if (language == "en") "EDIT LIVE TITLE IN TIKTOK" else "UBAH JUDUL LIVE DI TIKTOK", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        Surface(color = HomePanel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(if (language == "en") "SIMULATE LIVE EVENTS" else "SIMULASI EVENT LIVE", color = HomeText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (language == "en") "Preview only • not real TikTok events" else "Hanya untuk preview • bukan event asli", color = HomeMuted, fontSize = 7.sp)
-                    }
-                    Text("TEST ONLY", color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    TextButton(
-                        onClick = { showAllTestEvents = !showAllTestEvents },
-                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                    ) {
-                        Text(if (showAllTestEvents) (if (language == "en") "Less" else "Ringkas") else (if (language == "en") "More" else "Lainnya"), fontSize = 9.sp)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = testComment,
-                        onValueChange = { testComment = it },
-                        modifier = Modifier.weight(1f).height(40.dp),
-                        singleLine = true,
-                        placeholder = { Text(if (language == "en") "Test comment" else "Komentar uji", fontSize = 10.sp) },
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp)
-                    )
-                    FilledTonalIconButton(
-                        onClick = { onTestEvent("COMMENT • $testComment") },
-                        enabled = testComment.isNotBlank(),
-                        modifier = Modifier.size(36.dp)
-                    ) { Icon(Icons.Default.Send, contentDescription = if (language == "en") "Send test comment" else "Kirim komentar uji") }
-                }
-                val standardEvents = listOf("GIFT", "FOLLOW", "LIKE", "SHARE", "JOIN", "COMMENT")
-                val extraEvents = listOf("GIFT COMBO", "SUBSCRIBE", "QUESTION", "EMOTE", "GOAL", "FAN CLUB", "PK")
-                (if (showAllTestEvents) standardEvents + extraEvents else standardEvents).chunked(3).forEach { events ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        events.forEach { event ->
-                            Surface(
-                                color = HomePanel,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f).height(27.dp).clickable { onTestEvent("$event • Event simulasi") },
-                                contentColor = HomeText
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(event, color = HomeText, fontSize = 7.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                }
-                            }
-                        }
-                        repeat(3 - events.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-                if (testEvent.isNotBlank()) {
                     Text(
-                        (if (language == "en") "Preview: " else "Preview: ") + testEvent,
-                        color = HomeAccent, fontSize = 9.sp, maxLines = 2
+                        "Preview: $testEvent",
+                        color = palette.accent,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )
                 }
             }
         }
 
-        Text(if (language == "en") "Mobile streaming studio" else "Studio streaming mobile", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text(
+            if (isEnglish) "GEOZEN Mobile Live Studio" else "GEOZEN Studio Siaran Langsung Seluler",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.muted,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 8.dp)
+        )
     }
 
     if (showLiveSetupDialog) {
         AlertDialog(
             onDismissRequest = { showLiveSetupDialog = false },
+            containerColor = palette.panel,
+            titleContentColor = palette.text,
+            textContentColor = palette.text,
             title = {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (language == "en") "LIVE setup" else "Persiapan LIVE")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        if (language == "en") "Continue to the configured broadcast output."
+                        if (isEnglish) "LIVE Setup" else "Persiapan LIVE",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        if (isEnglish) "Continue to the configured broadcast output."
                         else "Lanjutkan ke output siaran yang sudah dikonfigurasi.",
-                        color = HomeMuted,
-                        fontSize = 10.sp
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted
                     )
                 }
             },
             text = {
                 Surface(
-                    color = HomeAccent.copy(alpha = .10f),
-                    shape = RoundedCornerShape(10.dp),
+                    color = palette.accent.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            if (language == "en") "After the broadcast starts, change the LIVE title and game category using the Change LIVE title on TikTok button in LIVE Control Center."
+                            if (isEnglish) "After the broadcast starts, change the LIVE title and game category using the Edit LIVE title in TikTok button in LIVE Control Center."
                             else "Setelah siaran dimulai, ubah judul LIVE dan kategori game melalui tombol Ubah Judul LIVE di TikTok pada Pusat Kontrol LIVE.",
-                            color = HomeText,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.text
                         )
                         Text(
-                            if (language == "en") "GEOZEN does not send these details to TikTok automatically."
+                            if (isEnglish) "GEOZEN does not send these details to TikTok automatically."
                             else "GEOZEN tidak mengirim judul atau kategori tersebut ke TikTok secara otomatis.",
-                            color = HomeMuted,
-                            fontSize = 9.sp,
-                            lineHeight = 13.sp
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted
                         )
                     }
                 }
@@ -627,20 +936,109 @@ fun HomeDashboard(
             confirmButton = {
                 Button(
                     onClick = { showLiveSetupDialog = false; onGoLive() },
-                    colors = ButtonDefaults.buttonColors(containerColor = HomeAccent, contentColor = Color(0xFF17130B))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    )
                 ) {
-                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (language == "en") "Continue" else "Lanjutkan")
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isEnglish) "Continue" else "Lanjutkan")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLiveSetupDialog = false }) {
-                    Text(if (language == "en") "Cancel" else "Batal")
+                    Text(if (isEnglish) "Cancel" else "Batal", color = palette.muted)
                 }
-            },
-            containerColor = HomePanel
+            }
         )
     }
-}
 
+    if (showPreviewDialog) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showPreviewDialog = false }) {
+            Surface(
+                color = palette.panel,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                outputName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "$resolution • $fps FPS • $bitrate kbps",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        IconButton(onClick = { showPreviewDialog = false }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = if (isEnglish) "Close" else "Tutup",
+                                tint = palette.muted
+                            )
+                        }
+                    }
+                    BoxWithConstraints(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(380.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF06090F))
+                            .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val dims = resolution.split("×").mapNotNull { it.trim().toFloatOrNull() }
+                        val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
+                        val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
+                        val canvasWidth = canvasHeight * ratio
+                        Box(
+                            Modifier
+                                .width(canvasWidth)
+                                .height(canvasHeight)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF0E1624))
+                                .clipToBounds()
+                        ) {
+                            HomeOutputPreview(
+                                layers = outputPreview,
+                                canvasWidthPx = dims.getOrNull(0)?.toInt() ?: 720,
+                                canvasHeightPx = dims.getOrNull(1)?.toInt() ?: 1280,
+                                captureBitmap = liveCaptureBitmap,
+                                captureReady = captureReady,
+                                language = language,
+                                testEvent = testEvent,
+                                liveMusicTitle = liveMusicTitle,
+                                liveMusicArtist = liveMusicArtist,
+                                liveMusicPlaying = liveMusicPlaying,
+                                liveMusicPositionMs = liveMusicPositionMs,
+                                liveMusicDurationMs = liveMusicDurationMs
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { showPreviewDialog = false; onOpenEditor() },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        ),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isEnglish) "Open in Editor" else "Buka di Editor")
+                    }
+                }
+            }
+        }
+    }
+}

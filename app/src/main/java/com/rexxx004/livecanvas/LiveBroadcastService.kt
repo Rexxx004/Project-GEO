@@ -467,17 +467,18 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/GEOZEN")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            destination = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            val inserted = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("MediaStore tidak dapat membuat file video.")
-            val output = contentResolver.openOutputStream(destination!!, "w")
+            destination = inserted
+            val output = contentResolver.openOutputStream(inserted, "w")
                 ?: throw IllegalStateException("MediaStore tidak dapat membuka file video.")
             output.use { target ->
                 source.inputStream().use { input -> input.copyTo(target) }
             }
             val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-            contentResolver.update(destination!!, ready, null, null)
+            contentResolver.update(inserted, ready, null, null)
             source.delete()
-            destination.toString()
+            inserted.toString()
         } catch (error: Exception) {
             destination?.let { runCatching { contentResolver.delete(it, null, null) } }
             android.util.Log.e("LiveBroadcastService", "Unable to publish recording to gallery", error)

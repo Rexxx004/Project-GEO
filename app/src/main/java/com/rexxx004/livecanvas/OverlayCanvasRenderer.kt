@@ -81,7 +81,27 @@ internal class OverlayCanvasRenderer(
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
-    private data class MusicBinding(val root: LinearLayout, val artFrame: FrameLayout, val cover: OverlayImageView, val header: TextView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
+    private data class MusicBinding(
+        val container: FrameLayout,
+        val artFrame: FrameLayout?,
+        val cover: OverlayImageView?,
+        val badgeRow: View?,
+        val badgeDot: View?,
+        val header: TextView?,
+        val title: TextView?,
+        val artist: TextView?,
+        val requester: TextView?,
+        val queue: TextView?,
+        val progress: ProgressBar?,
+        val segmentedProgress: SegmentedProgressOverlayView?,
+        val timeRow: View?,
+        val elapsedLabel: TextView?,
+        val durationLabel: TextView?,
+        val eqView: View?,
+        val tiktokDiscView: View?,
+        val animatables: List<AnimatableMusicView>,
+        val layer: JSONObject
+    )
     private val musicViews = mutableListOf<MusicBinding>()
     private val livePrefs = context.getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE)
     private val queuePrefs = context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
@@ -469,62 +489,242 @@ internal class OverlayCanvasRenderer(
     private fun createMusicWidget(layer: JSONObject): View {
         val accent = parseColor(layer.optString("musicAccentColor", "#D8AA55"), Color.rgb(216, 170, 85))
         val style = layer.optString("musicStyle", "Compact")
+        val bgOpacity = layer.optDouble("musicBgOpacity", 0.92).toFloat().coerceIn(0f, 1f)
+        val rawRadiusDp = layer.optDouble("musicCornerRadius", 16.0).toFloat()
+        val resolvedRadiusDp = when (style) {
+            "Island" -> 48f
+            "Cyberpunk" -> rawRadiusDp.coerceIn(2f, 10f)
+            "Minimal" -> 6f
+            else -> rawRadiusDp.coerceIn(0f, 48f)
+        }
+        val radiusPx = dp(resolvedRadiusDp).toFloat()
         val compact = style == "Compact"
+        val rose = Color.parseColor("#FE2C55")
+        val cyan = Color.parseColor("#25F4EE")
+        val animatables = mutableListOf<AnimatableMusicView>()
+
+        val container = FrameLayout(context).apply {
+            clipChildren = true
+            clipToPadding = false
+            background = MusicWidgetStyleDrawable(style, accent, bgOpacity, radiusPx, resources.displayMetrics.density)
+        }
+
+        // Cover Only full-bleed layout
+        if (style == "Cover Only") {
+            val artFrame = FrameLayout(context).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(accent, Color.rgb(31, 41, 55))
+                ).apply { cornerRadius = radiusPx }
+                clipToOutline = true
+            }
+            val cover = OverlayImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = "Album artwork"
+            }
+            artFrame.addView(cover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            container.addView(artFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+            val liveDot = View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(accent)
+                    setStroke(dp(1), Color.BLACK)
+                }
+            }
+            container.addView(liveDot, LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(6)
+                marginEnd = dp(6)
+            })
+            val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(120, 0, 0, 0))
+            }
+            container.addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM))
+            musicViews.add(
+                MusicBinding(
+                    container = container, artFrame = artFrame, cover = cover,
+                    badgeRow = liveDot, badgeDot = liveDot, header = null,
+                    title = null, artist = null, requester = null, queue = null,
+                    progress = progress, segmentedProgress = null,
+                    timeRow = null, elapsedLabel = null, durationLabel = null,
+                    eqView = null, tiktokDiscView = null,
+                    animatables = animatables, layer = JSONObject(layer.toString())
+                )
+            )
+            return container
+        }
+
+        // Cyberpunk corner HUD brackets
+        if (style == "Cyberpunk") {
+            container.addView(
+                CyberBracketOverlayView(context, cyan, accent),
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+            )
+        }
+
+        // Ticker ultra-thin strip layout
+        if (style == "Ticker") {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+            }
+            val badgeCircle = TextView(context).apply {
+                text = "♪"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(14, 16, 23))
+                typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(accent)
+                }
+            }
+            row.addView(badgeCircle, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
+            val stripLabel = TextView(context).apply {
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+            }
+            row.addView(stripLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val eqView = EqualizerOverlayView(context, accent, 4).also { animatables.add(it) }
+            row.addView(eqView, LinearLayout.LayoutParams(dp(22), dp(14)).apply { marginStart = dp(8) })
+            container.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            musicViews.add(
+                MusicBinding(
+                    container = container, artFrame = null, cover = null,
+                    badgeRow = null, badgeDot = null, header = null,
+                    title = stripLabel, artist = null, requester = null, queue = null,
+                    progress = null, segmentedProgress = null,
+                    timeRow = null, elapsedLabel = null, durationLabel = null,
+                    eqView = eqView, tiktokDiscView = null,
+                    animatables = animatables, layer = JSONObject(layer.toString())
+                )
+            )
+            return container
+        }
+
+        // Standard horizontal card (supports TikTok LIVE, Island, Vinyl, Waveform, Cyberpunk, Retro Cassette, Aurora, Apple Glow, Spotify, Glass, Neon, Compact, Minimal)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(if (compact) 6 else 12), dp(if (compact) 5 else 10), dp(if (compact) 6 else 12), dp(if (compact) 5 else 10))
-            clipToPadding = true
+            setPadding(dp(if (compact) 7 else 11), dp(if (compact) 5 else 8), dp(if (compact) 7 else 11), dp(if (compact) 5 else 8))
             clipChildren = true
-            background = when (style) {
-                "Minimal", "Ticker", "Cover Only", "Compact" -> GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
-                    setColor(Color.argb(34, 255, 255, 255))
+            clipToPadding = true
+        }
+        container.addView(root, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        var artFrame: FrameLayout? = null
+        var cover: OverlayImageView? = null
+        var vinylMain: VinylDiscOverlayView? = null
+        var cassetteMain: CassetteReelOverlayView? = null
+
+        when (style) {
+            "Minimal" -> {
+                val bar = View(context).apply {
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(4).toFloat()
+                        setColor(accent)
+                    }
                 }
-                "Glass" -> GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
-                    setColor(Color.argb(178, 17, 24, 36))
-                    setStroke(dp(1), Color.argb(100, 255, 255, 255))
+                root.addView(bar, LinearLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    topMargin = dp(6)
+                    bottomMargin = dp(6)
+                    marginEnd = dp(10)
+                })
+            }
+            "Vinyl" -> {
+                val vinyl = VinylDiscOverlayView(context, accent).also {
+                    vinylMain = it
+                    animatables.add(it)
                 }
-                "Neon" -> GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
-                    setColor(Color.rgb(15, 20, 30))
-                    setStroke(dp(1), accent)
+                root.addView(vinyl, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(11) })
+            }
+            "Retro Cassette" -> {
+                val cassette = CassetteReelOverlayView(context, accent).also {
+                    cassetteMain = it
+                    animatables.add(it)
                 }
-                else -> GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(31, 39, 53), Color.rgb(15, 22, 34))
-                ).apply {
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                root.addView(cassette, LinearLayout.LayoutParams(dp(74), dp(50)).apply { marginEnd = dp(11) })
+            }
+            else -> {
+                val isCircleArt = style == "Island" || style == "TikTok LIVE"
+                val artCorner = when {
+                    isCircleArt -> dp(999).toFloat()
+                    style == "Cyberpunk" -> dp(5).toFloat()
+                    else -> dp(10).toFloat()
                 }
+                val frame = FrameLayout(context).apply {
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        when (style) {
+                            "TikTok LIVE" -> intArrayOf(rose, Color.rgb(31, 36, 54), cyan)
+                            "Aurora" -> intArrayOf(applyMusicAlpha(Color.WHITE, 0.30f), accent)
+                            else -> intArrayOf(accent, Color.rgb(35, 50, 71))
+                        }
+                    ).apply {
+                        cornerRadius = artCorner
+                        if (style == "TikTok LIVE" || style == "Neon") {
+                            setStroke(dp(1), applyMusicAlpha(Color.WHITE, 0.45f))
+                        }
+                    }
+                    clipToOutline = true
+                }
+                val img = OverlayImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Album artwork"
+                }
+                frame.addView(img, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                artFrame = frame
+                cover = img
+                root.addView(frame, LinearLayout.LayoutParams(
+                    dp(if (compact) 42 else 68),
+                    dp(if (compact) 42 else 68)
+                ).apply { marginEnd = dp(if (compact) 7 else 11) })
             }
         }
-        val artFrame = FrameLayout(context).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(accent, Color.rgb(36, 50, 66))
-            ).apply { cornerRadius = dp(12).toFloat() }
-            clipToOutline = true
-        }
-        val cover = OverlayImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = artFrame.background
-            contentDescription = "Album artwork"
-        }
-        artFrame.addView(cover, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        root.addView(artFrame, LinearLayout.LayoutParams(
-            dp(if (compact) 42 else 76), dp(if (compact) 42 else 76)
-        ).apply {
-            marginEnd = dp(if (compact) 7 else 13)
-        })
+
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(2))
         }
+
+        // Badge row: dot + status label
+        val badgeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val badgeDot = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (style == "TikTok LIVE") rose else accent)
+            }
+        }
+        val header = TextView(context).apply {
+            textSize = if (compact) 7f else 8f
+            includeFontPadding = false
+            letterSpacing = 0.08f
+            typeface = Typeface.create(
+                if (style == "Cyberpunk" || style == "Retro Cassette") "monospace" else "sans-serif-medium",
+                Typeface.BOLD
+            )
+            setTextColor(
+                when (style) {
+                    "Aurora" -> applyMusicAlpha(Color.WHITE, 0.92f)
+                    "TikTok LIVE" -> cyan
+                    else -> accent
+                }
+            )
+            maxLines = 1
+        }
+        badgeRow.addView(badgeDot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { marginEnd = dp(5) })
+        badgeRow.addView(header)
+
         fun textLine(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
             textSize = size
             includeFontPadding = false
@@ -533,64 +733,160 @@ internal class OverlayCanvasRenderer(
             ellipsize = android.text.TextUtils.TruncateAt.END
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
-        val title = textLine(if (compact) 11f else 15f, Color.WHITE, true)
-        val artist = textLine(if (compact) 9f else 11f, Color.rgb(188, 197, 210))
-        val requester = textLine(if (compact) 8f else 10f, accent)
-        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000
-            progressTintList = android.content.res.ColorStateList.valueOf(accent)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(65, 255, 255, 255))
+
+        val title = textLine(if (compact) 11f else if (style == "Island") 12.5f else 14f, Color.WHITE, true)
+        val artist = textLine(
+            if (compact) 9f else 10.5f,
+            if (style == "Aurora") applyMusicAlpha(Color.WHITE, 0.85f) else applyMusicAlpha(Color.WHITE, 0.72f)
+        )
+        val requester = textLine(
+            if (compact) 8f else 9f,
+            if (style == "Aurora") applyMusicAlpha(Color.WHITE, 0.92f) else accent,
+            bold = true
+        )
+        val progress: ProgressBar?
+        val segmentedProgress: SegmentedProgressOverlayView?
+        if (style == "Cyberpunk") {
+            progress = null
+            segmentedProgress = SegmentedProgressOverlayView(context, accent).apply { visibility = View.GONE }
+        } else {
+            segmentedProgress = null
+            progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList = android.content.res.ColorStateList.valueOf(
+                    when (style) {
+                        "TikTok LIVE" -> rose
+                        "Aurora" -> cyan
+                        else -> accent
+                    }
+                )
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(56, 255, 255, 255))
+                visibility = View.GONE
+            }
+        }
+        val timeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             visibility = View.GONE
         }
-        val queue = textLine(9f, Color.rgb(166, 177, 193))
-        val header = TextView(context).apply {
-            text = "NOW PLAYING  •  LIVE QUEUE"
-            textSize = if (compact) 7f else 8f
+        val elapsedLabel = TextView(context).apply {
+            textSize = 7.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(applyMusicAlpha(Color.WHITE, 0.65f))
             includeFontPadding = false
-            letterSpacing = .08f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(accent)
-            maxLines = 1
         }
-        body.addView(header, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(7) })
+        val durationLabel = TextView(context).apply {
+            textSize = 7.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(applyMusicAlpha(Color.WHITE, 0.65f))
+            includeFontPadding = false
+            gravity = Gravity.END
+        }
+        timeRow.addView(elapsedLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        timeRow.addView(durationLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val queue = textLine(8.5f, Color.rgb(166, 177, 193))
+
+        body.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
         body.addView(title)
-        body.addView(artist, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(4) })
-        body.addView(requester, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(7) })
-        body.addView(progress, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(3)
-        ).apply { topMargin = dp(8) })
-        body.addView(queue, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(7) })
-        root.addView(body, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
-        ))
-        root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-            val width = (right - left).coerceAtLeast(0)
-            val height = (bottom - top).coerceAtLeast(0)
-            if (width > 0 && height > 0) {
-                val artSize = minOf(
-                    dp(if (compact) 54 else 104),
-                    (height - dp(if (compact) 12 else 20)).coerceAtLeast(dp(28)),
-                    (width * if (compact) .28f else .34f).roundToInt().coerceAtLeast(dp(28))
-                )
-                val params = artFrame.layoutParams as? LinearLayout.LayoutParams
-                if (params != null && (params.width != artSize || params.height != artSize)) {
-                    params.width = artSize
-                    params.height = artSize
-                    params.marginEnd = dp(if (compact) 7 else 13)
-                    artFrame.layoutParams = params
+        body.addView(artist, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        body.addView(requester, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        val progressView = segmentedProgress ?: progress
+        if (progressView != null) {
+            body.addView(progressView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3.5f)).apply { topMargin = dp(5) })
+        }
+        body.addView(timeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        body.addView(queue, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+
+        root.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        // Right-side flair: TikTok mini spinning disc or animated equalizer bars
+        var tiktokDiscView: View? = null
+        var eqView: View? = null
+        if (style == "TikTok LIVE") {
+            val disc = VinylDiscOverlayView(context, rose).also { animatables.add(it) }
+            tiktokDiscView = disc
+            root.addView(disc, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) })
+        } else if (style in listOf("Waveform", "Island", "Neon", "Cyberpunk", "Spotify", "Apple Glow", "Aurora")) {
+            val eqColor = when (style) {
+                "Aurora" -> Color.WHITE
+                "Cyberpunk" -> cyan
+                else -> accent
+            }
+            val eq = EqualizerOverlayView(context, eqColor, if (style == "Waveform") 5 else 4).also { animatables.add(it) }
+            eqView = eq
+            root.addView(eq, LinearLayout.LayoutParams(dp(24), dp(22)).apply { marginStart = dp(8) })
+        }
+
+        // Responsive artwork & disc sizing on layout changes
+        container.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            val w = (right - left).coerceAtLeast(0)
+            val h = (bottom - top).coerceAtLeast(0)
+            if (w <= 0 || h <= 0) return@addOnLayoutChangeListener
+            val baseSize = minOf(
+                dp(if (compact) 52 else 92),
+                (h - dp(if (compact) 10 else 16)).coerceAtLeast(dp(24)),
+                (w * if (compact) 0.26f else 0.30f).roundToInt().coerceAtLeast(dp(24))
+            )
+            artFrame?.let { af ->
+                val p = af.layoutParams as? LinearLayout.LayoutParams
+                if (p != null && (p.width != baseSize || p.height != baseSize)) {
+                    p.width = baseSize
+                    p.height = baseSize
+                    af.layoutParams = p
+                }
+            }
+            vinylMain?.let { vn ->
+                val p = vn.layoutParams as? LinearLayout.LayoutParams
+                if (p != null && (p.width != baseSize || p.height != baseSize)) {
+                    p.width = baseSize
+                    p.height = baseSize
+                    vn.layoutParams = p
+                }
+            }
+            cassetteMain?.let { cs ->
+                val cw = (baseSize * 1.18f).roundToInt()
+                val ch = (baseSize * 0.80f).roundToInt()
+                val p = cs.layoutParams as? LinearLayout.LayoutParams
+                if (p != null && (p.width != cw || p.height != ch)) {
+                    p.width = cw
+                    p.height = ch
+                    cs.layoutParams = p
+                }
+            }
+            tiktokDiscView?.let { td ->
+                val ds = (baseSize * 0.64f).roundToInt().coerceAtLeast(dp(22))
+                val p = td.layoutParams as? LinearLayout.LayoutParams
+                if (p != null && (p.width != ds || p.height != ds)) {
+                    p.width = ds
+                    p.height = ds
+                    td.layoutParams = p
                 }
             }
         }
-        musicViews.add(MusicBinding(root, artFrame, cover, header, title, artist, requester, queue, progress, JSONObject(layer.toString())))
-        return root
+
+        musicViews.add(
+            MusicBinding(
+                container = container,
+                artFrame = artFrame,
+                cover = cover,
+                badgeRow = badgeRow,
+                badgeDot = badgeDot,
+                header = header,
+                title = title,
+                artist = artist,
+                requester = requester,
+                queue = queue,
+                progress = progress,
+                segmentedProgress = segmentedProgress,
+                timeRow = timeRow,
+                elapsedLabel = elapsedLabel,
+                durationLabel = durationLabel,
+                eqView = eqView,
+                tiktokDiscView = tiktokDiscView,
+                animatables = animatables,
+                layer = JSONObject(layer.toString())
+            )
+        )
+        return container
     }
 
     private fun updateDynamicContent() {
@@ -661,57 +957,137 @@ internal class OverlayCanvasRenderer(
         val artistText = current?.optString("artist", "").orEmpty().ifBlank { playbackPrefs.getString("artist", "").orEmpty() }
         val requesterText = current?.optString("requester", "").orEmpty().ifBlank { playbackPrefs.getString("requester", "").orEmpty() }
         val upcoming = snapshot.optJSONArray("queue") ?: JSONArray()
+        val isPlayingNow = playbackPrefs.getBoolean("playing", false)
+        val english = context.getSharedPreferences("geozen_setup", Context.MODE_PRIVATE)
+            .getString("language", "id") == "en"
         musicViews.forEach { binding ->
             val layer = binding.layer
             val hasTrack = titleText.isNotBlank()
-            binding.root.visibility = if (hasTrack) View.VISIBLE else View.GONE
-            if (!hasTrack) return@forEach
+            binding.container.visibility = if (hasTrack) View.VISIBLE else View.GONE
+            if (!hasTrack) {
+                binding.animatables.forEach { it.setPlaying(false) }
+                return@forEach
+            }
+            binding.animatables.forEach { it.setPlaying(isPlayingNow) }
+
             val style = layer.optString("musicStyle", "Spotify")
             val accent = parseColor(layer.optString("musicAccentColor", "#D8AA55"), Color.rgb(216, 170, 85))
+            val rose = Color.parseColor("#FE2C55")
+            val cyan = Color.parseColor("#25F4EE")
             val showCover = layer.optBoolean("musicShowCover", true)
-            binding.artFrame.visibility = if (showCover) View.VISIBLE else View.GONE
-            binding.cover.visibility = View.VISIBLE
-            binding.cover.background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(accent) }
-            val english = context.getSharedPreferences("geozen_setup", Context.MODE_PRIVATE)
-                .getString("language", "id") == "en"
-            binding.header.text = if (english) "NOW PLAYING  •  LIVE QUEUE" else "SEDANG DIPUTAR  •  ANTREAN LIVE"
-            binding.header.visibility = if (style == "Cover Only") View.GONE else View.VISIBLE
+            val showTitle = layer.optBoolean("musicShowTitle", true)
+            val showArtist = layer.optBoolean("musicShowArtist", true)
+            val showRequester = layer.optBoolean("musicShowRequester", true)
+            val showBadge = layer.optBoolean("musicShowBadge", true)
+            val showTime = layer.optBoolean("musicShowTime", false)
+            val showEq = layer.optBoolean("musicShowEq", true)
+            val showProgress = layer.optBoolean("musicShowProgress", false)
+
+            binding.artFrame?.visibility = if (showCover || style == "Cover Only") View.VISIBLE else View.GONE
             val artworkUrl = current?.optString("artworkUrl", "").orEmpty()
                 .ifBlank { current?.optString("thumbnail", "").orEmpty() }
                 .ifBlank { playbackPrefs.getString("artwork_url", "").orEmpty() }
-            if (binding.cover.tag != artworkUrl) {
-                binding.cover.tag = artworkUrl
-                binding.cover.setImageDrawable(null)
-                if (isValidHttpsSourceUrl(artworkUrl)) loadRemoteImage(artworkUrl, binding.cover)
+            binding.cover?.let { cover ->
+                if (cover.tag != artworkUrl) {
+                    cover.tag = artworkUrl
+                    cover.setImageDrawable(null)
+                    if (isValidHttpsSourceUrl(artworkUrl)) loadRemoteImage(artworkUrl, cover)
+                }
             }
-            binding.title.text = titleText
-            binding.title.visibility = if (layer.optBoolean("musicShowTitle", true)) View.VISIBLE else View.GONE
-            binding.artist.text = artistText
-            binding.artist.visibility = if (layer.optBoolean("musicShowArtist", true)) View.VISIBLE else View.GONE
-            binding.requester.text = (if (english) "Requested by " else "Diminta oleh ") + requesterText
-            binding.requester.visibility = if (layer.optBoolean("musicShowRequester", true) && requesterText.isNotBlank()) View.VISIBLE else View.GONE
+
             val durationMs = playbackPrefs.getLong(
                 "duration_ms",
                 current?.optLong("durationMs", 0L)?.takeIf { it > 0L }
                     ?: ((current?.optDouble("durationSeconds", 0.0) ?: 0.0) * 1000.0).toLong()
             )
             val positionMs = playbackPrefs.getLong("position_ms", current?.optLong("positionMs", 0L) ?: 0L)
-            val progressVisible = layer.optBoolean("musicShowProgress", false) && durationMs > 0L
-            binding.progress.visibility = if (progressVisible) View.VISIBLE else View.GONE
-            if (progressVisible) binding.progress.progress = ((positionMs.toFloat() / durationMs).coerceIn(0f, 1f) * 1000f).roundToInt()
+            val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+            if (style == "Cover Only") {
+                binding.badgeRow?.visibility = if (showBadge) View.VISIBLE else View.GONE
+                binding.badgeDot?.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (isPlayingNow) Color.parseColor("#4AD991") else accent)
+                    setStroke(dp(1), Color.BLACK)
+                }
+                binding.progress?.visibility = if (showProgress && durationMs > 0L) View.VISIBLE else View.GONE
+                if (showProgress && durationMs > 0L) binding.progress?.progress = (fraction * 1000f).roundToInt()
+                return@forEach
+            }
+
+            if (style == "Ticker") {
+                val strip = buildString {
+                    if (showTitle) append(titleText)
+                    if (showArtist && artistText.isNotBlank()) {
+                        if (isNotEmpty()) append("  •  ")
+                        append(artistText)
+                    }
+                    if (showRequester && requesterText.isNotBlank()) {
+                        if (isNotEmpty()) append("  •  $requesterText")
+                    }
+                }.ifBlank { titleText }
+                binding.title?.text = strip
+                binding.title?.visibility = View.VISIBLE
+                binding.eqView?.visibility = if (showEq) View.VISIBLE else View.GONE
+                return@forEach
+            }
+
+            binding.badgeRow?.visibility = if (showBadge && style != "Compact") View.VISIBLE else View.GONE
+            binding.badgeDot?.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(
+                    when {
+                        style == "TikTok LIVE" -> rose
+                        isPlayingNow -> Color.parseColor("#4AD991")
+                        else -> accent
+                    }
+                )
+            }
+            binding.header?.text = when {
+                style == "Retro Cassette" -> "SIDE A · STEREO"
+                style == "Cyberpunk" -> "AUDIO_FEED // ON"
+                style == "TikTok LIVE" -> "♪ ON AIR"
+                isPlayingNow && english -> "PLAYING"
+                isPlayingNow -> "DIPUTAR"
+                english -> "NOW PLAYING"
+                else -> "SEDANG DIPUTAR"
+            }
+            binding.header?.setTextColor(
+                when {
+                    style == "Aurora" -> applyMusicAlpha(Color.WHITE, 0.92f)
+                    style == "TikTok LIVE" -> cyan
+                    isPlayingNow -> Color.parseColor("#4AD991")
+                    else -> accent
+                }
+            )
+            binding.title?.text = titleText
+            binding.title?.visibility = if (showTitle) View.VISIBLE else View.GONE
+            binding.artist?.text = artistText
+            binding.artist?.visibility = if (showArtist && artistText.isNotBlank()) View.VISIBLE else View.GONE
+            binding.requester?.text = (if (english) "Req: " else "Req: ") + requesterText
+            binding.requester?.visibility = if (showRequester && requesterText.isNotBlank()) View.VISIBLE else View.GONE
+
+            val progressVisible = showProgress && durationMs > 0L
+            binding.progress?.visibility = if (progressVisible) View.VISIBLE else View.GONE
+            if (progressVisible) binding.progress?.progress = (fraction * 1000f).roundToInt()
+            binding.segmentedProgress?.visibility = if (progressVisible) View.VISIBLE else View.GONE
+            if (progressVisible) binding.segmentedProgress?.fraction = fraction
+
+            binding.timeRow?.visibility = if (progressVisible && showTime) View.VISIBLE else View.GONE
+            if (progressVisible && showTime) {
+                binding.elapsedLabel?.text = formatMusicClockMs(positionMs)
+                binding.durationLabel?.text = formatMusicClockMs(durationMs)
+            }
+
+            binding.eqView?.visibility = if (showEq) View.VISIBLE else View.GONE
+            binding.tiktokDiscView?.visibility = View.VISIBLE
+
             val count = layer.optInt("musicQueueCount", 3).coerceIn(0, 10)
             val upcomingLines = (0 until minOf(count, upcoming.length())).mapNotNull { index ->
                 upcoming.optJSONObject(index)?.let { (index + 1).toString() + ". " + it.optString("title", "Unknown track") }
             }
-            binding.queue.text = if (style == "Ticker") upcomingLines.joinToString("   •   ") else upcomingLines.joinToString("\n")
-            binding.queue.visibility = if (upcomingLines.isEmpty()) View.GONE else View.VISIBLE
-            if (style == "Cover Only") {
-                binding.title.visibility = View.GONE
-                binding.artist.visibility = View.GONE
-                binding.requester.visibility = View.GONE
-                binding.progress.visibility = View.GONE
-                binding.queue.visibility = View.GONE
-            }
+            binding.queue?.text = upcomingLines.joinToString("  •  ")
+            binding.queue?.visibility = if (upcomingLines.isNotEmpty() && style != "Island" && style != "Compact") View.VISIBLE else View.GONE
         }
     }
 
@@ -719,6 +1095,7 @@ internal class OverlayCanvasRenderer(
         mainHandler.removeCallbacks(refreshDynamicContent)
         runningTextAnimators.forEach { runCatching { it.cancel() } }
         runningTextAnimators.clear()
+        musicViews.forEach { binding -> binding.animatables.forEach { runCatching { it.stop() } } }
         webViews.forEach { runCatching { it.stopLoading(); it.destroy() } }
         imageExecutor.shutdownNow()
         remoteImageRequests.clear()
@@ -807,6 +1184,7 @@ private class ScreenCaptureElementView(
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             projectionStopped = true
+            LiveCapturePreviewBridge.clear()
             releaseVirtualDisplay()
             post { setBackgroundColor(Color.BLACK) }
         }
@@ -858,7 +1236,21 @@ private class ScreenCaptureElementView(
             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
                 updateFitTransform()
             }
-            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                if (!released && !projectionStopped && LiveCapturePreviewBridge.shouldCaptureFrame()) {
+                    val tw = textureView.width
+                    val th = textureView.height
+                    if (tw > 0 && th > 0) {
+                        val maxSide = LiveCapturePreviewBridge.MAX_PREVIEW_SIDE_PX
+                        val scale = minOf(1f, maxSide.toFloat() / maxOf(tw, th).toFloat())
+                        val bw = (tw * scale).toInt().coerceAtLeast(2)
+                        val bh = (th * scale).toInt().coerceAtLeast(2)
+                        runCatching { textureView.getBitmap(bw, bh) }
+                            .getOrNull()
+                            ?.let { LiveCapturePreviewBridge.publishFrame(it) }
+                    }
+                }
+            }
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = false
         }
     }
@@ -933,6 +1325,7 @@ private class ScreenCaptureElementView(
     fun release() {
         if (released) return
         released = true
+        LiveCapturePreviewBridge.clear()
         runCatching { displayManager.unregisterDisplayListener(displayListener) }
         runCatching { projection.unregisterCallback(projectionCallback) }
         releaseVirtualDisplay()
