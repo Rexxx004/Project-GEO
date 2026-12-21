@@ -280,8 +280,8 @@ fun HomeDashboard(
     val context = LocalContext.current
     SideEffect {
         HomePanel = if (darkTheme) Color(0xFF171E2A) else Color.White
-        HomeMuted = if (darkTheme) Color(0xFF929DB0) else Color(0xFF586477)
-        HomeText = if (darkTheme) Color.White else Color(0xFF18202C)
+        HomeMuted = if (darkTheme) Color(0xFF929DB0) else Color(0xFF536174)
+        HomeText = if (darkTheme) Color.White else Color(0xFF172235)
         HomeAccent = accentColor
     }
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
