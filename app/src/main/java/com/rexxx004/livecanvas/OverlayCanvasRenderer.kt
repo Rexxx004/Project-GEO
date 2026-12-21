@@ -260,8 +260,10 @@ internal class OverlayCanvasRenderer(
     private fun styledText(layer: JSONObject, value: String, marquee: Boolean): TextView =
         TextView(context).apply {
             text = value
+            val baseSize = layer.optDouble("textSize", 18.0).toFloat().coerceIn(8f, 96f)
+            textSize = baseSize
             setTextColor(parseColor(layer.optString("textColor", "#FFFFFF"), Color.WHITE))
-            textSize = layer.optDouble("textSize", 18.0).toFloat().coerceIn(7f, 96f)
+            includeFontPadding = false
             val bold = layer.optBoolean("textBold", false)
             typeface = Typeface.create(
                 layer.optString("fontFamily", "Default").takeIf { it != "Default" } ?: "sans-serif",
@@ -272,12 +274,20 @@ internal class OverlayCanvasRenderer(
                 "Kanan" -> Gravity.END or Gravity.CENTER_VERTICAL
                 else -> Gravity.START or Gravity.CENTER_VERTICAL
             }
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+            maxLines = if (marquee) 1 else layer.optInt("maxLines", 5).coerceIn(1, 12)
+            ellipsize = if (marquee) android.text.TextUtils.TruncateAt.MARQUEE else android.text.TextUtils.TruncateAt.END
+            setPadding(dp(5), dp(3), dp(5), dp(3))
             if (marquee) {
                 isSingleLine = true
-                ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
                 marqueeRepeatLimit = -1
                 isSelected = true
+            } else {
+                setHorizontallyScrolling(false)
+                android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY.let { breakStrategy = it }
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    this, 8, baseSize.roundToInt().coerceAtLeast(8), 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP
+                )
             }
             if (layer.optBoolean("textOutline", false)) {
                 setShadowLayer(dp(1).toFloat(), 0f, 0f, Color.BLACK)
@@ -287,37 +297,64 @@ internal class OverlayCanvasRenderer(
             applyLayerBackground(layer, this)
         }
 
-    private fun runningTextView(layer: JSONObject, value: String): TextView {
-        val view = styledText(layer, value, marquee = false).apply {
+    private fun runningTextView(layer: JSONObject, value: String): View {
+        val viewport = FrameLayout(context).apply {
+            clipChildren = true
+            clipToPadding = true
+            setBackgroundColor(Color.TRANSPARENT)
+            applyLayerBackground(layer, this)
+        }
+        val label = styledText(layer, value, marquee = false).apply {
+            background = null
+            setPadding(0, 0, 0, 0)
             isSingleLine = true
+            maxLines = 1
             ellipsize = null
             setHorizontallyScrolling(true)
             isSelected = false
-            clipToPadding = true
         }
-        view.post {
-            if (view.width <= 0 || view.height <= 0 || view.layout == null) return@post
-            val contentWidth = view.layout.getLineWidth(0).roundToInt()
-            val contentHeight = view.layout.height
-            val direction = layer.optString("scrollDirection", "Kiri ke kanan")
+        viewport.addView(
+            label,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER_VERTICAL
+            )
+        )
+        viewport.post {
+            if (viewport.width <= 0 || viewport.height <= 0) return@post
+            label.measure(
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                MeasureSpec.makeMeasureSpec(viewport.height, MeasureSpec.AT_MOST)
+            )
+            val contentWidth = label.measuredWidth.coerceAtLeast(1)
+            val contentHeight = label.measuredHeight.coerceAtLeast(1)
+            val direction = layer.optString("scrollDirection", "Kanan ke kiri")
+            label.layoutParams = FrameLayout.LayoutParams(
+                if (direction.contains("atas", true) || direction.contains("bawah", true)) {
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                } else contentWidth,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL
+            )
             if (direction.equals("Diam", true)) return@post
             val vertical = direction.contains("atas", true) || direction.contains("bawah", true)
-            val travel = if (vertical) contentHeight + view.height else contentWidth + view.width
+            val travel = if (vertical) contentHeight + viewport.height else contentWidth + viewport.width
             if (travel <= 0) return@post
             val speed = layer.optDouble("scrollSpeed", 35.0).toFloat().coerceIn(1f, 100f)
             val duration = ((travel / (speed * dp(1).coerceAtLeast(1))) * 1000f)
                 .toLong().coerceIn(1800L, 60000L)
             val from = when {
-                direction.contains("kanan ke kiri", true) -> view.width.toFloat()
-                direction.contains("bawah ke atas", true) -> view.height.toFloat()
+                direction.contains("kanan ke kiri", true) -> viewport.width.toFloat()
+                direction.contains("bawah ke atas", true) -> viewport.height.toFloat()
                 direction.contains("atas ke bawah", true) -> -contentHeight.toFloat()
                 else -> -contentWidth.toFloat()
             }
             val to = when {
                 direction.contains("kanan ke kiri", true) -> -contentWidth.toFloat()
                 direction.contains("bawah ke atas", true) -> -contentHeight.toFloat()
-                direction.contains("atas ke bawah", true) -> view.height.toFloat()
-                else -> view.width.toFloat()
+                direction.contains("atas ke bawah", true) -> viewport.height.toFloat()
+                else -> viewport.width.toFloat()
             }
             val animator = ValueAnimator.ofFloat(from, to).apply {
                 this.duration = duration
@@ -325,13 +362,13 @@ internal class OverlayCanvasRenderer(
                 interpolator = LinearInterpolator()
                 addUpdateListener { animation ->
                     val offset = animation.animatedValue as Float
-                    if (vertical) view.translationY = offset else view.translationX = offset
+                    if (vertical) label.translationY = offset else label.translationX = offset
                 }
             }
             runningTextAnimators.add(animator)
             animator.start()
         }
-        return view
+        return viewport
     }
 
     private fun placeholder(label: String): TextView =
@@ -380,49 +417,136 @@ internal class OverlayCanvasRenderer(
     }
 
     private fun createMusicWidget(layer: JSONObject): View {
-        val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
-        val style = layer.optString("musicStyle", "Spotify")
+        val accent = parseColor(layer.optString("musicAccentColor", "#D8AA55"), Color.rgb(216, 170, 85))
+        val style = layer.optString("musicStyle", "Modern")
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(7), dp(9), dp(7))
-            if (style !in listOf("Minimal", "Ticker", "Cover Only")) {
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(13).toFloat()
-                    setColor(if (style == "Glass") Color.argb(150, 18, 24, 34) else Color.argb(235, 18, 23, 31))
-                    if (style == "Neon") setStroke(dp(1), accent)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            clipToPadding = true
+            clipChildren = true
+            background = when (style) {
+                "Minimal", "Ticker", "Cover Only" -> GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.argb(34, 255, 255, 255))
+                }
+                "Glass" -> GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.argb(178, 17, 24, 36))
+                    setStroke(dp(1), Color.argb(100, 255, 255, 255))
+                }
+                "Neon" -> GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.rgb(15, 20, 30))
+                    setStroke(dp(1), accent)
+                }
+                else -> GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(31, 39, 53), Color.rgb(15, 22, 34))
+                ).apply {
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), Color.argb(90, accent))
                 }
             }
         }
+        val artFrame = FrameLayout(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(accent, Color.rgb(36, 50, 66))
+            ).apply { cornerRadius = dp(12).toFloat() }
+            clipToOutline = true
+        }
         val cover = OverlayImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
+            background = artFrame.background
             contentDescription = "Album artwork"
         }
-        root.addView(cover, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(9) })
-        val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        artFrame.addView(cover, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        val musicMark = TextView(context).apply {
+            text = "♫"
+            textSize = 34f
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            alpha = .88f
+        }
+        artFrame.addView(musicMark, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        root.addView(artFrame, LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+            marginEnd = dp(13)
+        })
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
         fun textLine(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
             textSize = size
+            includeFontPadding = false
             setTextColor(color)
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
-        val title = textLine(13f, Color.WHITE, true)
-        val artist = textLine(10f, Color.argb(190, 255, 255, 255))
-        val requester = textLine(9f, accent)
+        val title = textLine(15f, Color.WHITE, true)
+        val artist = textLine(11f, Color.rgb(188, 197, 210))
+        val requester = textLine(10f, accent)
         val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(65, 255, 255, 255))
             visibility = View.GONE
         }
-        val queue = textLine(9f, Color.argb(180, 255, 255, 255))
+        val queue = textLine(9f, Color.rgb(166, 177, 193))
+        val header = TextView(context).apply {
+            text = "NOW PLAYING  •  LIVE QUEUE"
+            textSize = 8f
+            includeFontPadding = false
+            letterSpacing = .08f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(accent)
+            maxLines = 1
+        }
+        body.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) })
         body.addView(title)
-        body.addView(artist)
-        body.addView(requester)
-        body.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(4) })
-        body.addView(queue)
-        root.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        body.addView(artist, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+        body.addView(requester, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(7) })
+        body.addView(progress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(3)
+        ).apply { topMargin = dp(8) })
+        body.addView(queue, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(7) })
+        root.addView(body, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+        ))
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            val width = (right - left).coerceAtLeast(0)
+            val height = (bottom - top).coerceAtLeast(0)
+            if (width > 0 && height > 0) {
+                val artSize = minOf(
+                    dp(104),
+                    (height - dp(20)).coerceAtLeast(dp(36)),
+                    (width * .34f).roundToInt().coerceAtLeast(dp(36))
+                )
+                val params = artFrame.layoutParams as? LinearLayout.LayoutParams
+                if (params != null && (params.width != artSize || params.height != artSize)) {
+                    params.width = artSize
+                    params.height = artSize
+                    params.marginEnd = dp(13)
+                    artFrame.layoutParams = params
+                }
+            }
+        }
         musicViews.add(MusicBinding(root, cover, title, artist, requester, queue, progress, JSONObject(layer.toString())))
         return root
     }
