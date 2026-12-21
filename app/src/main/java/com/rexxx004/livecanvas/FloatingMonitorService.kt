@@ -786,22 +786,47 @@ class FloatingMonitorService : Service() {
             val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
             val nowPlaying = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(9), dp(10), dp(9))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(9), dp(8), dp(9), dp(8))
                 background = rounded(Color.rgb(31, 37, 49), dp(11))
             }
+            val artworkTile = TextView(this).apply {
+                text = "♫"
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(70, 84, 107), dp(9))
+            }
+            nowPlaying.addView(artworkTile, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginEnd = dp(9)
+            })
+            val trackInfo = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             val nowPlayingTitle = TextView(this).apply {
-                textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                maxLines = 2
+                includeFontPadding = false
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val nowPlayingDetails = TextView(this).apply {
-                textSize = 9f; setTextColor(muted); setPadding(0, dp(3), 0, 0)
+                textSize = 9f
+                setTextColor(muted)
+                setPadding(0, dp(3), 0, 0)
+                maxLines = 1
+                includeFontPadding = false
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            nowPlaying.addView(nowPlayingTitle)
-            nowPlaying.addView(nowPlayingDetails)
+            trackInfo.addView(nowPlayingTitle)
+            trackInfo.addView(nowPlayingDetails)
+            nowPlaying.addView(trackInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             p.addView(nowPlaying, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(7) })
+            ).apply { bottomMargin = dp(6) })
 
             fun issueLocalSongCommand(action: String) {
                 val commandPrefs = getSharedPreferences("geozen_song_commands", Context.MODE_PRIVATE)
@@ -810,12 +835,14 @@ class FloatingMonitorService : Service() {
             }
             fun quickAction(label: String, enabled: Boolean = true, action: () -> Unit) = TextView(this).apply {
                 text = label
-                textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(if (enabled) Color.WHITE else muted)
-                background = rounded(Color.rgb(45, 54, 70), dp(8))
+                background = rounded(Color.rgb(45, 54, 70), dp(9))
                 alpha = if (enabled) 1f else .45f
-                setPadding(dp(7), dp(10), dp(7), dp(10))
+                setPadding(dp(5), dp(7), dp(5), dp(7))
+                minHeight = dp(34)
                 setOnClickListener { if (enabled) action() }
             }
             val trackSnapshot = runCatching {
@@ -827,7 +854,7 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            val previousButton = quickAction("PREV") {
+            val previousButton = quickAction("◀") {
                 issueLocalSongCommand("previous")
                 Toast.makeText(this@FloatingMonitorService, "Perintah lagu sebelumnya diteruskan.", Toast.LENGTH_SHORT).show()
             }
@@ -837,7 +864,7 @@ class FloatingMonitorService : Service() {
                 val currentTitle = playbackPrefs.getString("title", "").orEmpty()
                 if (currentTitle.isNotBlank()) issueLocalSongCommand(if (currentPlaying) "pause" else "resume")
             }
-            val nextButton = quickAction("NEXT") {
+            val nextButton = quickAction("NEXT  ▶") {
                 val currentRemoteTrack = runCatching {
                     JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
                         .optJSONObject("current")?.optString("trackId").orEmpty().isNotBlank()
@@ -857,8 +884,8 @@ class FloatingMonitorService : Service() {
             p.addView(musicControls)
 
             val note = TextView(this).apply {
-                text = "Mic, game, dan musik LIVE langsung mengubah mixer siaran. Kontrol musik memakai pemutar GEOZEN; NEXT memakai relay jika lagu berasal dari antrean LIVE."
-                textSize = 9f; setTextColor(muted); setPadding(0, dp(9), 0, 0)
+                text = "Mikrofon, audio game, dan volume musik mengatur mixer siaran. Kontrol lagu berlaku pada pemutar aktif atau antrean LIVE."
+                textSize = 8f; setTextColor(muted); setPadding(0, dp(6), 0, 0)
             }
             p.addView(note)
             fun updateQuickPlayer() {
@@ -1269,8 +1296,8 @@ class FloatingMonitorService : Service() {
         lp.x = 0
         lp.y = dp(8)
         uiPrefs.edit()
-            .putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt().coerceIn(280, 800))
-            .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt().coerceIn(320, 1000))
+            .putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt().coerceIn(280, 520))
+            .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt().coerceIn(320, 720))
             .apply()
         panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
     }
