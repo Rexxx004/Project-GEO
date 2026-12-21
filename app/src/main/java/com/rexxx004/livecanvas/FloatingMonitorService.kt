@@ -1182,7 +1182,7 @@ class FloatingMonitorService : Service() {
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(226, 190, 111))
                 background = rounded(Color.rgb(39, 46, 59), dp(8))
-                contentDescription = if (english) "Resize panel" else "Ubah ukuran panel"
+                contentDescription = if (getSharedPreferences("geozen_setup", Context.MODE_PRIVATE).getString("language", "id") == "en") "Resize panel" else "Ubah ukuran panel"
                 minimumWidth = dp(44)
                 minimumHeight = dp(28)
                 setOnTouchListener(object : View.OnTouchListener {
