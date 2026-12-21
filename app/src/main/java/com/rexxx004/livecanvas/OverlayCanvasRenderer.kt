@@ -77,6 +77,16 @@ internal class OverlayCanvasRenderer(
     private val screenCaptureViews = mutableListOf<ScreenCaptureElementView>()
     private var configuredCaptureView: ScreenCaptureElementView? = null
     private var configuredCaptureLayoutParams: LayoutParams? = null
+    private var captureSourceDeclared = false
+
+    internal val hasScreenCaptureSource: Boolean
+        get() = captureSourceDeclared
+    internal val hasActiveScreenCaptureSource: Boolean
+        get() = configuredCaptureView != null
+    internal val isScreenCaptureFrameReady: Boolean
+        get() = configuredCaptureView?.isFirstFrameReady == true
+    internal val screenCaptureFailureReason: String?
+        get() = configuredCaptureView?.captureFailureReason
     private val cameraBindings = mutableListOf<Pair<ProcessCameraProvider, Preview>>()
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
@@ -137,9 +147,10 @@ internal class OverlayCanvasRenderer(
 
         for (index in 0 until layers.length()) {
             val layer = layers.optJSONObject(index) ?: continue
-            if (!layer.optBoolean("visible", true)) continue
             val type = layer.optString("type", "Text")
             val isCaptureSource = type == "Screen Capture" || type == "Game Capture"
+            if (isCaptureSource) captureSourceDeclared = true
+            if (!layer.optBoolean("visible", true)) continue
             if (isCaptureSource && captureSourceAdded) continue
             if (isCaptureSource) captureSourceAdded = true
 
@@ -1183,10 +1194,20 @@ private class ScreenCaptureElementView(
     private var sourceHeight = 0
     @Volatile private var projectionStopped = false
     @Volatile private var released = false
+    @Volatile private var firstFrameReceived = false
+    @Volatile private var capturedContentVisible = true
+    @Volatile var captureFailureReason: String? = null
+        private set
+
+    val isFirstFrameReady: Boolean
+        get() = !released && !projectionStopped && captureDisplay != null &&
+            firstFrameReceived && capturedContentVisible
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             projectionStopped = true
+            firstFrameReceived = false
+            captureFailureReason = "Sesi MediaProjection dihentikan Android."
             LiveCapturePreviewBridge.clear()
             releaseVirtualDisplay()
             post { setBackgroundColor(Color.BLACK) }
@@ -1194,6 +1215,12 @@ private class ScreenCaptureElementView(
 
         override fun onCapturedContentResize(width: Int, height: Int) {
             updateCaptureSize(width, height)
+        }
+
+        override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+            capturedContentVisible = isVisible
+            if (!isVisible) firstFrameReceived = false
+            android.util.Log.i("GEOZEN.ScreenCapture", "Captured display visibility changed: $isVisible")
         }
     }
 
@@ -1239,7 +1266,10 @@ private class ScreenCaptureElementView(
                 updateFitTransform()
             }
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                if (!released && !projectionStopped && LiveCapturePreviewBridge.shouldCaptureFrame()) {
+                if (!released && !projectionStopped && capturedContentVisible && captureDisplay != null) {
+                    firstFrameReceived = true
+                }
+                if (!released && !projectionStopped && capturedContentVisible && LiveCapturePreviewBridge.shouldCaptureFrame()) {
                     val tw = textureView.width
                     val th = textureView.height
                     if (tw > 0 && th > 0) {
@@ -1274,7 +1304,14 @@ private class ScreenCaptureElementView(
                 object : VirtualDisplay.Callback() {},
                 callbackHandler
             ) ?: throw IllegalStateException("MediaProjection virtual display unavailable")
+            captureFailureReason = null
+            firstFrameReceived = false
+            android.util.Log.i(
+                "GEOZEN.ScreenCapture",
+                "VirtualDisplay created at ${sourceWidth}x${sourceHeight}; waiting for first frame."
+            )
         }.onFailure {
+            captureFailureReason = it.message ?: "MediaProjection virtual display gagal dibuat."
             android.util.Log.e("GEOZEN.ScreenCapture", "Unable to start capture element", it)
             setBackgroundColor(Color.BLACK)
         }

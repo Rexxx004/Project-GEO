@@ -1244,7 +1244,16 @@ private fun GeoApp(
         pendingCaptureAction = action
         try {
             val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            captureLauncher.launch(manager.createScreenCaptureIntent())
+            // GEOZEN streams games and other foreground apps. On Android 14+,
+            // request the full display rather than an individual app window.
+            val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                manager.createScreenCaptureIntent(
+                    android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()
+                )
+            } else {
+                manager.createScreenCaptureIntent()
+            }
+            captureLauncher.launch(captureIntent)
         } catch (error: Exception) {
             pendingCaptureAction = null
             Toast.makeText(context, "Tidak bisa meminta izin capture: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()

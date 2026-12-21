@@ -328,19 +328,63 @@ class LiveBroadcastService : Service(), ConnectChecker {
             // already-built overlay view on the main thread.
             overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
             var attachAttempts = 0
+            var canvasViewAttached = false
             val attachTask = object : Runnable {
                 override fun run() {
                     if (stream !== candidate) return
                     val activeCanvas = overlayCanvas ?: return
                     if (canvasFilter.getSurfaceTexture() != null) {
-                        canvasFilter.setView(activeCanvas)
+                        // setView() posts Presentation setup to the main thread.
+                        // Attach once, then wait for the nested capture TextureView
+                        // to receive a real frame before unmuting encoder video.
+                        if (!canvasViewAttached) {
+                            canvasFilter.setView(activeCanvas)
+                            canvasViewAttached = true
+                        }
+
+                        if (activeCanvas.hasScreenCaptureSource) {
+                            val captureFailure = activeCanvas.screenCaptureFailureReason
+                            if (captureFailure != null) {
+                                val message = "Capture layar gagal: $captureFailure"
+                                android.util.Log.e("LiveBroadcastService", message)
+                                setStatus("error", message)
+                                stopBroadcast()
+                                stopSelf()
+                                overlayAttachTask = null
+                                return
+                            }
+                            if (!activeCanvas.hasActiveScreenCaptureSource) {
+                                val message = "Preset LIVE memiliki sumber Screen Capture yang tidak aktif. Aktifkan layer capture lalu coba lagi."
+                                android.util.Log.e("LiveBroadcastService", message)
+                                setStatus("error", message)
+                                stopBroadcast()
+                                stopSelf()
+                                overlayAttachTask = null
+                                return
+                            }
+                            if (!activeCanvas.isScreenCaptureFrameReady) {
+                                attachAttempts++
+                                if (attachAttempts < 240) {
+                                    overlayMainHandler.postDelayed(this, 50L)
+                                    return
+                                }
+                                val message = "Capture layar belum menghasilkan frame. Pastikan izin capture seluruh layar aktif, lalu coba lagi."
+                                android.util.Log.e("LiveBroadcastService", message)
+                                setStatus("error", message)
+                                stopBroadcast()
+                                stopSelf()
+                                overlayAttachTask = null
+                                return
+                            }
+                        }
+
                         overlayAttached = true
                         candidate.getGlInterface().unMuteVideo()
-                        android.util.Log.i("LiveBroadcastService", "Output overlay attached: ${activeCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
+                        android.util.Log.i("LiveBroadcastService", "Output overlay and capture ready: ${activeCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
                         if (recordOnlySession) {
-                            setStatus("recording", "Compositor siap. Rekaman output sedang berjalan.")
+                            setStatus("recording", "Compositor dan capture siap. Rekaman output sedang berjalan.")
                         } else {
-                            setStatus("connecting", "Overlay output terpasang (${activeCanvas.childCount} layer). Menghubungkan ke server siaran…")
+                            setStatus("connecting", "Compositor dan capture siap. Menghubungkan ke server siaran…")
                         }
                         if (pendingRecordStart) {
                             pendingRecordStart = false
@@ -350,7 +394,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                         return
                     }
                     attachAttempts++
-                    if (attachAttempts < 100) {
+                    if (attachAttempts < 240) {
                         overlayMainHandler.postDelayed(this, 50L)
                     } else {
                         android.util.Log.e("LiveBroadcastService", "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")

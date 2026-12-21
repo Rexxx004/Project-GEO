@@ -2151,9 +2151,14 @@ class FloatingMonitorService : Service() {
         if (backendAttachInFlight || backendListenerActive) return
         val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
-            backendListenerState = "error"
-            latestEvent = "Backend listener GEOZEN belum dikonfigurasi."
-            listenerLabel?.text = "TikTok listener: tidak dikonfigurasi"
+            backendListenerState = "not_configured"
+            latestEvent = if (base.isBlank()) {
+                "URL backend event belum dikonfigurasi. Isi GitHub Actions variable GEOZEN_LIVE_RELAY_URL dengan URL HTTPS backend, lalu build ulang APK."
+            } else {
+                "URL backend event tidak valid. GEOZEN_LIVE_RELAY_URL harus berupa URL HTTPS."
+            }
+            listenerLabel?.text = "Euler Stream: belum dikonfigurasi"
+            listenerLabel?.setTextColor(Color.rgb(240, 170, 90))
             refreshPanel()
             return
         }
@@ -2447,10 +2452,10 @@ class FloatingMonitorService : Service() {
                 val listenerState = data.optString("listener", "")
                 if (listenerState.isNotBlank()) {
                     backendListenerState = listenerState
-                    listenerLabel?.text = "TikTok listener: $listenerState"
+                    listenerLabel?.text = if (listenerState == "not_configured") "Euler Stream: belum dikonfigurasi" else "Euler Stream: $listenerState"
                     listenerLabel?.setTextColor(
                         if (listenerState == "connected") Color.rgb(100, 220, 150)
-                        else if (listenerState == "error" || listenerState == "disabled") Color.rgb(240, 170, 90)
+                        else if (listenerState == "error" || listenerState == "disabled" || listenerState == "not_configured") Color.rgb(240, 170, 90)
                         else Color.LTGRAY
                     )
                 }
