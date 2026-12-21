@@ -955,6 +955,14 @@ private fun GeoApp(
         if (destination != null) tab = destination
         if (requestedTab != null) onRequestedTabHandled()
     }
+    var showRequestedLiveSetup by remember { mutableStateOf(false) }
+    LaunchedEffect(requestedStartLive) {
+        if (requestedStartLive) {
+            tab = "Studio"
+            showRequestedLiveSetup = true
+            onRequestedStartLiveHandled()
+        }
+    }
     var immersiveEditor by remember { mutableStateOf(false) }
     var capturePermissionGranted by remember { mutableStateOf(false) }
     var capturePermissionData by remember { mutableStateOf<Intent?>(null) }
@@ -1265,12 +1273,6 @@ private fun GeoApp(
             return
         }
 
-    }
-    LaunchedEffect(requestedStartLive) {
-        if (requestedStartLive) {
-            onRequestedStartLiveHandled()
-            startLiveFlow()
-        }
     }
     fun stopLiveFlow() {
         context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
@@ -1942,6 +1944,8 @@ private fun GeoApp(
                 if (tab != "Editor") Spacer(Modifier.height(13.dp))
                 when (tab) {
                     "Studio" -> HomeDashboard(
+                        openLiveSetup = showRequestedLiveSetup,
+                        onLiveSetupOpened = { showRequestedLiveSetup = false },
                         outputName = outputPreset.name,
                         resolution = "${maxOf(outputPreset.width, outputPreset.height)} × ${minOf(outputPreset.width, outputPreset.height)}",
                         fps = fps,

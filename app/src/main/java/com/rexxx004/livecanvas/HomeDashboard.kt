@@ -201,6 +201,8 @@ fun HomeDashboard(
     onToggleRecording: () -> Unit,
     darkTheme: Boolean = true,
     accentColor: Color = Color(0xFFE0B15A),
+    openLiveSetup: Boolean = false,
+    onLiveSetupOpened: () -> Unit = {},
     language: String,
     testEvent: String,
     onTestEvent: (String) -> Unit,
@@ -228,6 +230,12 @@ fun HomeDashboard(
     var testComment by remember { mutableStateOf("Halo GEOZEN!") }
     var floatingVisible by remember { mutableStateOf(false) }
     var showLiveSetupDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(openLiveSetup) {
+        if (openLiveSetup) {
+            showLiveSetupDialog = true
+            onLiveSetupOpened()
+        }
+    }
     LaunchedEffect(context) {
         val monitorPrefs = context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE)
         while (true) {
