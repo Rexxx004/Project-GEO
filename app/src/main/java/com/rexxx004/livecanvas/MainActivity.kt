@@ -286,6 +286,18 @@ private fun outputFrameDimensions(resolution: String, orientation: String): Pair
     val longSide = when (resolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
     return if (orientation.equals("Portrait", ignoreCase = true)) shortSide to longSide else longSide to shortSide
 }
+
+private fun outputDimensionsForCanvas(resolution: String, canvasWidth: Int, canvasHeight: Int): Pair<Int, Int> {
+    val longSide = when (resolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
+    val safeWidth = canvasWidth.coerceAtLeast(1)
+    val safeHeight = canvasHeight.coerceAtLeast(1)
+    val aspect = safeWidth.toFloat() / safeHeight.toFloat()
+    val width = if (aspect >= 1f) longSide else (longSide * aspect).toInt()
+    val height = if (aspect >= 1f) (longSide / aspect).toInt() else longSide
+    return (width.coerceAtLeast(240) / 2 * 2) to (height.coerceAtLeast(240) / 2 * 2)
+}
+
+
 private data class BrowserPreviewState(
     val url: String,
     val reloadToken: Int,
@@ -1247,8 +1259,8 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_DATA, data)
             .putExtra(LiveBroadcastService.EXTRA_ENDPOINT, endpoint)
             .putExtra(LiveBroadcastService.EXTRA_OUTPUT_PRESET_JSON, serializePresets(listOf(outputPreset)))
-            .putExtra(LiveBroadcastService.EXTRA_WIDTH, outputPreset.width)
-            .putExtra(LiveBroadcastService.EXTRA_HEIGHT, outputPreset.height)
+            .putExtra(LiveBroadcastService.EXTRA_WIDTH, outputDimensionsForCanvas(outputResolution, outputPreset.width, outputPreset.height).first)
+            .putExtra(LiveBroadcastService.EXTRA_HEIGHT, outputDimensionsForCanvas(outputResolution, outputPreset.width, outputPreset.height).second)
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
             .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
@@ -1377,8 +1389,8 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_RESULT_CODE, capturePermissionResultCode)
             .putExtra(LiveBroadcastService.EXTRA_DATA, data)
             .putExtra(LiveBroadcastService.EXTRA_OUTPUT_PRESET_JSON, serializePresets(listOf(outputPreset)))
-            .putExtra(LiveBroadcastService.EXTRA_WIDTH, outputPreset.width)
-            .putExtra(LiveBroadcastService.EXTRA_HEIGHT, outputPreset.height)
+            .putExtra(LiveBroadcastService.EXTRA_WIDTH, outputDimensionsForCanvas(outputResolution, outputPreset.width, outputPreset.height).first)
+            .putExtra(LiveBroadcastService.EXTRA_HEIGHT, outputDimensionsForCanvas(outputResolution, outputPreset.width, outputPreset.height).second)
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, (bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000)
             .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_CODEC, codec)
