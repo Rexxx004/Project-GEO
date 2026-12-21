@@ -295,11 +295,11 @@ class FloatingMonitorService : Service() {
             val screenHeight = resources.displayMetrics.heightPixels
             panelParams?.let { lp ->
                 val width = minOf(
-                    dp(uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)),
+                    dp(uiPrefs.getInt("master_width_dp", 360).coerceIn(280, 520)),
                     (screenWidth - dp(16)).coerceAtLeast(dp(280))
                 )
                 val height = minOf(
-                    dp(uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)),
+                    dp(uiPrefs.getInt("master_height_dp", 420).coerceIn(320, 720)),
                     (screenHeight - dp(16)).coerceAtLeast(dp(260))
                 )
                 if (lp.width != width || lp.height != height) {
@@ -437,16 +437,20 @@ class FloatingMonitorService : Service() {
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
-            val requestedWidth = uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)
-            val requestedHeight = uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)
+            val requestedWidth = uiPrefs.getInt("master_width_dp", 360).coerceIn(280, 520)
+            val requestedHeight = uiPrefs.getInt("master_height_dp", 420).coerceIn(320, 720)
             val fixedWidth = minOf(dp(requestedWidth), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
             val fixedHeight = minOf(dp(requestedHeight), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
+            val defaultPanelX = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
+                (screenWidth - fixedWidth).coerceAtLeast(0)
+            )
+            val defaultPanelY = (bubbleParams?.y ?: dp(260)).coerceIn(
+                dp(8), (screenHeight - fixedHeight - dp(8)).coerceAtLeast(dp(8))
+            )
             panelParams = params(fixedWidth, fixedHeight).apply {
-                x = ((bubbleParams?.x ?: dp(18)) + dp(58)).coerceAtMost(
-                    (screenWidth - fixedWidth).coerceAtLeast(0)
-                )
-                y = (bubbleParams?.y ?: dp(260)).coerceIn(
-                    dp(8), (resources.displayMetrics.heightPixels - fixedHeight - dp(8)).coerceAtLeast(dp(8))
+                x = uiPrefs.getInt("master_panel_x_px", defaultPanelX).coerceIn(0, (screenWidth - fixedWidth).coerceAtLeast(0))
+                y = uiPrefs.getInt("master_panel_y_px", defaultPanelY).coerceIn(
+                    dp(8), (screenHeight - fixedHeight - dp(8)).coerceAtLeast(dp(8))
                 )
                 // Fixed dimensions are intentionally preserved across display rotation.
                 flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -522,7 +526,7 @@ class FloatingMonitorService : Service() {
         feedScrollView = null
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
-        val masterIconSize = uiPrefs.getFloat("master_icon_sp", 20f).coerceIn(12f, 30f)
+        val masterIconSize = uiPrefs.getFloat("master_icon_sp", 15f).coerceIn(10f, 16f)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         lastPanelStatus = status
         val isLive = status.equals("live", true)
@@ -542,7 +546,7 @@ class FloatingMonitorService : Service() {
         }
         brand.addView(TextView(this).apply {
             text = "LIVE MONITOR"
-            textSize = 15f
+            textSize = 13f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             maxLines = 1
@@ -566,6 +570,42 @@ class FloatingMonitorService : Service() {
             maxLines = 1
             setPadding(dp(4), 0, 0, 0)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        brandRow.isClickable = true
+        brandRow.contentDescription = if (english) "Drag LIVE monitor panel" else "Geser panel monitor LIVE"
+        brandRow.setOnTouchListener(object : View.OnTouchListener {
+            var downX = 0f
+            var downY = 0f
+            var startX = 0
+            var startY = 0
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                val lp = panelParams ?: return false
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = lp.x
+                        startY = lp.y
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val maxX = (resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0)
+                        val maxY = (resources.displayMetrics.heightPixels - lp.height - dp(8)).coerceAtLeast(dp(8))
+                        lp.x = (startX + (event.rawX - downX).toInt()).coerceIn(0, maxX)
+                        lp.y = (startY + (event.rawY - downY).toInt()).coerceIn(dp(8), maxY)
+                        panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        uiPrefs.edit()
+                            .putInt("master_panel_x_px", lp.x)
+                            .putInt("master_panel_y_px", lp.y)
+                            .apply()
+                        return true
+                    }
+                }
+                return true
+            }
+        })
         header.addView(brandRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
         ))
@@ -582,11 +622,11 @@ class FloatingMonitorService : Service() {
             actionText("×", muted) { togglePanel() }
         ).forEach { action ->
             headerActions.addView(action, LinearLayout.LayoutParams(
-                0, dp(44), 1f
+                0, dp(38), 1f
             ))
         }
         header.addView(headerActions, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
         ))
         p.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -611,9 +651,9 @@ class FloatingMonitorService : Service() {
             }
         }
         modeRow.addView(modeButton(if (english) "CHAT & EVENTS" else "CHAT & EVENT", monitorPanelTab == "feed", "feed"),
-            LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
+            LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(5) })
         modeRow.addView(modeButton(if (english) "QUICK CONTROLS" else "KONTROL CEPAT", monitorPanelTab == "controls", "controls"),
-            LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
+            LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(5) })
         p.addView(modeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addDivider(p, Color.rgb(57, 64, 78))
 
@@ -783,16 +823,19 @@ class FloatingMonitorService : Service() {
 
         addDivider(p, Color.rgb(57, 64, 78))
         } else {
-            p.addView(sectionTitle(if (english) "LIVE CONTROL" else "KONTROL LIVE"))
+            val controlsBody = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(2), dp(4), dp(2), dp(10))
+            }
             val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
             val currentlyLive = currentStatus.equals("live", true) || currentStatus.equals("connecting", true)
-            p.addView(TextView(this).apply {
+            controlsBody.addView(TextView(this).apply {
                 text = if (currentlyLive) { if (english) "LIVE is running" else "LIVE sedang berjalan" } else { if (english) "Stream offline" else "Siaran offline" }
                 textSize = 10f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (currentlyLive) Color.rgb(104, 224, 153) else muted)
                 setPadding(0, 0, 0, dp(6))
             })
-            p.addView(actionText(
+            controlsBody.addView(actionText(
                 if (currentlyLive) { if (english) "END LIVE" else "AKHIRI LIVE" } else { if (english) "START LIVE" else "MULAI LIVE" },
                 if (currentlyLive) Color.rgb(238, 120, 120) else gold
             ) {
@@ -811,14 +854,14 @@ class FloatingMonitorService : Service() {
                     }
                 }
             })
-            addDivider(p, Color.rgb(57, 64, 78))
-            p.addView(sectionTitle(if (english) "QUICK AUDIO CONTROLS" else "KONTROL AUDIO CEPAT"))
-            addAudioControl(p, if (english) "Microphone" else "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-            addAudioControl(p, if (english) "Game / internal audio" else "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            addAudioControl(p, if (english) "LIVE music" else "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            addDivider(controlsBody, Color.rgb(57, 64, 78))
+            controlsBody.addView(sectionTitle(if (english) "QUICK AUDIO CONTROLS" else "KONTROL AUDIO CEPAT"))
+            addAudioControl(controlsBody, if (english) "Microphone" else "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(controlsBody, if (english) "Game / internal audio" else "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            addAudioControl(controlsBody, if (english) "LIVE music" else "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
 
-            addDivider(p, Color.rgb(57, 64, 78))
-            p.addView(sectionTitle(if (english) "MUSIC PLAYER" else "PEMUTAR MUSIK"))
+            addDivider(controlsBody, Color.rgb(57, 64, 78))
+            controlsBody.addView(sectionTitle(if (english) "MUSIC PLAYER" else "PEMUTAR MUSIK"))
             val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
             val nowPlaying = LinearLayout(this).apply {
@@ -860,7 +903,7 @@ class FloatingMonitorService : Service() {
             trackInfo.addView(nowPlayingTitle)
             trackInfo.addView(nowPlayingDetails)
             nowPlaying.addView(trackInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            p.addView(nowPlaying, LinearLayout.LayoutParams(
+            controlsBody.addView(nowPlaying, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) })
 
@@ -917,13 +960,13 @@ class FloatingMonitorService : Service() {
             musicControls.addView(previousButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
             musicControls.addView(playPauseButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
             musicControls.addView(nextButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
-            p.addView(musicControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            controlsBody.addView(musicControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
             val note = TextView(this).apply {
                 text = "Mikrofon, audio game, dan volume musik mengatur mixer siaran. Kontrol lagu berlaku pada pemutar aktif atau antrean LIVE."
                 textSize = 8f; setTextColor(muted); setPadding(0, dp(6), 0, 0)
             }
-            p.addView(note)
+            controlsBody.addView(note)
             fun updateQuickPlayer() {
                 val title = playbackPrefs.getString("title", "").orEmpty()
                 val artist = playbackPrefs.getString("artist", "").orEmpty()
@@ -947,6 +990,18 @@ class FloatingMonitorService : Service() {
             }
             monitorRefreshTask = sync
             sync.run()
+
+            val controlsScroll = ScrollView(this).apply {
+                isFillViewport = false
+                isVerticalScrollBarEnabled = false
+                addView(controlsBody, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            p.addView(controlsScroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
         }
 
         // Bottom strip remains the original five controls: Viewer, Likes, Mixer, Queue, Monitor.
@@ -1028,14 +1083,14 @@ class FloatingMonitorService : Service() {
             gravity = Gravity.CENTER
             setPadding(dp(2), dp(5), dp(2), dp(5))
             addView(TextView(this@FloatingMonitorService).apply {
-                text = symbol; textSize = 17f; gravity = Gravity.CENTER; setTextColor(color)
+                text = symbol; textSize = 14f; gravity = Gravity.CENTER; setTextColor(color)
             })
             addView(TextView(this@FloatingMonitorService).apply {
-                text = value; textSize = 12f; gravity = Gravity.CENTER
+                text = value; textSize = 10f; gravity = Gravity.CENTER
                 setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
             })
             addView(TextView(this@FloatingMonitorService).apply {
-                text = label; textSize = 7f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+                text = label; textSize = 8f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
             })
         }
 
@@ -1163,10 +1218,10 @@ class FloatingMonitorService : Service() {
             isClickable = true
             setPadding(dp(2), dp(5), dp(2), dp(5))
             addView(TextView(this@FloatingMonitorService).apply {
-                text = symbol; textSize = 19f; gravity = Gravity.CENTER; setTextColor(color)
+                text = symbol; textSize = 15f; gravity = Gravity.CENTER; setTextColor(color)
             })
             addView(TextView(this@FloatingMonitorService).apply {
-                text = label; textSize = 7f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
+                text = label; textSize = 8f; gravity = Gravity.CENTER; setTextColor(Color.LTGRAY)
             })
             setOnClickListener { action(); animate().scaleX(0.94f).scaleY(0.94f).setDuration(75).withEndAction {
                 animate().scaleX(1f).scaleY(1f).setDuration(100).start()
@@ -1501,11 +1556,11 @@ class FloatingMonitorService : Service() {
 
     private fun actionText(value: String, color: Int, action: () -> Unit) = TextView(this).apply {
         text = value
-        textSize = 21f
+        textSize = 17f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        minWidth = dp(48)
-        minHeight = dp(48)
+        minWidth = dp(40)
+        minHeight = dp(36)
         setTextColor(color)
         setPadding(dp(6), dp(6), dp(6), dp(6))
         contentDescription = when (value) {
