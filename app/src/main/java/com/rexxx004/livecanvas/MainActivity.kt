@@ -196,7 +196,7 @@ private class Layer(val id: Int, val type: String) {
         }
         "Image / Logo" -> "IMAGE • PNG / JPG / GIF"
         "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share / Comment / Join / Subscribe / Goal / PK"
-        "Running Text" -> if (detail.isBlank()) "GEOZEN • Running Text" else detail
+        "Running Text" -> if (detail.isBlank()) "LIVE • Running Text" else detail
         "Music Widget" -> "MUSIC • Now Playing / Queue / Requests"
         else -> "BACKGROUND"
     }
@@ -1211,7 +1211,7 @@ private fun GeoApp(
         if (streamMode != "Custom RTMP (fallback)") {
             Toast.makeText(context, "Login TikTok belum memberikan izin publikasi LIVE. Jalur akun langsung belum tersedia; jangan anggap screen capture sebagai LIVE.", Toast.LENGTH_LONG).show()
             broadcastStatus = "offline"
-            broadcastMessage = "Akun TikTok terhubung belum berarti GEOZEN mendapat izin publikasi LIVE. Koneksi publikasi resmi belum tersedia."
+            broadcastMessage = "Akun TikTok terhubung belum otomatis memberi akses publikasi LIVE. Koneksi publikasi resmi belum tersedia."
             return
         }
         if (!rtmpConfigSaved || !isValidRtmpServerUrl(rtmpUrl) || streamKey.isBlank()) {
@@ -2556,7 +2556,7 @@ private fun GeoApp(
                                 Text(if (tiktokConnected) tiktokDisplayName.ifBlank { "TikTok account connected" } else if (selectedLanguage == "en") "Connect your TikTok account through the official login page." else "Hubungkan akun TikTok melalui halaman login resmi.", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontWeight = FontWeight.SemiBold)
                                 if (tiktokStatus.isNotBlank()) Text(tiktokStatus, color = Muted, fontSize = 10.sp)
                                 if (tiktokConnected) Text(
-                                    if (selectedLanguage == "en") "Connecting an account does not grant GEOZEN permission to publish a LIVE broadcast. Official direct publishing is not available yet; use the optional RTMP fallback in Output when configured." else "Akun yang terhubung belum memberi GEOZEN izin untuk memublikasikan siaran LIVE. Publikasi langsung resmi belum tersedia; gunakan RTMP fallback di Output jika sudah dikonfigurasi.",
+                                    if (selectedLanguage == "en") "Connecting an account does not grant LIVE publishing permission. Official direct publishing is not available yet; use the optional RTMP fallback in Output when configured." else "Akun yang terhubung belum otomatis memberi izin untuk memublikasikan siaran LIVE. Publikasi langsung resmi belum tersedia; gunakan RTMP fallback di Output jika sudah dikonfigurasi.",
                                     color = Muted, fontSize = 10.sp, lineHeight = 14.sp
                                 )
                                 if (tiktokConnected) {
@@ -2617,8 +2617,8 @@ private fun GeoApp(
                                     color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    if (selectedLanguage == "en") "TikTok Login Kit confirms profile identity only. GEOZEN cannot verify LIVE eligibility or publish directly through an official TikTok API at this time. Use TikTok LIVE Center for eligibility and category settings."
-                                    else "TikTok Login Kit hanya mengonfirmasi identitas profil. GEOZEN belum dapat memverifikasi kelayakan LIVE atau memublikasikan siaran langsung melalui API resmi TikTok. Periksa kelayakan dan kategori melalui TikTok LIVE Center.",
+                                    if (selectedLanguage == "en") "TikTok Login Kit confirms profile identity only. LIVE eligibility and direct publishing cannot currently be verified through an official TikTok API. Use TikTok LIVE Center for eligibility and category settings."
+                                    else "TikTok Login Kit hanya mengonfirmasi identitas profil. Kelayakan LIVE dan publikasi langsung belum dapat diverifikasi melalui API resmi TikTok. Periksa kelayakan dan kategori melalui TikTok LIVE Center.",
                                     color = Muted, fontSize = 10.sp, lineHeight = 14.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2744,7 +2744,7 @@ private fun GeoApp(
     if (showLogoutConfirm) AlertDialog(
         onDismissRequest = { showLogoutConfirm = false },
         title = { Text(if (selectedLanguage == "en") "Log out of TikTok?" else "Logout TikTok?") },
-        text = { Text(if (selectedLanguage == "en") "This disconnects the GEOZEN account session from this device and the backend." else "Sesi akun GEOZEN akan diputus dari perangkat dan backend.") },
+        text = { Text(if (selectedLanguage == "en") "This disconnects the GEOZEN account session from this device and the backend." else "Sesi akun TikTok akan diputus dari perangkat dan backend.") },
         confirmButton = { TextButton(onClick = { onTikTokLogout(); showLogoutConfirm = false }) { Text("Logout") } },
         dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text(if (selectedLanguage == "en") "Cancel" else "Batal") } },
         containerColor = Panel
@@ -2857,7 +2857,7 @@ private fun AppUpdateCard(language: String) {
                     }, modifier = Modifier.weight(1f)) { Text(if (english) "View release" else "Lihat rilis") }
                 }
             }
-            Text(if (english) "Updates are offered only when an official GitHub release exists. GEOZEN does not install APKs automatically." else "Pembaruan hanya ditawarkan jika ada rilis GitHub resmi. GEOZEN tidak memasang APK secara otomatis.", color = Muted, fontSize = 9.sp)
+            Text(if (english) "Updates are offered only when an official GitHub release exists. The app does not install APKs automatically." else "Pembaruan hanya ditawarkan jika ada rilis GitHub resmi. Aplikasi tidak memasang APK secara otomatis.", color = Muted, fontSize = 9.sp)
         }
     }
 }
@@ -2923,7 +2923,7 @@ private fun FloatingMonitorSettingsCard() {
                     Text(editorText("Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan.", EditorEnglish), color = Muted, fontSize = 8.sp)
                 }
             }
-            MonitorSettingsGroup(editorText("Gelembung LIVE"), editorText("Ukuran dan keterlihatan ikon GEOZEN yang mengambang.")) {
+            MonitorSettingsGroup(editorText("Gelembung LIVE"), editorText("Atur ukuran dan transparansi gelembung LIVE.")) {
                 SettingSlider(editorText("Ukuran gelembung"), bubbleSize, 42f, 82f, {
                     bubbleSize = it
                     prefs.edit().putInt("bubble_size_dp", it.toInt()).apply()
@@ -3499,9 +3499,9 @@ private fun SongRequestScreen(
                     if (searching) {
                         if (en) "Searching the Audius catalog…" else "Sedang mencari lagu di katalog Audius…"
                     } else if (en) {
-                        "Local test commands search and play tracks in GEOZEN. Commands from LIVE comments are handled by the backend while the listener is connected."
+                        "Local test commands search and play tracks in the music player. Commands from LIVE comments are handled by the backend while the listener is connected."
                     } else {
-                        "Command uji akan mencari dan memutar lagu di GEOZEN. Command dari komentar LIVE diproses oleh backend saat listener aktif."
+                        "Command uji mencari dan memutar lagu di pemutar musik. Command dari komentar LIVE diproses backend saat listener aktif."
                     },
                     color = Muted, fontSize = 10.sp
                 )
@@ -3740,15 +3740,15 @@ private val editorEnglishText = mapOf(
     "Tekan Enter untuk membuat baris baru. Setiap baris akan digabung dengan pemisah ini saat berjalan; teks tidak digandakan." to "Press Enter to add a new line. Lines are joined with this separator while scrolling; text is not duplicated.",
     "Template pesan alert" to "Alert message template",
     "Variabel template: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Isi variabel mengikuti data yang dikirim sumber event." to "Template variables: {username}, {event}, {gift}, {coins}, {comment}, {count}, {question}, {goal}. Values come from the connected event source.",
-    "Alert suara belum didukung; GEOZEN hanya menampilkan alert visual." to "Audio alerts are not supported yet; GEOZEN currently displays visual alerts only.",
+    "Alert suara belum didukung; untuk sekarang alert hanya tampil secara visual." to "Audio alerts are not supported yet; alerts are visual only for now.",
     "Tombol uji di Home mengirim simulasi ke preview layer, bukan event TikTok asli. Event real-time memerlukan sumber event yang sah dan tersedia." to "Home test buttons send simulated events to the preview layer, not real TikTok events. Real-time events require a valid connected event source.",
     "WebView menjalankan JavaScript dan DOM storage. Link overlay bisa berisi token privat—jangan dibagikan." to "WebView runs JavaScript and DOM storage. Overlay links may contain private tokens; do not share them.",
     "Sumber ini mengambil seluruh layar perangkat melalui MediaProjection Android. Tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung." to "This source captures the full device screen through Android MediaProjection. App selection and per-game cropping are not available. The preview is illustrative, not a live capture image.",
     "Izinkan / perbarui izin capture" to "Grant / refresh capture permission",
     "Warna border (HEX)" to "Border color (HEX)",
-    "Informasi lagu diambil dari pemutar GEOZEN dan antrean yang aktif." to "Song details come from the GEOZEN player and active queue.",
+    "Informasi lagu diambil dari pemutar dan antrean yang aktif." to "Song details come from the active player and queue.",
     "Tempel URL overlay HTTPS dari SociaBuzz atau layanan widget lain." to "Paste an HTTPS overlay URL from SociaBuzz or another widget service.",
-    "Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini." to "Built-in GEOZEN templates • editable after adding. Third-party online templates are not imported in this version.",
+    "Template bawaan • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini." to "Built-in templates • editable after adding. Third-party online templates are not imported in this version.",
     "elemen" to "elements",
     "Pakai" to "Apply",
     "Tambah ke overlay" to "Add to overlay",
@@ -3908,7 +3908,7 @@ private val editorEnglishText = mapOf(
     "Simulasi tampilan berdasarkan pengaturan. Ini bukan event LIVE sungguhan." to "Preview based on these settings. This is not a real LIVE event.",
     "Catatan: ukuran panel bisa disesuaikan langsung dari pegangan ↘. Pengaturan ini menentukan ukuran awal dan gaya tampilan." to "Panel size can also be adjusted with the ↘ handle. These settings define its initial size and appearance.",
     "Gelembung LIVE" to "LIVE bubble",
-    "Ukuran dan keterlihatan ikon GEOZEN yang mengambang." to "Size and visibility of the floating GEOZEN icon.",
+    "Ukuran dan keterlihatan ikon GEOZEN yang mengambang." to "Adjust the size and transparency of the floating LIVE bubble.",
     "Ukuran gelembung" to "Bubble size",
     "Atur besar kecil ikon LIVE." to "Set the size of the LIVE icon.",
     "Opacity saat diam" to "Idle opacity",
@@ -4780,7 +4780,7 @@ private fun Editor(
                                                 "Kamera depan cocok untuk facecam. Kamera belakang cocok untuk kamera kedua atau suasana sekitar."
                                             ) { item.detail = if (it == "Belakang") "back" else "front" }
                                             Text(
-                                                editorText("Kamera dirender oleh CameraX pada output LIVE/rekaman. Jika izin dicabut, GEOZEN akan meminta izin lagi sebelum output dimulai.", en),
+                                                editorText("Kamera dirender oleh CameraX pada output LIVE/rekaman. Jika izin dicabut, aplikasi akan meminta izin lagi sebelum output dimulai.", en),
                                                 color = Muted, fontSize = 9.sp
                                             )
                                         }
@@ -4804,7 +4804,7 @@ private fun Editor(
                                     }
                                     "Screen Capture", "Game Capture" -> {
                                         OverlaySettingsGroup("Sumber Capture", "Sumber utama layar dan komposisi LIVE.") {
-                                            Text(editorText("GEOZEN captures the device screen through Android MediaProjection. This element uses a landscape 16:9 frame, while the canvas follows the selected output orientation and resolution. Android shows its system capture permission when the source is prepared. App-specific capture and crop are not available yet.", en), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                                            Text(editorText("The device screen is captured through Android MediaProjection. This element uses a landscape 16:9 frame, while the canvas follows the selected output orientation and resolution. Android shows its system capture permission when the source is prepared. App-specific capture and crop are not available yet.", en), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                                             Surface(color = Color(0xFF26382F), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(Icons.Default.ScreenShare, null, tint = Color(0xFF80D6A2), modifier = Modifier.size(18.dp))
@@ -4858,7 +4858,7 @@ private fun Editor(
                                             ColorPaletteSetting("Warna aksen player", item.musicAccentColor) { item.musicAccentColor = it }
                                             EventSetting("Tampilkan progres", item.musicShowProgress, "Bar progres visual; posisi aktual memerlukan data pemutar.") { item.musicShowProgress = it }
                                             SettingSlider("Jumlah antrean", item.musicQueueCount.toFloat(), 0f, 10f, { item.musicQueueCount = it.toInt() }, "lagu", "Atur jumlah lagu berikutnya; 0 menyembunyikan daftar antrean.")
-                                            Text(editorText("Informasi lagu diambil dari pemutar GEOZEN dan antrean yang aktif.", en), color = Muted, fontSize = 9.sp)
+                                            Text(editorText("Informasi lagu diambil dari pemutar dan antrean yang aktif.", en), color = Muted, fontSize = 9.sp)
                                         }
                                     }
                                 }
@@ -4959,7 +4959,7 @@ private fun Editor(
         title = { Text(editorText("GEOZEN Template Library", en)) },
         text = {
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(editorText("Template bawaan GEOZEN • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", en), color = Muted, fontSize = 10.sp)
+                Text(editorText("Template bawaan • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", en), color = Muted, fontSize = 10.sp)
                 val templates = listOf(
                     Triple("LIVE Minimal", if (en) "Screen Capture + running text + LIVE alert" else "Screen Capture + teks berjalan + alert LIVE", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
                     Triple("Chat Focus", if (en) "Screen area + comment and question alert" else "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
@@ -5071,7 +5071,7 @@ private fun sourceDescription(type: String, english: Boolean = EditorEnglish) = 
     "Text" -> if (english) "Add static text for a title or label." else "Teks statis untuk judul atau label."
     "Running Text" -> if (english) "Add scrolling text for announcements or information." else "Teks berjalan untuk info atau pengumuman."
     "LIVE Alert" -> if (english) "Show visual alerts for supported viewer events." else "Alert visual untuk event penonton yang didukung."
-    "Music Widget" -> if (english) "Show the current track and GEOZEN music queue." else "Now playing dan antrean musik GEOZEN."
+    "Music Widget" -> if (english) "Show the current track and music queue." else "Lagu yang sedang diputar dan antrean musik."
     "Shape / Panel" -> if (english) "Add a colored or gradient panel for lower thirds and labels." else "Panel warna/gradasi untuk lower-third dan label."
     else -> ""
 }
@@ -5500,7 +5500,7 @@ private fun AppPermissionSettingsCard(language: String, refreshKey: Int) {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }.onFailure {
-                Toast.makeText(context, if (isEnglish) "Unable to open overlay permission settings. Open Android App Info manually." else "Tidak bisa membuka pengaturan overlay. Buka Info Aplikasi GEOZEN secara manual.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, if (isEnglish) "Unable to open overlay permission settings. Open Android App Info manually." else "Tidak bisa membuka pengaturan overlay. Buka Info Aplikasi secara manual.", Toast.LENGTH_LONG).show()
             }
         }
     }
