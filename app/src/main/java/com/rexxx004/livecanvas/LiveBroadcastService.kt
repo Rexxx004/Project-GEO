@@ -200,9 +200,15 @@ class LiveBroadcastService : Service(), ConnectChecker {
         outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
         val requestedWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
         val requestedHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
-        // Preserve the configured output canvas orientation/aspect ratio, independent of phone rotation.
-        val videoWidth = requestedWidth.coerceIn(240, 1920).let { if (it % 2 == 0) it else it - 1 }
-        val videoHeight = requestedHeight.coerceIn(240, 1920).let { if (it % 2 == 0) it else it - 1 }
+        // Preserve the selected canvas aspect ratio while fitting supported encoder bounds.
+        val dimensionScale = minOf(
+            1f,
+            1920f / maxOf(requestedWidth, requestedHeight, 1).toFloat()
+        )
+        val scaledWidth = (requestedWidth * dimensionScale).toInt().coerceAtLeast(240)
+        val scaledHeight = (requestedHeight * dimensionScale).toInt().coerceAtLeast(240)
+        val videoWidth = if (scaledWidth % 2 == 0) scaledWidth else scaledWidth - 1
+        val videoHeight = if (scaledHeight % 2 == 0) scaledHeight else scaledHeight - 1
         outputVideoWidth = videoWidth
         outputVideoHeight = videoHeight
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
