@@ -107,10 +107,10 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     assert.equal((await heartbeat("s".repeat(40))).status, 200);
     assert.equal((await heartbeat("t".repeat(40))).status, 200);
 
-    const sendEvent = async (token, hostUsername, text) => fetch(`${backendUrl}/internal/native-event`, {
+    const sendEvent = async (token, hostUsername, text, roles = {}) => fetch(`${backendUrl}/internal/native-event`, {
       method: "POST",
       headers: { authorization: `Bearer ${hostToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ openId: sessions.get(token).openId, hostUsername, type: "comment", username: "viewer", nickname: "Viewer", text })
+      body: JSON.stringify({ openId: sessions.get(token).openId, hostUsername, type: "comment", username: "viewer", nickname: "Viewer", text, ...roles })
     });
     assert.equal((await sendEvent("s".repeat(40), "geozen_live", "hello one")).status, 200);
     assert.equal((await sendEvent("t".repeat(40), "second_account", "hello two")).status, 200);
@@ -120,6 +120,20 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     assert.ok(eventPackets.every(packet => packet.authorization === `Bearer ${relaySecret}`));
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-one").body.data.text, "hello one");
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-two").body.data.text, "hello two");
+
+    // Viewer commands remain available, but follower status alone never grants host controls.
+    assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!skip", { isFollower: true })).status, 200);
+    assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!queue")).status, 200);
+    assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!skip", { isModerator: true })).status, 200);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const commandPackets = relayPackets.filter(packet => packet.path === "/v1/internal/live/event" &&
+      ["song_request_rejected", "song_command_result", "song_control"].includes(packet.body.event));
+    assert.ok(commandPackets.some(packet => packet.body.event === "song_request_rejected" &&
+      packet.body.data.reason.includes("host atau moderator")));
+    assert.ok(commandPackets.some(packet => packet.body.event === "song_command_result" &&
+      packet.body.data.command === "queue"));
+    assert.ok(commandPackets.some(packet => packet.body.event === "song_control" &&
+      packet.body.data.action === "skip"));
 
     // TikTok LIVE ending can close a JVM listener before the next heartbeat arrives.
     assert.equal((await sendStatus("open-id-one", "geozen_live", "stopped")).status, 200);
