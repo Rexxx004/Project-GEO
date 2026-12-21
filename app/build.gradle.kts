@@ -39,17 +39,8 @@ android {
         buildConfigField("String", "GEOZEN_OAUTH_BASE_URL", geozenOauthBaseUrl.asBuildConfigLiteral())
         buildConfigField("String", "GEOZEN_LIVE_RELAY_URL", geozenLiveRelayUrl.asBuildConfigLiteral())
     }
-    signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
     compileOptions {
