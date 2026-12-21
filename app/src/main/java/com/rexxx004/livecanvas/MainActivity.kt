@@ -4191,8 +4191,8 @@ private fun Editor(
                                                 originY = layer.y
                                                 totalDx = 0f
                                                 totalDy = 0f
-                                                releaseCenterSnapX = kotlin.math.abs(originX + layer.width / 2f - .5f) < .025f
-                                                releaseCenterSnapY = kotlin.math.abs(originY + layer.height / 2f - .5f) < .025f
+                                                releaseCenterSnapX = kotlin.math.abs(originX + layer.width / 2f - .5f) < .01f
+                                                releaseCenterSnapY = kotlin.math.abs(originY + layer.height / 2f - .5f) < .01f
                                             },
                                             onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
                                             onDragCancel = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false }
@@ -4204,10 +4204,10 @@ private fun Editor(
                                             val requestedY = originY + totalDy
                                             val requestedCenterX = requestedX + layer.width / 2f
                                             val requestedCenterY = requestedY + layer.height / 2f
-                                            if (releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) > .04f) releaseCenterSnapX = false
-                                            if (releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) > .04f) releaseCenterSnapY = false
-                                            val snapX = !releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) < .025f
-                                            val snapY = !releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) < .025f
+                                            if (releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) > .006f) releaseCenterSnapX = false
+                                            if (releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) > .006f) releaseCenterSnapY = false
+                                            val snapX = !releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) < .01f
+                                            val snapY = !releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) < .01f
                                             val targetX = ((1f - layer.width) / 2f).coerceAtLeast(0f)
                                             val targetY = ((1f - layer.height) / 2f).coerceAtLeast(0f)
                                             val maxX = (1f - layer.width).coerceAtLeast(0f)
