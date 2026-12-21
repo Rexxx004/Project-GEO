@@ -4436,6 +4436,35 @@ private fun Editor(
                         IconButton(onClick = { widthText = width.toString(); heightText = height.toString(); sizeDialog = true }) {
                             Icon(Icons.Default.AspectRatio, "Ukuran canvas", tint = Accent)
                         }
+                        // Dedicated corner grip stays outside the scrollable content, so
+                        // Settings controls cannot steal its resize gesture.
+                        if (!layerPanelMinimized) {
+                            Box(
+                                Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 8.dp, bottom = 8.dp)
+                                    .size(48.dp)
+                                    .background(Accent.copy(alpha = .16f), RoundedCornerShape(12.dp))
+                                    .pointerInput(layerPanelWidth, layerPanelHeight, panelMaxWidth, panelMaxHeight, panelScreenWidth, panelScreenHeight) {
+                                        detectDragGestures { change, drag ->
+                                            change.consume()
+                                            layerPanelWidth = (layerPanelWidth + drag.x / density).coerceIn(240f, panelMaxWidth)
+                                            layerPanelHeight = (layerPanelHeight + drag.y / density).coerceIn(250f, panelMaxHeight)
+                                            val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
+                                            val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
+                                            layerPanelOffsetX = layerPanelOffsetX.coerceIn(-maxOffsetX, maxOffsetX)
+                                            layerPanelOffsetY = layerPanelOffsetY.coerceIn(-maxOffsetY, maxOffsetY)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.DragHandle,
+                                    if (en) "Resize panel" else "Ubah ukuran panel",
+                                    tint = Accent,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -4456,44 +4485,32 @@ private fun Editor(
                             )
                         }
                 ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                Modifier.weight(1f).pointerInput(panelScreenWidth, panelScreenHeight, layerPanelWidth, layerPanelHeight) {
-                                    detectDragGestures { change, drag ->
-                                        change.consume()
-                                        val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
-                                        val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
-                                        layerPanelOffsetX = (layerPanelOffsetX + drag.x / density).coerceIn(-maxOffsetX, maxOffsetX)
-                                        layerPanelOffsetY = (layerPanelOffsetY + drag.y / density).coerceIn(-maxOffsetY, maxOffsetY)
-                                    }
-                                },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.DragHandle, if (en) "Drag panel" else "Geser panel", tint = Muted, modifier = Modifier.size(18.dp))
-                                Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Box(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.weight(1f).pointerInput(panelScreenWidth, panelScreenHeight, layerPanelWidth, layerPanelHeight) {
+                                        detectDragGestures { change, drag ->
+                                            change.consume()
+                                            val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
+                                            val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
+                                            layerPanelOffsetX = (layerPanelOffsetX + drag.x / density).coerceIn(-maxOffsetX, maxOffsetX)
+                                            layerPanelOffsetY = (layerPanelOffsetY + drag.y / density).coerceIn(-maxOffsetY, maxOffsetY)
+                                        }
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.DragHandle, if (en) "Drag panel" else "Geser panel", tint = Muted, modifier = Modifier.size(18.dp))
+                                    Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                }
+                                IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
+                                    Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
+                                }
+                                TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text(editorText("Tutup", en)) }
                             }
-                            IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
-                                Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
-                            }
-                            Box(
-                                Modifier.size(36.dp).pointerInput(layerPanelWidth, layerPanelHeight, panelMaxWidth, panelMaxHeight) {
-                                    detectDragGestures { change, drag ->
-                                        change.consume()
-                                        layerPanelWidth = (layerPanelWidth + drag.x / density).coerceIn(240f, panelMaxWidth)
-                                        layerPanelHeight = (layerPanelHeight + drag.y / density).coerceIn(250f, panelMaxHeight)
-                                        val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
-                                        val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
-                                        layerPanelOffsetX = layerPanelOffsetX.coerceIn(-maxOffsetX, maxOffsetX)
-                                        layerPanelOffsetY = layerPanelOffsetY.coerceIn(-maxOffsetY, maxOffsetY)
-                                    }
-                                },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.DragHandle, if (en) "Resize panel" else "Ubah ukuran panel", tint = Accent, modifier = Modifier.size(20.dp))
-                            }
-                            TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text(editorText("Tutup", en)) }
-                        }
                         if (!layerPanelMinimized && editorTab == "Settings") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Style", "Trigger", "Properties").forEach { section ->
