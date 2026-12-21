@@ -324,8 +324,8 @@ internal class OverlayCanvasRenderer(
         viewport.post {
             if (viewport.width <= 0 || viewport.height <= 0) return@post
             label.measure(
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-                MeasureSpec.makeMeasureSpec(viewport.height, MeasureSpec.AT_MOST)
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.AT_MOST)
             )
             val contentWidth = label.measuredWidth.coerceAtLeast(1)
             val contentHeight = label.measuredHeight.coerceAtLeast(1)
@@ -462,17 +462,6 @@ internal class OverlayCanvasRenderer(
             contentDescription = "Album artwork"
         }
         artFrame.addView(cover, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        val musicMark = TextView(context).apply {
-            text = "♫"
-            textSize = 34f
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            alpha = .88f
-        }
-        artFrame.addView(musicMark, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         root.addView(artFrame, LinearLayout.LayoutParams(dp(76), dp(76)).apply {
