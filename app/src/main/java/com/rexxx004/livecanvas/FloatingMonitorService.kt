@@ -527,35 +527,70 @@ class FloatingMonitorService : Service() {
         lastPanelStatus = status
         val isLive = status.equals("live", true)
 
+        // Responsive two-row header: title never competes with the five action targets.
         val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(2))
+        }
+        val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         brand.addView(TextView(this).apply {
-            text = "LIVE MONITOR"; textSize = 15f; setTextColor(Color.WHITE)
+            text = "LIVE MONITOR"
+            textSize = 15f
+            setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
         brand.addView(TextView(this).apply {
             text = if (isLive) "● LIVE  ·  RELAY " + if (relayConnected) "CONNECTED" else "RECONNECTING" else "● STANDBY"
-            textSize = 8f; setTextColor(if (isLive) Color.rgb(104, 224, 153) else muted)
-            letterSpacing = 0.08f
+            textSize = 8f
+            setTextColor(if (isLive) Color.rgb(104, 224, 153) else muted)
+            letterSpacing = 0.04f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(TextView(this).apply {
+        brandRow.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        brandRow.addView(TextView(this).apply {
             text = "♥ ${compactNumber(likeTotal)}   🎁 ${eventHistory.count { it.contains("mengirim", true) }}"
             textSize = 8f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(muted)
             gravity = Gravity.CENTER
-            setPadding(dp(3), 0, dp(4), 0)
-        })
-        header.addView(actionText("Ⅱ", gold) { showPauseNotice() })
-        header.addView(actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() })
-        header.addView(actionText("⛶", gold) { maximizePanel() })
-        header.addView(actionText("⚙", gold) { showMonitorDashboard() })
-        header.addView(actionText("×", muted) { togglePanel() })
-        p.addView(header)
+            maxLines = 1
+            setPadding(dp(4), 0, 0, 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        header.addView(brandRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+        ))
+
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf(
+            actionText("Ⅱ", gold) { showPauseNotice() },
+            actionText("■", Color.rgb(238, 120, 120)) { confirmEndLive() },
+            actionText("⛶", gold) { maximizePanel() },
+            actionText("⚙", gold) { showMonitorDashboard() },
+            actionText("×", muted) { togglePanel() }
+        ).forEach { action ->
+            headerActions.addView(action, LinearLayout.LayoutParams(
+                0, dp(44), 1f
+            ))
+        }
+        header.addView(headerActions, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+        ))
+        p.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         addDivider(p, Color.rgb(57, 64, 78))
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -579,7 +614,7 @@ class FloatingMonitorService : Service() {
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
         modeRow.addView(modeButton(if (english) "QUICK CONTROLS" else "KONTROL CEPAT", monitorPanelTab == "controls", "controls"),
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
-        p.addView(modeRow)
+        p.addView(modeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addDivider(p, Color.rgb(57, 64, 78))
 
         if (monitorPanelTab == "feed") {
@@ -595,7 +630,7 @@ class FloatingMonitorService : Service() {
             textSize = 8f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (relayConnected) Color.rgb(104, 224, 153) else muted)
         })
-        p.addView(feedTitle)
+        p.addView(feedTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val simulationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -621,7 +656,7 @@ class FloatingMonitorService : Service() {
             LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         simulationRow.addView(simulationButton("+ LIKE", "Penonton menyukai LIVE (uji)", Color.rgb(238, 112, 143)),
             LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4) })
-        p.addView(simulationRow)
+        p.addView(simulationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val feed = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(3), dp(8), dp(3))
@@ -743,7 +778,7 @@ class FloatingMonitorService : Service() {
             }
         })
         composerInput = input
-        p.addView(composer)
+        p.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (composerHadFocus) input.requestFocus()
 
         addDivider(p, Color.rgb(57, 64, 78))
@@ -882,7 +917,7 @@ class FloatingMonitorService : Service() {
             musicControls.addView(previousButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
             musicControls.addView(playPauseButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
             musicControls.addView(nextButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
-            p.addView(musicControls)
+            p.addView(musicControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
             val note = TextView(this).apply {
                 text = "Mikrofon, audio game, dan volume musik mengatur mixer siaran. Kontrol lagu berlaku pada pemutar aktif atau antrean LIVE."
@@ -932,10 +967,14 @@ class FloatingMonitorService : Service() {
         // are not recalculated when the device orientation changes.
         val resizeGrip = TextView(this).apply {
             text = "↘"
-            textSize = 14f
+            textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(gold)
-            setPadding(dp(12), dp(1), dp(2), 0)
+            contentDescription = if (english) "Resize panel" else "Ubah ukuran panel"
+            background = rounded(Color.rgb(39, 46, 59), dp(8))
+            setPadding(dp(5), 0, dp(5), 0)
+            minimumWidth = dp(44)
+            minimumHeight = dp(28)
             isClickable = true
             setOnTouchListener(object : View.OnTouchListener {
                 var downX = 0f
@@ -969,8 +1008,11 @@ class FloatingMonitorService : Service() {
             })
         }
         p.addView(resizeGrip, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(18)
-        ))
+            dp(44), dp(28)
+        ).apply {
+            gravity = Gravity.END
+            topMargin = dp(3)
+        })
     }
 
     private fun bottomCell() = LinearLayout.LayoutParams(
