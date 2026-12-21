@@ -2877,11 +2877,11 @@ private fun FloatingMonitorSettingsCard() {
     var popupTextSize by remember { mutableFloatStateOf(prefs.getFloat("popup_text_sp", 11f)) }
     var popupOpacity by remember { mutableFloatStateOf(prefs.getFloat("popup_opacity", 1f)) }
     var popupBackground by remember { mutableFloatStateOf(prefs.getFloat("popup_background_alpha", .94f)) }
-    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 420).toFloat()) }
-    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).toFloat()) }
+    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 420).coerceIn(280, 520).toFloat()) }
+    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).coerceIn(320, 720).toFloat()) }
     var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
-    var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f)) }
-    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 20f)) }
+    var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)) }
+    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 20f).coerceIn(12f, 30f)) }
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 25).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -5122,7 +5122,7 @@ private fun GeozenCapturePreview(english: Boolean) {
 private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "", percentageIsFraction: Boolean = true) {
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(editorText(label), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(editorText(label), color = UiText, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             val shownValue = (value * if (suffix == "%" && percentageIsFraction) 100 else 1).toInt()
             val suffixText = if (EditorEnglish && suffix == "lagu") " tracks" else suffix
             Surface(color = Accent.copy(alpha = .13f), shape = RoundedCornerShape(7.dp)) {
@@ -5137,16 +5137,16 @@ private fun SettingSlider(label: String, value: Float, min: Float, max: Float, o
 private fun ChoiceSetting(label: String, value: String, options: List<String>, description: String = "", onSelect: (String) -> Unit) {
     var expanded by remember(label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(editorText(label), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(editorText(label), color = UiText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         Box {
             Surface(
-                color = Color(0xFF121B29),
+                color = Panel,
                 shape = RoundedCornerShape(10.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = .30f)),
                 modifier = Modifier.fillMaxWidth().clickable { expanded = true }
             ) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(editorText(value), color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text(editorText(value), color = UiText, fontSize = 11.sp, modifier = Modifier.weight(1f))
                     Icon(Icons.Default.ExpandMore, null, tint = Accent)
                 }
             }
@@ -5160,14 +5160,14 @@ private fun ChoiceSetting(label: String, value: String, options: List<String>, d
 @Composable
 private fun EventSetting(label: String, checked: Boolean, description: String = "", onChecked: (Boolean) -> Unit) {
     Surface(
-        color = if (checked) Accent.copy(alpha = .09f) else Color(0xFF121B29),
+        color = if (checked) Accent.copy(alpha = .09f) else Panel,
         shape = RoundedCornerShape(10.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (checked) Accent.copy(alpha = .30f) else Color.White.copy(alpha = .06f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (checked) Accent.copy(alpha = .30f) else UiText.copy(alpha = .06f)),
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 5.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(editorText(label), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(editorText(label), color = UiText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 12.sp)
             }
             Switch(checked = checked, onCheckedChange = onChecked)
@@ -5289,7 +5289,7 @@ private fun ColorPaletteSetting(title: String, selected: String, onSelect: (Stri
     } else Accent
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(editorText(title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(editorText(title), color = UiText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Row(
             horizontalArrangement = Arrangement.spacedBy(9.dp),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
