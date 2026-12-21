@@ -4456,7 +4456,7 @@ private fun Editor(
                             )
                         }
                 ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 46.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.weight(1f).pointerInput(panelScreenWidth, panelScreenHeight, layerPanelWidth, layerPanelHeight) {
@@ -4478,6 +4478,12 @@ private fun Editor(
                             }
                             TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text(editorText("Tutup", en)) }
                         }
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = 34.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                         if (!layerPanelMinimized && editorTab == "Settings") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Style", "Trigger", "Properties").forEach { section ->
@@ -4868,6 +4874,7 @@ private fun Editor(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
