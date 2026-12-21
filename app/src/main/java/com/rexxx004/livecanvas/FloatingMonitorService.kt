@@ -22,6 +22,7 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -48,6 +49,21 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import kotlin.math.abs
+
+/**
+ * One-time migration from the previous oversized monitor defaults.
+ * Explicit user-customized values are preserved unless they exactly match the
+ * prior app defaults.
+ */
+internal fun migrateGeozenMonitorPreferences(prefs: SharedPreferences) {
+    if (prefs.getInt("monitor_density_migration", 0) >= 1) return
+    val editor = prefs.edit()
+    if (prefs.getInt("bubble_size_dp", 54) == 54) editor.putInt("bubble_size_dp", 44)
+    if (prefs.getInt("master_width_dp", 360) == 360) editor.putInt("master_width_dp", 320)
+    if (prefs.getInt("master_height_dp", 420) == 420) editor.putInt("master_height_dp", 360)
+    if (prefs.getFloat("master_icon_sp", 15f) == 15f) editor.putFloat("master_icon_sp", 12f)
+    editor.putInt("monitor_density_migration", 1).apply()
+}
 
 /**
  * Lightweight floating monitor shell. It is deliberately independent from the
@@ -166,6 +182,7 @@ class FloatingMonitorService : Service() {
             // floating UI is hidden. LIVE alerts still need to reach the compositor.
             return START_STICKY
         }
+        migrateGeozenMonitorPreferences(uiPrefs)
         if (!android.provider.Settings.canDrawOverlays(this)) {
             latestEvent = "Izin tampil di atas aplikasi belum diberikan. Bubble LIVE Monitor tidak dapat ditampilkan."
             stopForeground(true)

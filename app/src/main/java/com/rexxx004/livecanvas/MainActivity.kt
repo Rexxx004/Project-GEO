@@ -2878,7 +2878,10 @@ private fun AppUpdateCard(language: String) {
 @Composable
 private fun FloatingMonitorSettingsCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember {
+        context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE)
+            .also(::migrateGeozenMonitorPreferences)
+    }
     var bubbleSize by remember { mutableFloatStateOf(prefs.getInt("bubble_size_dp", 44).toFloat()) }
     var bubbleIdleAlpha by remember { mutableFloatStateOf(prefs.getFloat("bubble_idle_alpha", .38f)) }
     var popupEnabled by remember { mutableStateOf(prefs.getBoolean("popup_enabled", true)) }
