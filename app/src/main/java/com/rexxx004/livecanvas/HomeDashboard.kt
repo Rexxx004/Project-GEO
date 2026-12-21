@@ -226,7 +226,7 @@ private fun HomeQuickAction(
     onClick: () -> Unit
 ) {
     Surface(
-        color = Color(0xFF202938),
+        color = HomePanel,
         shape = RoundedCornerShape(10.dp),
         modifier = modifier.clickable(onClick = onClick)
     ) {
@@ -452,7 +452,7 @@ fun HomeDashboard(
                         )
                     }
                     Surface(
-                        color = if (floatingVisible) Color(0xFF24382F) else Color(0xFF202938),
+                        color = if (floatingVisible) Color(0xFF24382F) else HomePanel,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                     ) {
@@ -505,7 +505,7 @@ fun HomeDashboard(
                         Text(broadcastMessage, color = HomeText, fontSize = 10.sp, modifier = Modifier.weight(1f))
                     }
                 }
-                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = HomePanel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (language == "en") "OUTPUT PIPELINE" else "ALUR OUTPUT", color = HomeText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(
@@ -565,7 +565,7 @@ fun HomeDashboard(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         events.forEach { event ->
                             Surface(
-                                color = Color(0xFF202938),
+                                color = HomePanel,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f).height(27.dp).clickable { onTestEvent("$event • Event simulasi") },
                                 contentColor = HomeText
