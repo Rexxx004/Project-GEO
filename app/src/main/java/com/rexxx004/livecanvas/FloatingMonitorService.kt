@@ -819,8 +819,14 @@ class FloatingMonitorService : Service() {
                     JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
                         .optJSONObject("current")?.optString("trackId").orEmpty().isNotBlank()
                 }.getOrDefault(false)
-                if (currentRemoteTrack && relayConnected) sendRelayCommand("host_skip")
-                else issueLocalSongCommand("skip")
+                if (currentRemoteTrack) {
+                    startService(
+                        Intent(this@FloatingMonitorService, FloatingMonitorService::class.java)
+                            .setAction(ACTION_HOST_SKIP)
+                    )
+                } else {
+                    issueLocalSongCommand("skip")
+                }
             }
             musicControls.addView(previousButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
             musicControls.addView(playPauseButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })

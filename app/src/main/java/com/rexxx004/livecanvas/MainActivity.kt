@@ -4599,8 +4599,20 @@ private fun Editor(
                                         }
                                     }
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) { Text(editorText("Lock layer", en), color = Color.White, modifier = Modifier.weight(1f)); Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it }) }
                                 val isCaptureSource = item.type == "Screen Capture" || item.type == "Game Capture"
+                                if (!isCaptureSource) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(editorText("Lock layer", en), color = Color.White, modifier = Modifier.weight(1f))
+                                        Switch(checked = item.locked, onCheckedChange = { checkpoint(); item.locked = it })
+                                    }
+                                } else {
+                                    Text(
+                                        editorText("Capture layer is fixed, always visible, and cannot be unlocked or deleted.", en),
+                                        color = Muted,
+                                        fontSize = 9.sp,
+                                        lineHeight = 13.sp
+                                    )
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (isCaptureSource) (if (en) "Capture is always active" else "Capture selalu aktif") else "Visible", color = Color.White, modifier = Modifier.weight(1f))
                                     Switch(checked = item.visible || isCaptureSource, enabled = !isCaptureSource, onCheckedChange = { checkpoint(); item.visible = it })
