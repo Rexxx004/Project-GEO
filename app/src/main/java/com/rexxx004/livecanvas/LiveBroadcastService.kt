@@ -148,7 +148,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     applicationContext,
                     outputVideoWidth,
                     outputVideoHeight,
-                    outputPresetJson
+                    outputPresetJson,
+                    projection
                 )
                 overlayCanvas = replacementCanvas
                 if (overlayAttached && activeFilter.getSurfaceTexture() != null) {
