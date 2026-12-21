@@ -328,6 +328,31 @@ export default {
         return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
     }
+    // Android sends listener lifecycle requests to the public Cloudflare URL.
+    // Forward only these fixed paths to the explicitly configured Altare Node service.
+    if (request.method === "POST" && ["/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect"].includes(url.pathname)) {
+      const nodeBase = String(env.NODE_CONTROL_URL || "").replace(/\\/+$/, "");
+      if (!nodeBase) return json({ error: "node_control_not_configured" }, 503);
+      let upstream;
+      try {
+        upstream = await fetch(nodeBase + url.pathname, {
+          method: "POST",
+          headers: {
+            authorization: request.headers.get("authorization") || "",
+            "content-type": request.headers.get("content-type") || "application/json"
+          },
+          body: await request.arrayBuffer(),
+          redirect: "manual"
+        });
+      } catch {
+        return json({ error: "node_control_unreachable" }, 502);
+      }
+      const headers = new Headers();
+      headers.set("content-type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
+      headers.set("cache-control", "no-store");
+      return new Response(upstream.body, { status: upstream.status, headers });
+    }
+
     if (request.method === "POST" && url.pathname === "/v1/internal/live/event") {
       if (!env.LIVE_ROOMS || !env.RELAY_INGEST_SECRET) return json({ error: "relay_ingest_not_configured" }, 503);
       const supplied = request.headers.get("authorization") || "";
