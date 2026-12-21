@@ -66,7 +66,8 @@ internal class OverlayCanvasRenderer(
     private val outputWidth: Int,
     private val outputHeight: Int,
     private val outputPresetJson: String = "",
-    private val mediaProjection: MediaProjection? = null
+    private val mediaProjection: MediaProjection? = null,
+    private val reusableCaptureView: View? = null
 ) : FrameLayout(context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -74,6 +75,8 @@ internal class OverlayCanvasRenderer(
     private val remoteImageRequests = mutableSetOf<String>()
     private val webViews = mutableListOf<WebView>()
     private val screenCaptureViews = mutableListOf<ScreenCaptureElementView>()
+    private var configuredCaptureView: ScreenCaptureElementView? = null
+    private var configuredCaptureLayoutParams: LayoutParams? = null
     private val cameraBindings = mutableListOf<Pair<ProcessCameraProvider, Preview>>()
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
@@ -137,16 +140,42 @@ internal class OverlayCanvasRenderer(
             view.scaleX = scale
             view.scaleY = scale
 
-            addView(view, LayoutParams(childWidth, childHeight, Gravity.TOP or Gravity.START).apply {
+            val layerLayoutParams = LayoutParams(childWidth, childHeight, Gravity.TOP or Gravity.START).apply {
                 leftMargin = left
                 topMargin = top
-            })
+            }
+            if (isCaptureSource) {
+                configuredCaptureView = view as? ScreenCaptureElementView
+                configuredCaptureLayoutParams = layerLayoutParams
+            }
+            addView(view, layerLayoutParams)
         }
     }
 
     private fun createScreenCaptureView(): View {
-        val projection = mediaProjection ?: return placeholder("SCREEN CAPTURE • PERMISSION REQUIRED")
-        return ScreenCaptureElementView(context, projection).also(screenCaptureViews::add)
+        val reused = reusableCaptureView as? ScreenCaptureElementView
+        val capture = reused ?: mediaProjection?.let { ScreenCaptureElementView(context, it) }
+            ?: return placeholder("SCREEN CAPTURE • PERMISSION REQUIRED")
+        configuredCaptureView = capture
+        screenCaptureViews.add(capture)
+        return capture
+    }
+
+    internal fun detachCaptureViewForTransfer(): View? {
+        val capture = configuredCaptureView ?: return null
+        screenCaptureViews.remove(capture)
+        (capture.parent as? ViewGroup)?.removeView(capture)
+        return capture
+    }
+
+    internal fun restoreCaptureViewAfterFailedTransfer(view: View) {
+        val capture = view as? ScreenCaptureElementView ?: return
+        (capture.parent as? ViewGroup)?.removeView(capture)
+        val params = configuredCaptureLayoutParams
+            ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        if (capture.parent == null) addView(capture, params)
+        if (capture !in screenCaptureViews) screenCaptureViews.add(capture)
+        configuredCaptureView = capture
     }
 
     private fun createLayerView(layer: JSONObject, type: String): View? {

@@ -144,13 +144,21 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val activeFilter = overlayFilter
             if (activeStream != null && activeFilter != null) {
                 val previousCanvas = overlayCanvas
-                val replacementCanvas = OverlayCanvasRenderer(
-                    applicationContext,
-                    outputVideoWidth,
-                    outputVideoHeight,
-                    outputPresetJson,
-                    projection
-                )
+                val sharedCaptureView = previousCanvas?.detachCaptureViewForTransfer()
+                val replacementCanvas = try {
+                    OverlayCanvasRenderer(
+                        applicationContext,
+                        outputVideoWidth,
+                        outputVideoHeight,
+                        outputPresetJson,
+                        projection,
+                        sharedCaptureView
+                    )
+                } catch (error: Throwable) {
+                    if (sharedCaptureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(sharedCaptureView)
+                    setStatus("error", "Gagal menyiapkan overlay LIVE: ${error.message ?: "error"}")
+                    return START_STICKY
+                }
                 overlayCanvas = replacementCanvas
                 if (overlayAttached && activeFilter.getSurfaceTexture() != null) {
                     runCatching { activeFilter.setView(replacementCanvas) }
@@ -159,6 +167,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
                             android.util.Log.i("LiveBroadcastService", "Live overlay preset updated: ${replacementCanvas.childCount} layer(s).")
                         }
                         .onFailure { error ->
+                            val returnedCaptureView = replacementCanvas.detachCaptureViewForTransfer()
+                            if (returnedCaptureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(returnedCaptureView)
                             overlayCanvas = previousCanvas
                             replacementCanvas.release()
                             setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
