@@ -594,6 +594,32 @@ class FloatingMonitorService : Service() {
             setTextColor(if (relayConnected) Color.rgb(104, 224, 153) else muted)
         })
         p.addView(feedTitle)
+        val simulationRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(6))
+        }
+        fun simulationButton(label: String, message: String, color: Int) = TextView(this).apply {
+            text = label
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(color)
+            background = rounded(Color.rgb(35, 42, 55), dp(8))
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+            setOnClickListener {
+                eventHistory.addLast("[SIMULASI] $message")
+                while (eventHistory.size > 200) eventHistory.removeFirst()
+                refreshPanel()
+            }
+        }
+        simulationRow.addView(simulationButton("+ GIFT", "Penonton mengirim Rose (uji)", Color.rgb(240, 191, 105)),
+            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(4) })
+        simulationRow.addView(simulationButton("+ FOLLOW", "Penonton baru mengikuti (uji)", Color.rgb(104, 224, 153)),
+            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        simulationRow.addView(simulationButton("+ LIKE", "Penonton menyukai LIVE (uji)", Color.rgb(238, 112, 143)),
+            LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4) })
+        p.addView(simulationRow)
         val feed = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(3), dp(8), dp(3))
@@ -670,10 +696,26 @@ class FloatingMonitorService : Service() {
             text = "SALIN"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(20, 24, 33))
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             background = rounded(gold, 18)
             setOnClickListener {
                 if (input.text.isNotBlank()) copyToClipboard(input.text.toString())
+            }
+        })
+        composer.addView(TextView(this).apply {
+            text = "CATAT"; textSize = 9f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(10), dp(9), dp(10))
+            background = rounded(Color.rgb(45, 54, 70), 18)
+            setOnClickListener {
+                val note = input.text.toString().trim()
+                if (note.isNotBlank()) {
+                    eventHistory.addLast("HOST • $note")
+                    while (eventHistory.size > 200) eventHistory.removeFirst()
+                    input.text.clear()
+                    refreshPanel()
+                }
             }
         })
         composerInput = input
@@ -696,19 +738,15 @@ class FloatingMonitorService : Service() {
                 setPadding(dp(10), dp(9), dp(10), dp(9))
                 background = rounded(Color.rgb(31, 37, 49), dp(11))
             }
-            val trackTitle = playbackPrefs.getString("title", "").orEmpty()
-            val trackArtist = playbackPrefs.getString("artist", "").orEmpty()
-            val playing = playbackPrefs.getBoolean("playing", false)
-            nowPlaying.addView(TextView(this).apply {
-                text = trackTitle.ifBlank { "Belum ada lagu aktif" }
+            val nowPlayingTitle = TextView(this).apply {
                 textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-            nowPlaying.addView(TextView(this).apply {
-                text = if (trackTitle.isBlank()) "Pilih file lokal atau tunggu request dari LIVE."
-                    else trackArtist.ifBlank { "Unknown artist" } + if (playing) "  ·  PLAYING" else "  ·  PAUSED"
+            }
+            val nowPlayingDetails = TextView(this).apply {
                 textSize = 9f; setTextColor(muted); setPadding(0, dp(3), 0, 0)
-            })
+            }
+            nowPlaying.addView(nowPlayingTitle)
+            nowPlaying.addView(nowPlayingDetails)
             p.addView(nowPlaying, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(7) })
@@ -737,16 +775,27 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            musicControls.addView(quickAction("PREV", trackTitle.isNotBlank()) {
+            val previousButton = quickAction("PREV") {
                 issueLocalSongCommand("previous")
                 Toast.makeText(this@FloatingMonitorService, "Perintah lagu sebelumnya diteruskan.", Toast.LENGTH_SHORT).show()
-            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
-            musicControls.addView(quickAction(if (playing) "PAUSE" else "PLAY", trackTitle.isNotBlank()) {
-                issueLocalSongCommand(if (playing) "pause" else "resume")
-            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginHorizontal = dp(4) })
-            musicControls.addView(quickAction("NEXT", trackTitle.isNotBlank()) {
-                if (remoteTrack && relayConnected) sendRelayCommand("host_skip") else issueLocalSongCommand("skip")
-            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
+            }
+            val playPauseButton = quickAction("PLAY") { }
+            playPauseButton.setOnClickListener {
+                val currentPlaying = playbackPrefs.getBoolean("playing", false)
+                val currentTitle = playbackPrefs.getString("title", "").orEmpty()
+                if (currentTitle.isNotBlank()) issueLocalSongCommand(if (currentPlaying) "pause" else "resume")
+            }
+            val nextButton = quickAction("NEXT") {
+                val currentRemoteTrack = runCatching {
+                    JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
+                        .optJSONObject("current")?.optString("trackId").orEmpty().isNotBlank()
+                }.getOrDefault(false)
+                if (currentRemoteTrack && relayConnected) sendRelayCommand("host_skip")
+                else issueLocalSongCommand("skip")
+            }
+            musicControls.addView(previousButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+            musicControls.addView(playPauseButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+            musicControls.addView(nextButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
             p.addView(musicControls)
 
             val note = TextView(this).apply {
@@ -754,10 +803,24 @@ class FloatingMonitorService : Service() {
                 textSize = 9f; setTextColor(muted); setPadding(0, dp(9), 0, 0)
             }
             p.addView(note)
+            fun updateQuickPlayer() {
+                val title = playbackPrefs.getString("title", "").orEmpty()
+                val artist = playbackPrefs.getString("artist", "").orEmpty()
+                val currentPlaying = playbackPrefs.getBoolean("playing", false)
+                nowPlayingTitle.text = title.ifBlank { "Belum ada lagu aktif" }
+                nowPlayingDetails.text = if (title.isBlank()) "Pilih file lokal atau tunggu request dari LIVE."
+                    else artist.ifBlank { "Unknown artist" } + if (currentPlaying) "  ·  PLAYING" else "  ·  PAUSED"
+                playPauseButton.text = if (currentPlaying) "PAUSE" else "PLAY"
+                playPauseButton.alpha = if (title.isBlank()) .45f else 1f
+                previousButton.alpha = if (title.isBlank()) .45f else 1f
+                nextButton.alpha = if (title.isBlank()) .45f else 1f
+            }
+            updateQuickPlayer()
             val sync = object : Runnable {
                 override fun run() {
                     if (!expanded || activeSubpage != null || monitorPanelTab != "controls") return
                     audioMixerSync.values.toList().forEach { runCatching { it() } }
+                    updateQuickPlayer()
                     mainHandler.postDelayed(this, 500L)
                 }
             }
