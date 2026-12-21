@@ -22,9 +22,8 @@ set -a
 . "$ENV_FILE"
 set +a
 
-# Altare exposes the assigned allocation through SERVER_PORT; keep the listener control API private.
-if [[ -n "${SERVER_PORT:-}" ]]; then PORT="$SERVER_PORT"; fi
-: "${PORT:=8787}"
+# Prefer GEOZEN_NODE_PORT for the dedicated extra allocation; SERVER_PORT may be reserved for SSH.
+PORT="${GEOZEN_NODE_PORT:-${ALLOCATION_PORT:-${PORT:-${SERVER_PORT:-8787}}}}"
 : "${GEOZEN_LISTENER_CONTROL_PORT:=8788}"
 : "${GEOZEN_LIVE_RELAY_URL:=http://127.0.0.1:$PORT}"
 : "${GEOZEN_LISTENER_CONTROL_URL:=http://127.0.0.1:$GEOZEN_LISTENER_CONTROL_PORT}"
