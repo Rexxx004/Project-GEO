@@ -1,6 +1,8 @@
 name = "project-geo"
 main = "src/index.js"
 compatibility_date = "2026-12-17"
+# Keep environment variables configured in the Cloudflare Dashboard during deploy.
+keep_vars = true
 
 [[d1_databases]]
 binding = "DB"
@@ -11,8 +13,6 @@ database_id = "1031afe9-893f-41e4-8f36-64942f69a720"
 TIKTOK_CLIENT_KEY = ""
 TIKTOK_REDIRECT_URI = ""
 ANDROID_PACKAGE_NAME = "com.geozen.live"
-# Public HTTPS URL of the Node backend for authenticated host-control forwarding.
-NODE_CONTROL_URL = ""
 
 [[durable_objects.bindings]]
 name = "LIVE_ROOMS"
