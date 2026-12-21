@@ -4298,7 +4298,7 @@ private fun Editor(
                                     )
                                 }
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
-                                "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress)
+                                "Music Widget" -> MusicWidgetPreview(layer.detail, layer.musicStyle, layer.musicAccentColor, layer.musicShowCover, layer.musicShowTitle, layer.musicShowArtist, layer.musicShowRequester, layer.musicShowProgress, en)
                                 "Camera" -> SourcePlaceholder(
                                     "CAMERA • " + if (layer.detail.equals("back", true) || layer.detail.equals("rear", true)) "REAR" else "FRONT",
                                     "Preview kamera aktif pada output saat izin kamera tersedia."
@@ -4956,17 +4956,17 @@ private fun Editor(
     )
     if (templateDialog) AlertDialog(
         onDismissRequest = { templateDialog = false },
-        title = { Text(editorText("GEOZEN Template Library", en)) },
+        title = { Text(editorText("Template Library", en)) },
         text = {
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(editorText("Template bawaan • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", en), color = Muted, fontSize = 10.sp)
                 val templates = listOf(
-                    Triple("LIVE Minimal", if (en) "Screen Capture + running text + LIVE alert" else "Screen Capture + teks berjalan + alert LIVE", listOf("Screen Capture", "Running Text|GEOZEN LIVE • {username}", "LIVE Alert")),
+                    Triple("LIVE Minimal", if (en) "Screen Capture + running text + LIVE alert" else "Screen Capture + teks berjalan + alert LIVE", listOf("Screen Capture", "Running Text|LIVE • {username}", "LIVE Alert")),
                     Triple("Chat Focus", if (en) "Screen area + comment and question alert" else "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
                     Triple("Gift & Follow", if (en) "Gift and new follower alert" else "Alert gift dan follower baru", listOf("Screen Capture", "LIVE Alert|{username} • {event}")),
                     Triple("Music Corner", if (en) "Now-playing music widget overlay at the bottom" else "Overlay pemutar musik di bagian bawah", listOf("Screen Capture", "Music Widget")),
-                    Triple("Streamer Essentials", if (en) "Header ticker, event alert, and music widget" else "Header berjalan, alert event, dan widget musik", listOf("Screen Capture", "Running Text|GEOZEN • LIVE", "LIVE Alert", "Music Widget")),
-                    Triple("Creator Lower Third", if (en) "Gradient panel with creator title and LIVE alert" else "Panel gradasi dengan identitas creator dan alert LIVE", listOf("Screen Capture", "Shape / Panel", "Text|GEOZEN CREATOR", "LIVE Alert")),
+                    Triple("Streamer Essentials", if (en) "Header ticker, event alert, and music widget" else "Header berjalan, alert event, dan widget musik", listOf("Screen Capture", "Running Text|LIVE", "LIVE Alert", "Music Widget")),
+                    Triple("Creator Lower Third", if (en) "Gradient panel with creator title and LIVE alert" else "Panel gradasi dengan identitas creator dan alert LIVE", listOf("Screen Capture", "Shape / Panel", "Text|CREATOR", "LIVE Alert")),
                     Triple("Screen Only", if (en) "Clean screen view with no additional overlays" else "Tampilan layar tanpa overlay tambahan", listOf("Screen Capture"))
                 )
                 templates.forEach { (name, description, elements) ->
@@ -5109,7 +5109,7 @@ private fun GeozenCapturePreview(english: Boolean) {
             Box(Modifier.size(28.dp).background(Accent.copy(alpha = .18f), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.SportsEsports, null, tint = Accent, modifier = Modifier.size(17.dp))
             }
-            Text("GEOZEN • SCREEN CAPTURE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (en) "SCREEN CAPTURE" else "CAPTURE LAYAR", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(if (english) "LANDSCAPE FRAME · 16:9" else "BINGKAI LANDSCAPE · 16:9", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         Surface(color = Color(0xFF101722).copy(alpha = .88f), shape = RoundedCornerShape(5.dp), modifier = Modifier.align(Alignment.TopStart).padding(5.dp)) {
@@ -5339,7 +5339,7 @@ private fun ColorPaletteSetting(title: String, selected: String, onSelect: (Stri
 }
 
 @Composable
-private fun MusicWidgetPreview(detail: String, style: String, accentHex: String, showCover: Boolean, showTitle: Boolean, showArtist: Boolean, showRequester: Boolean, showProgress: Boolean) {
+private fun MusicWidgetPreview(detail: String, style: String, accentHex: String, showCover: Boolean, showTitle: Boolean, showArtist: Boolean, showRequester: Boolean, showProgress: Boolean, english: Boolean) {
     val accent = runCatching { Color(android.graphics.Color.parseColor(accentHex)) }.getOrDefault(Color(0xFFD8AA55))
     val cardColor = when (style) {
         "Glass" -> Color(0xB817202E)
@@ -5376,7 +5376,7 @@ private fun MusicWidgetPreview(detail: String, style: String, accentHex: String,
                 }
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("NOW PLAYING", color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp, maxLines = 1)
+                        Text(if (english) "NOW PLAYING" else "SEDANG DIPUTAR", color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp, maxLines = 1)
                         Spacer(Modifier.width(5.dp))
                         Text("♫", color = accent.copy(alpha = .8f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
@@ -5392,7 +5392,7 @@ private fun MusicWidgetPreview(detail: String, style: String, accentHex: String,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     if (showRequester) Text(
-                        "Requested by @viewer", color = accent.copy(alpha = .94f),
+                        if (english) "Requested by @viewer" else "Diminta oleh @viewer", color = accent.copy(alpha = .94f),
                         fontSize = 8.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
