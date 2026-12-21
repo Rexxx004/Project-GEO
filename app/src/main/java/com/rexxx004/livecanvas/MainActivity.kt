@@ -4565,7 +4565,8 @@ private fun Editor(
                                         Icon(Icons.Default.CenterFocusStrong, null); Spacer(Modifier.width(6.dp)); Text(editorText("Posisikan di tengah canvas", en))
                                     }
                                 }
-                                if (inspectorSection == "Style" || (item.type == "LIVE Alert" && inspectorSection == "Trigger")) {
+                                if ((inspectorSection == "Style" && item.type != "LIVE Alert") ||
+                                    (inspectorSection == "Trigger" && item.type == "LIVE Alert")) {
                                 when (item.type) {
                                     "Text" -> {
                                         OverlaySettingsGroup("Tipografi", "Pengaturan khusus teks agar mudah dibaca di siaran.") {
