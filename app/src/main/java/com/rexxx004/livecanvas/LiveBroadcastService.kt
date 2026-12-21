@@ -21,7 +21,6 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
-import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRender
 import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
@@ -297,10 +296,12 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
             // Keep the candidate reachable by stopBroadcast before configuring optional sources.
             stream = candidate
-            candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
-
-            // Composite the selected preset as a separate GL view layer over screen capture.
-            val outputCanvas = OverlayCanvasRenderer(applicationContext, videoWidth, videoHeight, outputPresetJson)
+            // MediaProjection is rendered only inside the Screen Capture element.
+            // A raw ScreenSource here would mirror the full phone display into the
+            // output frame and ignore the capture element's configured bounds.
+            val outputCanvas = OverlayCanvasRenderer(
+                applicationContext, videoWidth, videoHeight, outputPresetJson, activeProjection
+            )
             val canvasFilter = ViewSurfaceFilterRender().apply {
                 setScale(100f, 100f)
                 setPosition(0f, 0f)

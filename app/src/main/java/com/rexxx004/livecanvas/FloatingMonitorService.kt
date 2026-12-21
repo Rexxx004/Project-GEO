@@ -232,7 +232,7 @@ class FloatingMonitorService : Service() {
         val avatarUrl = getSharedPreferences("geozen_tiktok_auth", Context.MODE_PRIVATE)
             .getString("profile_avatar_url", "").orEmpty()
         loadAvatarIntoBubble(b, avatarUrl)
-        val bubbleSize = uiPrefs.getInt("bubble_size_dp", 54).coerceIn(42, 82)
+        val bubbleSize = uiPrefs.getInt("bubble_size_dp", 44).coerceIn(42, 82)
         val bp = params(dp(bubbleSize), dp(bubbleSize))
         bubble = b
         bubbleParams = bp
@@ -295,11 +295,11 @@ class FloatingMonitorService : Service() {
             val screenHeight = resources.displayMetrics.heightPixels
             panelParams?.let { lp ->
                 val width = minOf(
-                    dp(uiPrefs.getInt("master_width_dp", 360).coerceIn(280, 520)),
+                    dp(uiPrefs.getInt("master_width_dp", 320).coerceIn(280, 520)),
                     (screenWidth - dp(16)).coerceAtLeast(dp(280))
                 )
                 val height = minOf(
-                    dp(uiPrefs.getInt("master_height_dp", 420).coerceIn(320, 720)),
+                    dp(uiPrefs.getInt("master_height_dp", 360).coerceIn(320, 720)),
                     (screenHeight - dp(16)).coerceAtLeast(dp(260))
                 )
                 if (lp.width != width || lp.height != height) {
@@ -526,7 +526,7 @@ class FloatingMonitorService : Service() {
         feedScrollView = null
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
-        val masterIconSize = uiPrefs.getFloat("master_icon_sp", 15f).coerceIn(10f, 16f)
+        val masterIconSize = uiPrefs.getFloat("master_icon_sp", 12f).coerceIn(10f, 16f)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         lastPanelStatus = status
         val isLive = status.equals("live", true)
@@ -546,7 +546,7 @@ class FloatingMonitorService : Service() {
         }
         brand.addView(TextView(this).apply {
             text = "LIVE MONITOR"
-            textSize = 13f
+            textSize = 11f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             maxLines = 1
@@ -607,7 +607,7 @@ class FloatingMonitorService : Service() {
             }
         })
         header.addView(brandRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(32)
         ))
 
         val headerActions = LinearLayout(this).apply {
@@ -622,11 +622,11 @@ class FloatingMonitorService : Service() {
             actionText("×", muted) { togglePanel() }
         ).forEach { action ->
             headerActions.addView(action, LinearLayout.LayoutParams(
-                0, dp(38), 1f
+                0, dp(34), 1f
             ))
         }
         header.addView(headerActions, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
         ))
         p.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -639,19 +639,19 @@ class FloatingMonitorService : Service() {
         }
         fun modeButton(label: String, selected: Boolean, target: String) = TextView(this).apply {
             text = label
-            textSize = 10f
+            textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(if (selected) Color.rgb(25, 28, 35) else muted)
-            background = rounded(if (selected) gold else Color.rgb(39, 46, 59), dp(9))
-            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = rounded(if (selected) gold else Color.rgb(39, 46, 59), dp(8))
+            setPadding(dp(7), dp(5), dp(7), dp(5))
             setOnClickListener {
                 monitorPanelTab = target
                 refreshPanel()
             }
         }
         modeRow.addView(modeButton(if (english) "CHAT & EVENTS" else "CHAT & EVENT", monitorPanelTab == "feed", "feed"),
-            LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(5) })
+            LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
         modeRow.addView(modeButton(if (english) "QUICK CONTROLS" else "KONTROL CEPAT", monitorPanelTab == "controls", "controls"),
             LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(5) })
         p.addView(modeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -1637,7 +1637,7 @@ class FloatingMonitorService : Service() {
 
     private fun actionText(value: String, color: Int, action: () -> Unit) = TextView(this).apply {
         text = value
-        textSize = 17f
+        textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         minWidth = dp(40)

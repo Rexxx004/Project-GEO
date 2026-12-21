@@ -351,7 +351,17 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                 }
                 val layer = Layer(v.optInt("id", j + 1), type).also {
                     it.detail = v.optString("detail", ""); it.x = v.optDouble("x", .08).toFloat(); it.y = v.optDouble("y", .12).toFloat()
-                    it.width = v.optDouble("width", .42).toFloat(); it.height = v.optDouble("height", .12).toFloat()
+                    val savedWidth = v.optDouble("width", .42).toFloat()
+                    val savedHeight = v.optDouble("height", .12).toFloat()
+                    val legacyMusicWidgetSize = type == "Music Widget" &&
+                        savedWidth > .819f && savedWidth < .821f &&
+                        savedHeight > .179f && savedHeight < .181f
+                    it.width = if (legacyMusicWidgetSize) .48f else savedWidth
+                    it.height = if (legacyMusicWidgetSize) .10f else savedHeight
+                    if (legacyMusicWidgetSize) {
+                        it.x = .04f
+                        it.y = .86f
+                    }
                     it.scale = v.optDouble("scale", 1.0).toFloat(); it.rotation = v.optDouble("rotation", 0.0).toFloat(); it.opacity = v.optDouble("opacity", 1.0).toFloat()
                     it.textSize = v.optDouble("textSize", 18.0).toFloat(); it.textColor = v.optString("textColor", "#FFFFFF")
                     it.scrollSpeed = v.optDouble("scrollSpeed", 35.0).toFloat(); it.scrollDirection = v.optString("scrollDirection", "Kiri ke kanan")
@@ -375,7 +385,8 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.musicShowCover = v.optBoolean("musicShowCover", true); it.musicShowTitle = v.optBoolean("musicShowTitle", true)
                     it.musicShowArtist = v.optBoolean("musicShowArtist", true); it.musicShowRequester = v.optBoolean("musicShowRequester", true)
                     it.musicShowProgress = v.optBoolean("musicShowProgress", false); it.musicQueueCount = v.optInt("musicQueueCount", 3)
-                    it.musicStyle = v.optString("musicStyle", "Spotify"); it.musicAccentColor = v.optString("musicAccentColor", "#1DB954")
+                    it.musicStyle = if (legacyMusicWidgetSize && v.optString("musicStyle", "Spotify") == "Spotify") "Compact" else v.optString("musicStyle", "Spotify")
+                    it.musicAccentColor = v.optString("musicAccentColor", "#1DB954")
                     it.browserReloadToken = v.optInt("browserReloadToken", 0)
                     it.visible = v.optBoolean("visible", true); it.locked = v.optBoolean("locked", false)
                 }
@@ -1171,7 +1182,7 @@ private fun GeoApp(
                     layer.borderColor = "#E0B15A"; layer.borderWidth = 1f
                 }
                 "Text" -> { layer.x = .08f; layer.y = .79f; layer.width = .58f; layer.height = .1f; layer.textBold = true }
-                "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
+                "Music Widget" -> { layer.x = .04f; layer.y = .86f; layer.width = .48f; layer.height = .10f; layer.musicStyle = "Compact" }
                 "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
             }
             selected = layer.id
@@ -1526,9 +1537,6 @@ private fun GeoApp(
     var songProgress by remember { mutableFloatStateOf(0f) }
     var songSearchBusy by remember { mutableStateOf(false) }
     var homeTestEvent by remember { mutableStateOf("Belum ada event uji.") }
-    var liveTitle by remember { mutableStateOf(setupPrefs.getString("live_title", "") ?: "") }
-    var liveDescription by remember { mutableStateOf(setupPrefs.getString("live_description", "") ?: "") }
-    var liveGame by remember { mutableStateOf(setupPrefs.getString("live_game", "") ?: "") }
     val songHistory = remember { mutableStateListOf<SongRequest>() }
     val musicScope = rememberCoroutineScope()
     var songPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
@@ -2012,12 +2020,6 @@ private fun GeoApp(
                         language = selectedLanguage,
                         testEvent = homeTestEvent,
                         onTestEvent = { triggerHomeTestEvent(it) },
-                        liveTitle = liveTitle,
-                        onLiveTitleChange = { liveTitle = it; setupPrefs.edit().putString("live_title", it).apply() },
-                        liveDescription = liveDescription,
-                        onLiveDescriptionChange = { liveDescription = it; setupPrefs.edit().putString("live_description", it).apply() },
-                        liveGame = liveGame,
-                        onLiveGameChange = { liveGame = it; setupPrefs.edit().putString("live_game", it).apply() },
                         broadcastStatus = broadcastStatus,
                         broadcastMessage = broadcastMessage,
                         onGoLive = { startLiveFlow() },
@@ -2592,20 +2594,31 @@ private fun GeoApp(
                                         color = Muted, fontSize = 9.sp
                                     )
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(
-                                        onClick = { onTikTokLiveConnect(tiktokUsername) },
-                                        enabled = tiktokConnected && tiktokUsername.length in 2..24,
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (selectedLanguage == "en") "Connect LIVE" else "Hubungkan LIVE") }
-                                    OutlinedButton(
-                                        onClick = onTikTokLiveDisconnect,
-                                        enabled = tiktokConnected,
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (selectedLanguage == "en") "Stop listener" else "Hentikan listener") }
-                                }
-                                if (!tiktokConnected) {
-                                    Text(if (selectedLanguage == "en") "Connect your TikTok account first to enable the LIVE listener." else "Hubungkan akun TikTok terlebih dahulu untuk mengaktifkan listener.", color = Muted, fontSize = 9.sp)
+                                Surface(
+                                    color = Color(0xFF202938),
+                                    shape = RoundedCornerShape(9.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            if (selectedLanguage == "en") "AUTOMATIC LIVE LISTENER" else "LISTENER LIVE OTOMATIS",
+                                            color = Accent,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            if (!tiktokConnected) {
+                                                if (selectedLanguage == "en") "Connect your TikTok account first. GEOZEN starts its EulerStream listener automatically when a GEOZEN LIVE session begins."
+                                                else "Hubungkan akun TikTok terlebih dahulu. GEOZEN menjalankan listener EulerStream otomatis saat sesi LIVE melalui GEOZEN dimulai."
+                                            } else {
+                                                if (selectedLanguage == "en") "The listener starts with a GEOZEN LIVE session and stops when that session ends. Check its connection status in the Floating LIVE Monitor."
+                                                else "Listener tersambung saat sesi LIVE melalui GEOZEN dimulai dan berhenti saat sesi berakhir. Periksa status koneksinya melalui Floating LIVE Monitor."
+                                            },
+                                            color = Muted,
+                                            fontSize = 9.sp,
+                                            lineHeight = 13.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2866,7 +2879,7 @@ private fun AppUpdateCard(language: String) {
 private fun FloatingMonitorSettingsCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE) }
-    var bubbleSize by remember { mutableFloatStateOf(prefs.getInt("bubble_size_dp", 54).toFloat()) }
+    var bubbleSize by remember { mutableFloatStateOf(prefs.getInt("bubble_size_dp", 44).toFloat()) }
     var bubbleIdleAlpha by remember { mutableFloatStateOf(prefs.getFloat("bubble_idle_alpha", .38f)) }
     var popupEnabled by remember { mutableStateOf(prefs.getBoolean("popup_enabled", true)) }
     var popupComments by remember { mutableStateOf(prefs.getBoolean("popup_comment_enabled", true)) }
@@ -2877,11 +2890,11 @@ private fun FloatingMonitorSettingsCard() {
     var popupTextSize by remember { mutableFloatStateOf(prefs.getFloat("popup_text_sp", 11f)) }
     var popupOpacity by remember { mutableFloatStateOf(prefs.getFloat("popup_opacity", 1f)) }
     var popupBackground by remember { mutableFloatStateOf(prefs.getFloat("popup_background_alpha", .94f)) }
-    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 360).coerceIn(280, 520).toFloat()) }
-    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 420).coerceIn(320, 720).toFloat()) }
+    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 320).coerceIn(280, 520).toFloat()) }
+    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 360).coerceIn(320, 720).toFloat()) }
     var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
     var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)) }
-    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 15f).coerceIn(10f, 16f)) }
+    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 12f).coerceIn(10f, 16f)) }
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 25).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -4168,13 +4181,6 @@ private fun Editor(
                             modifier = Modifier
                                 .then(if (isCanvasBase) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
                                     .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
-                                .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
-                                .then(if (!isCanvasBase && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
-                                .then(if (layer.type in listOf("Image / Logo", "Shape / Panel") && layer.borderWidth > 0f) Modifier.border(
-                                    layer.borderWidth.coerceIn(0f, 12f).dp,
-                                    runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
-                                    layerShape
-                                ) else Modifier)
                                 .clickable { inspectLayer(layer) }
                                 .pointerInput(layer.id, cw, ch, layer.locked) {
                                     if (!layer.locked && !isCanvasBase) {
@@ -4220,6 +4226,15 @@ private fun Editor(
                                         }
                                     }
                                 }
+                                .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
+                                .then(if (!isCanvasBase && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
+                                .then(if (layer.type in listOf("Image / Logo", "Shape / Panel") && layer.borderWidth > 0f) Modifier.border(
+                                    layer.borderWidth.coerceIn(0f, 12f).dp,
+                                    runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
+                                    layerShape
+                                ) else Modifier)
+                                
+                                
                         ) {
                             Box(Modifier.fillMaxSize()) {
                             when (layer.type) {
@@ -4279,21 +4294,16 @@ private fun Editor(
                                 )
                                 "Text" -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
                                     val content = layer.detail.ifBlank { "Your text" }
-                                    val estimatedFit = maxWidth.value / (content.length.coerceAtLeast(1) * .52f)
-                                    val fittedSize = minOf(
-                                        layer.textSize.coerceIn(8f, 96f),
-                                        (maxHeight.value * .58f).coerceAtLeast(8f),
-                                        estimatedFit.coerceAtLeast(8f)
-                                    )
+                                    val configuredSize = layer.textSize.coerceIn(8f, 96f)
                                     Text(
                                         content,
                                         color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
-                                        fontSize = fittedSize.sp,
+                                        fontSize = configuredSize.sp,
                                         fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
                                         fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
                                         textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
-                                        maxLines = (maxHeight.value / (fittedSize * 1.25f)).toInt().coerceIn(1, 8),
+                                        maxLines = (maxHeight.value / (configuredSize * 1.25f)).toInt().coerceIn(1, 8),
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
@@ -4982,7 +4992,11 @@ private fun Editor(
         title = { Text(editorText("Template Library", en)) },
         text = {
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(editorText("Template bawaan • bisa diedit setelah ditambahkan. Template online pihak ketiga belum diimpor pada versi ini.", en), color = Muted, fontSize = 10.sp)
+                Text(
+                    editorText("Template bawaan bisa diedit setelah ditambahkan. Widget eksternal bisa dipasang melalui Browser Source dengan menempelkan URL HTTPS dari penyedianya.", en),
+                    color = Muted,
+                    fontSize = 10.sp
+                )
                 val templates = listOf(
                     Triple("LIVE Minimal", if (en) "Screen Capture + running text + LIVE alert" else "Screen Capture + teks berjalan + alert LIVE", listOf("Screen Capture", "Running Text|LIVE • {username}", "LIVE Alert")),
                     Triple("Chat Focus", if (en) "Screen area + comment and question alert" else "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
@@ -5004,6 +5018,25 @@ private fun Editor(
                         }
                     }
                 }
+                Text(editorText("Widget eksternal siap pakai", en), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    editorText("Pilih widget di penyedia, salin URL personalnya, lalu tambahkan melalui Browser Source. Beberapa widget memerlukan akun atau aplikasi desktop penyedia agar event LIVE masuk.", en),
+                    color = Muted,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp
+                )
+                TextButton(
+                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://tikfinity.zerody.one/tiktok/obsoverlays"))) } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("TikFinity • Interactive Overlay Gallery") }
+                TextButton(
+                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://streamingin.com/elements/"))) } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("StreamingIn • Element Library") }
+                TextButton(
+                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://streamtik.app/id/overlays"))) } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("StreamTik • Overlay Widgets") }
             }
         },
         confirmButton = { TextButton(onClick = { templateDialog = false }) { Text(editorText("Tutup", en)) } },
@@ -5143,19 +5176,38 @@ private fun GeozenCapturePreview(english: Boolean) {
 
 @Composable
 private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "", percentageIsFraction: Boolean = true) {
+    val step = when {
+        max - min <= 1.01f -> 0.01f
+        max - min <= 10f -> 0.25f
+        else -> 1f
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(editorText(label), color = UiText, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            val shownValue = (value * if (suffix == "%" && percentageIsFraction) 100 else 1).toInt()
+            TextButton(
+                onClick = { onValue((value - step).coerceIn(min, max)) },
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) { Text("−", color = UiText, fontSize = 15.sp) }
+            val scaledValue = value * if (suffix == "%" && percentageIsFraction) 100 else 1
+            val shownValue = if (suffix == "sp" || suffix == "dp" || suffix == "×") {
+                String.format(java.util.Locale.US, "%.1f", scaledValue).trimEnd('0').trimEnd('.')
+            } else scaledValue.toInt().toString()
             val suffixText = if (EditorEnglish && suffix == "lagu") " tracks" else suffix
             Surface(color = Accent.copy(alpha = .13f), shape = RoundedCornerShape(7.dp)) {
-                Text(shownValue.toString() + suffixText, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                Text(shownValue + suffixText, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
+            TextButton(
+                onClick = { onValue((value + step).coerceIn(min, max)) },
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) { Text("+", color = UiText, fontSize = 14.sp) }
         }
         if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
         Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
     }
 }
+
 @Composable
 private fun ChoiceSetting(label: String, value: String, options: List<String>, description: String = "", onSelect: (String) -> Unit) {
     var expanded by remember(label) { mutableStateOf(false) }
@@ -5433,48 +5485,49 @@ private fun MusicWidgetPreview(detail: String, style: String, accentHex: String,
 
 @Composable
 private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String, bold: Boolean, font: String) {
-    val transition = rememberInfiniteTransition(label = "runningTextPreview")
-    val duration = (30000f / speed.coerceIn(1f, 100f)).toInt().coerceIn(300, 30000)
-    val progress by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
-        label = "runningText"
-    )
     val color = runCatching { Color(android.graphics.Color.parseColor(textColor)) }.getOrDefault(Color.White)
     BoxWithConstraints(
         Modifier.fillMaxSize().clipToBounds(),
         contentAlignment = if (direction.contains("atas", true) || direction.contains("bawah", true)) Alignment.TopCenter else Alignment.CenterStart
     ) {
+        val density = LocalDensity.current.density
         val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
         val viewportHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-        val fittedSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f))
+        val vertical = direction.contains("atas", true) || direction.contains("bawah", true)
+        val estimatedTextWidthPx = text.length.coerceAtLeast(1) * textSize.coerceIn(8f, 96f) * density * .58f
+        val estimatedTextHeightPx = textSize.coerceIn(8f, 96f) * density * 1.35f
+        val travelPx = if (vertical) viewportHeightPx + estimatedTextHeightPx else viewportWidthPx + estimatedTextWidthPx
+        val duration = (travelPx / (speed.coerceIn(1f, 100f) * density).coerceAtLeast(1f) * 1000f)
+            .toInt().coerceIn(1800, 60000)
+        val transition = rememberInfiniteTransition(label = "runningTextPreview")
+        val progress by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
+            label = "runningText"
+        )
         Text(
-            text = text, color = color, fontSize = fittedSize.sp,
-            maxLines = 1, softWrap = false,
+            text = text,
+            color = color,
+            fontSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f)).sp,
+            maxLines = 1,
+            softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
-            modifier = Modifier
-                .wrapContentWidth(unbounded = true)
-                .wrapContentHeight()
-                .graphicsLayer {
-                    when {
-                        direction.equals("Diam", true) -> { translationX = 0f; translationY = 0f }
-                        direction.equals("Kanan ke kiri", true) ->
-                            translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
-                        direction.equals("Kiri ke kanan", true) ->
-                            translationX = -size.width + (viewportWidthPx + size.width) * progress
-                        direction.equals("Atas ke bawah", true) ->
-                            translationY = -size.height + (viewportHeightPx + size.height) * progress
-                        direction.equals("Bawah ke atas", true) ->
-                            translationY = viewportHeightPx - (viewportHeightPx + size.height) * progress
-                        else -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
-                    }
+            modifier = Modifier.wrapContentWidth(unbounded = true).wrapContentHeight().graphicsLayer {
+                when {
+                    direction.equals("Diam", true) -> { translationX = 0f; translationY = 0f }
+                    direction.equals("Kanan ke kiri", true) -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
+                    direction.equals("Kiri ke kanan", true) -> translationX = -size.width + (viewportWidthPx + size.width) * progress
+                    direction.equals("Atas ke bawah", true) -> translationY = -size.height + (viewportHeightPx + size.height) * progress
+                    direction.equals("Bawah ke atas", true) -> translationY = viewportHeightPx - (viewportHeightPx + size.height) * progress
+                    else -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
                 }
+            }
         )
     }
 }
-
 
 @Composable
 private fun GeozenSplashScreen() {

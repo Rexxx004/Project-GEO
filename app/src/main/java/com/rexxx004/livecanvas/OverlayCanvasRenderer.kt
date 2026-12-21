@@ -3,14 +3,23 @@ package com.geozen.live
 import android.content.Context
 import android.graphics.Color
 import android.graphics.BitmapFactory
+import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.projection.MediaProjection
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.animation.ValueAnimator
 import android.view.animation.LinearInterpolator
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.view.Gravity
+import android.view.Surface
+import android.view.TextureView
+import android.view.Display
+import android.util.DisplayMetrics
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -48,20 +57,23 @@ internal fun isValidHttpsSourceUrl(value: String): Boolean {
 
 /**
  * Renders the selected GEOZEN output preset as a real Android view tree.
- * RootEncoder's ViewSurfaceFilterRender composites this view over the captured
- * screen, so the stream is no longer limited to the raw phone display.
+ * RootEncoder's ViewSurfaceFilterRender composites this view as the complete
+ * output scene. MediaProjection is rendered only inside its configured capture
+ * element so phone UI cannot spill outside that element.
  */
 internal class OverlayCanvasRenderer(
     context: Context,
     private val outputWidth: Int,
     private val outputHeight: Int,
-    private val outputPresetJson: String = ""
+    private val outputPresetJson: String = "",
+    private val mediaProjection: MediaProjection? = null
 ) : FrameLayout(context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val imageExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "geozen-overlay-images").apply { isDaemon = true } }
     private val remoteImageRequests = mutableSetOf<String>()
     private val webViews = mutableListOf<WebView>()
+    private val screenCaptureViews = mutableListOf<ScreenCaptureElementView>()
     private val cameraBindings = mutableListOf<Pair<ProcessCameraProvider, Preview>>()
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
@@ -80,7 +92,9 @@ internal class OverlayCanvasRenderer(
     }
 
     init {
-        setBackgroundColor(Color.TRANSPARENT)
+        setBackgroundColor(Color.BLACK)
+        clipChildren = true
+        clipToPadding = true
         buildPreset()
         mainHandler.post(refreshDynamicContent)
     }
@@ -96,12 +110,15 @@ internal class OverlayCanvasRenderer(
         val presetIndex = if (outputPresetJson.isNotBlank()) 0 else setupPrefs.getInt("outputPreset", 0).coerceIn(0, presets.length() - 1)
         val preset = presets.optJSONObject(presetIndex) ?: return
         val layers = preset.optJSONArray("layers") ?: return
+        var captureSourceAdded = false
 
         for (index in 0 until layers.length()) {
             val layer = layers.optJSONObject(index) ?: continue
             if (!layer.optBoolean("visible", true)) continue
             val type = layer.optString("type", "Text")
-            if (type == "Screen Capture" || type == "Game Capture") continue
+            val isCaptureSource = type == "Screen Capture" || type == "Game Capture"
+            if (isCaptureSource && captureSourceAdded) continue
+            if (isCaptureSource) captureSourceAdded = true
 
             val x = layer.optDouble("x", 0.08).toFloat().coerceIn(0f, 1f)
             val y = layer.optDouble("y", 0.12).toFloat().coerceIn(0f, 1f)
@@ -112,7 +129,8 @@ internal class OverlayCanvasRenderer(
             val left = (outputWidth * x).roundToInt().coerceIn(0, (outputWidth - childWidth).coerceAtLeast(0))
             val top = (outputHeight * y).roundToInt().coerceIn(0, (outputHeight - childHeight).coerceAtLeast(0))
 
-            val view = createLayerView(layer, type) ?: continue
+            val view = if (isCaptureSource) createScreenCaptureView() else createLayerView(layer, type)
+            view ?: continue
             view.alpha = layer.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
             view.rotation = layer.optDouble("rotation", 0.0).toFloat()
             val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
@@ -124,6 +142,11 @@ internal class OverlayCanvasRenderer(
                 topMargin = top
             })
         }
+    }
+
+    private fun createScreenCaptureView(): View {
+        val projection = mediaProjection ?: return placeholder("SCREEN CAPTURE • PERMISSION REQUIRED")
+        return ScreenCaptureElementView(context, projection).also(screenCaptureViews::add)
     }
 
     private fun createLayerView(layer: JSONObject, type: String): View? {
@@ -284,10 +307,8 @@ internal class OverlayCanvasRenderer(
             } else {
                 setHorizontallyScrolling(false)
                 android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY.let { breakStrategy = it }
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                    this, 8, baseSize.roundToInt().coerceAtLeast(8), 1,
-                    android.util.TypedValue.COMPLEX_UNIT_SP
-                )
+                // Preserve the configured font size; autosizing made the
+                // text-size control appear ineffective for long strings.
             }
             if (layer.optBoolean("textOutline", false)) {
                 setShadowLayer(dp(1).toFloat(), 0f, 0f, Color.BLACK)
@@ -418,15 +439,16 @@ internal class OverlayCanvasRenderer(
 
     private fun createMusicWidget(layer: JSONObject): View {
         val accent = parseColor(layer.optString("musicAccentColor", "#D8AA55"), Color.rgb(216, 170, 85))
-        val style = layer.optString("musicStyle", "Modern")
+        val style = layer.optString("musicStyle", "Compact")
+        val compact = style == "Compact"
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(if (compact) 6 else 12), dp(if (compact) 5 else 10), dp(if (compact) 6 else 12), dp(if (compact) 5 else 10))
             clipToPadding = true
             clipChildren = true
             background = when (style) {
-                "Minimal", "Ticker", "Cover Only" -> GradientDrawable().apply {
+                "Minimal", "Ticker", "Cover Only", "Compact" -> GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
                     setColor(Color.argb(34, 255, 255, 255))
                 }
@@ -464,8 +486,10 @@ internal class OverlayCanvasRenderer(
         artFrame.addView(cover, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        root.addView(artFrame, LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-            marginEnd = dp(13)
+        root.addView(artFrame, LinearLayout.LayoutParams(
+            dp(if (compact) 42 else 76), dp(if (compact) 42 else 76)
+        ).apply {
+            marginEnd = dp(if (compact) 7 else 13)
         })
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -480,9 +504,9 @@ internal class OverlayCanvasRenderer(
             ellipsize = android.text.TextUtils.TruncateAt.END
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
-        val title = textLine(15f, Color.WHITE, true)
-        val artist = textLine(11f, Color.rgb(188, 197, 210))
-        val requester = textLine(10f, accent)
+        val title = textLine(if (compact) 11f else 15f, Color.WHITE, true)
+        val artist = textLine(if (compact) 9f else 11f, Color.rgb(188, 197, 210))
+        val requester = textLine(if (compact) 8f else 10f, accent)
         val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
@@ -492,7 +516,7 @@ internal class OverlayCanvasRenderer(
         val queue = textLine(9f, Color.rgb(166, 177, 193))
         val header = TextView(context).apply {
             text = "NOW PLAYING  •  LIVE QUEUE"
-            textSize = 8f
+            textSize = if (compact) 7f else 8f
             includeFontPadding = false
             letterSpacing = .08f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -523,15 +547,15 @@ internal class OverlayCanvasRenderer(
             val height = (bottom - top).coerceAtLeast(0)
             if (width > 0 && height > 0) {
                 val artSize = minOf(
-                    dp(104),
-                    (height - dp(20)).coerceAtLeast(dp(36)),
-                    (width * .34f).roundToInt().coerceAtLeast(dp(36))
+                    dp(if (compact) 54 else 104),
+                    (height - dp(if (compact) 12 else 20)).coerceAtLeast(dp(28)),
+                    (width * if (compact) .28f else .34f).roundToInt().coerceAtLeast(dp(28))
                 )
                 val params = artFrame.layoutParams as? LinearLayout.LayoutParams
                 if (params != null && (params.width != artSize || params.height != artSize)) {
                     params.width = artSize
                     params.height = artSize
-                    params.marginEnd = dp(13)
+                    params.marginEnd = dp(if (compact) 7 else 13)
                     artFrame.layoutParams = params
                 }
             }
@@ -676,6 +700,8 @@ internal class OverlayCanvasRenderer(
         cameraBindings.clear()
         cameraOwners.forEach { runCatching { it.destroy() } }
         cameraOwners.clear()
+        screenCaptureViews.forEach { runCatching { it.release() } }
+        screenCaptureViews.clear()
         liveAlertViews.clear()
         musicViews.clear()
         removeAllViews()
@@ -724,4 +750,167 @@ internal class OverlayCanvasRenderer(
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
+}
+
+
+/**
+ * MediaProjection source embedded in the actual Screen/Game Capture element.
+ * One VirtualDisplay is created per projection session and resized on display
+ * rotation. The texture is aspect-fitted and clipped to the configured overlay.
+ */
+private class ScreenCaptureElementView(
+    context: Context,
+    private val projection: MediaProjection
+) : FrameLayout(context) {
+
+    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val callbackThread = HandlerThread("geozen-screen-capture").apply { start() }
+    private val callbackHandler = Handler(callbackThread.looper)
+    private val textureView = TextureView(context)
+    private var captureSurface: Surface? = null
+    private var captureDisplay: VirtualDisplay? = null
+    private var captureTexture: SurfaceTexture? = null
+    private var sourceWidth = 0
+    private var sourceHeight = 0
+    @Volatile private var projectionStopped = false
+    @Volatile private var released = false
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            projectionStopped = true
+            releaseVirtualDisplay()
+            post { setBackgroundColor(Color.BLACK) }
+        }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            updateCaptureSize(width, height)
+        }
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) {
+                val metrics = DisplayMetrics()
+                displayManager.getDisplay(displayId)?.getRealMetrics(metrics)
+                if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                    updateCaptureSize(metrics.widthPixels, metrics.heightPixels)
+                }
+            }
+        }
+    }
+
+    init {
+        setBackgroundColor(Color.BLACK)
+        clipChildren = true
+        clipToPadding = true
+        textureView.isOpaque = true
+        textureView.setBackgroundColor(Color.BLACK)
+        addView(
+            textureView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        val metrics = DisplayMetrics()
+        displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.getRealMetrics(metrics)
+        val fallback = context.resources.displayMetrics
+        sourceWidth = evenDimension(metrics.widthPixels.takeIf { it > 0 } ?: fallback.widthPixels)
+        sourceHeight = evenDimension(metrics.heightPixels.takeIf { it > 0 } ?: fallback.heightPixels)
+        projection.registerCallback(projectionCallback, callbackHandler)
+        displayManager.registerDisplayListener(displayListener, callbackHandler)
+        textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+                attachCaptureSurface(surfaceTexture)
+                updateFitTransform()
+            }
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                updateFitTransform()
+            }
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = false
+        }
+    }
+
+    private fun attachCaptureSurface(surfaceTexture: SurfaceTexture) {
+        if (released || projectionStopped || captureDisplay != null) return
+        captureTexture = surfaceTexture
+        runCatching {
+            surfaceTexture.setDefaultBufferSize(sourceWidth, sourceHeight)
+            val surface = Surface(surfaceTexture)
+            captureSurface = surface
+            captureDisplay = projection.createVirtualDisplay(
+                "GEOZEN overlay screen",
+                sourceWidth,
+                sourceHeight,
+                resources.displayMetrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                surface,
+                object : VirtualDisplay.Callback() {},
+                callbackHandler
+            ) ?: throw IllegalStateException("MediaProjection virtual display unavailable")
+        }.onFailure {
+            android.util.Log.e("GEOZEN.ScreenCapture", "Unable to start capture element", it)
+            setBackgroundColor(Color.BLACK)
+        }
+    }
+
+    private fun updateCaptureSize(width: Int, height: Int) {
+        if (released || projectionStopped || width < 2 || height < 2) return
+        val nextWidth = evenDimension(width)
+        val nextHeight = evenDimension(height)
+        if (nextWidth == sourceWidth && nextHeight == sourceHeight) {
+            post { updateFitTransform() }
+            return
+        }
+        sourceWidth = nextWidth
+        sourceHeight = nextHeight
+        runCatching {
+            val texture = captureTexture ?: return@runCatching
+            texture.setDefaultBufferSize(nextWidth, nextHeight)
+            val nextSurface = Surface(texture)
+            captureDisplay?.resize(nextWidth, nextHeight, resources.displayMetrics.densityDpi)
+            captureDisplay?.setSurface(nextSurface)
+            val previousSurface = captureSurface
+            captureSurface = nextSurface
+            previousSurface?.release()
+        }.onFailure {
+            android.util.Log.w("GEOZEN.ScreenCapture", "Unable to resize capture element", it)
+        }
+        post { updateFitTransform() }
+    }
+
+    private fun updateFitTransform() {
+        if (width <= 0 || height <= 0 || sourceWidth <= 0 || sourceHeight <= 0) return
+        val scale = minOf(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
+        val offsetX = (width - sourceWidth * scale) / 2f
+        val offsetY = (height - sourceHeight * scale) / 2f
+        val transform = android.graphics.Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(offsetX, offsetY)
+        }
+        textureView.setTransform(transform)
+    }
+
+    private fun releaseVirtualDisplay() {
+        runCatching { captureDisplay?.release() }
+        captureDisplay = null
+        runCatching { captureSurface?.release() }
+        captureSurface = null
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        runCatching { displayManager.unregisterDisplayListener(displayListener) }
+        runCatching { projection.unregisterCallback(projectionCallback) }
+        releaseVirtualDisplay()
+        runCatching { captureTexture?.release() }
+        captureTexture = null
+        callbackThread.quitSafely()
+    }
+
+    private fun evenDimension(value: Int): Int = (value.coerceAtLeast(2) / 2) * 2
 }
