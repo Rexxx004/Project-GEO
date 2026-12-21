@@ -5363,7 +5363,7 @@ private fun MusicWidgetPreview(detail: String, style: String, accentHex: String,
                 if (showCover) {
                     Box(
                         Modifier.size(artworkSize).clip(RoundedCornerShape(11.dp))
-                            .background(Brush.linearGradient(listOf(accent, Color(0xFF293D54)))),
+                            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent, Color(0xFF293D54)))),
                         contentAlignment = Alignment.Center
                     ) {
                         when (style) {
