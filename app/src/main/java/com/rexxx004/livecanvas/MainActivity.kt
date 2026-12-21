@@ -88,6 +88,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -254,7 +255,7 @@ private class Layer(val id: Int, val type: String) {
     var locked by mutableStateOf(false)
 }
 
-private class OverlayPreset(var name: String, var width: Int = 1920, var height: Int = 1080) { val layers = mutableStateListOf<Layer>() }
+private class OverlayPreset(var name: String, var width: Int = 720, var height: Int = 1280) { val layers = mutableStateListOf<Layer>() }
 
 private fun normalizeCapturePresetLandscape(preset: OverlayPreset) {
     val captures = preset.layers.filter { it.type == "Screen Capture" || it.type == "Game Capture" }
@@ -1087,7 +1088,7 @@ private fun GeoApp(
     var revealKey by remember { mutableStateOf(false) }
     var outputResolution by remember { mutableStateOf(setupPrefs.getString("output_resolution", "720p") ?: "720p") }
     var outputOrientation by remember {
-        mutableStateOf(setupPrefs.getString("output_orientation", if (outputPreset.width >= outputPreset.height) "Landscape" else "Portrait") ?: "Landscape")
+        mutableStateOf(setupPrefs.getString("output_orientation", "Portrait") ?: "Portrait")
     }
     var fps by remember { mutableStateOf(setupPrefs.getString("output_fps", "30") ?: "30") }
     var bitrate by remember { mutableStateOf(setupPrefs.getString("output_bitrate", "4500") ?: "4500") }
@@ -1104,6 +1105,24 @@ private fun GeoApp(
             .putString("output_encoder", encoder)
             .putString("quality_mode", qualityMode)
             .apply()
+    }
+
+    LaunchedEffect(Unit) {
+        if (!setupPrefs.contains("output_orientation")) {
+            val dimensions = outputFrameDimensions(outputResolution, "Portrait")
+            outputOrientation = "Portrait"
+            outputPreset.width = dimensions.first
+            outputPreset.height = dimensions.second
+            normalizeCapturePresetLandscape(outputPreset)
+            if (activePresetIndex == outputPresetIndex) {
+                w = dimensions.first
+                h = dimensions.second
+            }
+            setupPrefs.edit()
+                .putString("output_orientation", "Portrait")
+                .putString("presets", serializePresets(presets))
+                .apply()
+        }
     }
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val approved = result.resultCode == Activity.RESULT_OK && result.data != null
@@ -1898,7 +1917,7 @@ private fun GeoApp(
         Scaffold(containerColor = Bg, bottomBar = {
             if (!immersiveEditor) Surface(color = Panel, shadowElevation = 8.dp) {
                 Row(Modifier.fillMaxWidth().height(66.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf("Studio", "Editor", "Output", "Songs", "Account Management", "Settings").forEach { name ->
+                    listOf("Studio", "Editor", "Songs", "Account Management", "Settings").forEach { name ->
                         val navLabel = if (selectedLanguage == "en") when (name) { "Output" -> "Output"; "Songs" -> "Music"; "Account Management" -> "Account"; "Settings" -> "Settings"; else -> name } else when (name) { "Studio" -> "Home"; "Editor" -> "Editor"; "Output" -> "Output"; "Songs" -> "Musik"; "Account Management" -> "Akun"; "Settings" -> "Setelan"; else -> name }
                         val icon = when (name) {
                             "Studio" -> Icons.Default.Home
@@ -1931,7 +1950,7 @@ private fun GeoApp(
             }
         }) { pad ->
             Column(Modifier.fillMaxSize().padding(pad).imePadding().then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier.padding(horizontal = 15.dp); else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
-                if (tab != "Editor") Row(
+                if (tab != "Editor" || !immersiveEditor) Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -1946,7 +1965,8 @@ private fun GeoApp(
                     Text(
                         when (tab) {
                             "Studio" -> if (selectedLanguage == "en") "Home" else "Home"
-                            "Output" -> if (selectedLanguage == "en") "Output" else "Output"
+                            "Editor" -> "Editor"
+                            "Output" -> if (selectedLanguage == "en") "Stream settings" else "Pengaturan Siaran"
                             "Songs" -> if (selectedLanguage == "en") "Music" else "Musik"
                             "Account Management" -> if (selectedLanguage == "en") "Account" else "Akun"
                             else -> if (selectedLanguage == "en") "Settings" else "Setelan"
@@ -1957,13 +1977,13 @@ private fun GeoApp(
                     )
                     Text("GEOZEN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
-                if (tab != "Editor") Spacer(Modifier.height(13.dp))
+                if (tab != "Editor" || !immersiveEditor) Spacer(Modifier.height(13.dp))
                 when (tab) {
                     "Studio" -> HomeDashboard(
                         openLiveSetup = showRequestedLiveSetup,
                         onLiveSetupOpened = { showRequestedLiveSetup = false },
                         outputName = outputPreset.name,
-                        resolution = "${maxOf(outputPreset.width, outputPreset.height)} × ${minOf(outputPreset.width, outputPreset.height)}",
+                        resolution = "${outputPreset.width} × ${outputPreset.height}",
                         fps = fps,
                         bitrate = bitrate,
                         captureReady = capturePermissionGranted,
@@ -3377,11 +3397,11 @@ private fun SongRequestScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Surface(color = Accent.copy(alpha = .16f), shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(10.dp).size(23.dp))
+                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(7.dp).size(18.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("Song Request", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 11.sp)
+                Text("Song Request", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 10.sp)
             }
         }
 
@@ -3946,6 +3966,19 @@ private fun Editor(
     var renameText by remember { mutableStateOf("") }
     var menuIndex by remember { mutableIntStateOf(-1) }
     var layerPanelMinimized by remember { mutableStateOf(false) }
+    val panelScreen = androidx.compose.ui.platform.LocalConfiguration.current
+    val panelScreenWidth = panelScreen.screenWidthDp.toFloat().coerceAtLeast(280f)
+    val panelScreenHeight = panelScreen.screenHeightDp.toFloat().coerceAtLeast(420f)
+    val panelMaxWidth = (panelScreenWidth - 24f).coerceIn(240f, 620f)
+    val panelMaxHeight = (panelScreenHeight - 170f).coerceIn(250f, 760f)
+    var layerPanelWidth by remember(panelScreen.screenWidthDp) {
+        mutableFloatStateOf((panelScreenWidth * .92f).coerceIn(240f, panelMaxWidth))
+    }
+    var layerPanelHeight by remember(panelScreen.screenHeightDp) {
+        mutableFloatStateOf((panelScreenHeight * .66f).coerceIn(250f, panelMaxHeight))
+    }
+    var layerPanelOffsetX by remember { mutableFloatStateOf(0f) }
+    var layerPanelOffsetY by remember { mutableFloatStateOf(0f) }
     var inspectorSection by remember { mutableStateOf("Style") }
     var sizeDialog by remember { mutableStateOf(false) }
     var widthText by remember(width) { mutableStateOf(width.toString()) }
@@ -3993,15 +4026,15 @@ private fun Editor(
     }
 
     if (!editing) {
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Column(Modifier.fillMaxSize().padding(vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(editorText("Overlay presets", en), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(editorText("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", en), color = Muted, fontSize = 11.sp)
+                    Text(editorText("Overlay presets", en), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(editorText("Pilih preset untuk mengedit. Tahan kartu untuk opsi lainnya.", en), color = Muted, fontSize = 10.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(onClick = { templateDialog = true }) { Icon(Icons.Default.Apps, null); Spacer(Modifier.width(5.dp)); Text(editorText("Library", en), fontSize = 11.sp) }
-                    FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }) { Icon(Icons.Default.Add, "Create preset") }
+                    FilledTonalButton(onClick = { templateDialog = true }, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Icon(Icons.Default.Apps, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text(editorText("Library", en), fontSize = 10.sp) }
+                    FilledTonalIconButton(onClick = { presetName = ""; presetDialog = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Add, "Create preset", modifier = Modifier.size(19.dp)) }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -4114,24 +4147,47 @@ private fun Editor(
                                 ) else Modifier)
                                 .clickable { inspectLayer(layer) }
                                 .pointerInput(layer.id, cw, ch, layer.locked) {
-                                    if (!layer.locked && !isCanvasBase) detectDragGestures(
-                                        onDragStart = { checkpoint() },
-                                        onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
-                                        onDragCancel = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false }
-                                    ) { change, drag ->
-                                        change.consume()
-                                        val dx = drag.x / density / cw.value
-                                        val dy = drag.y / density / ch.value
-                                        val targetX = ((1f - layer.width) / 2f).coerceAtLeast(0f)
-                                        val targetY = ((1f - layer.height) / 2f).coerceAtLeast(0f)
-                                        val proposedX = layer.x + dx
-                                        val proposedY = layer.y + dy
-                                        showVerticalCenterGuide = kotlin.math.abs(proposedX + layer.width / 2f - .5f) < .025f
-                                        showHorizontalCenterGuide = kotlin.math.abs(proposedY + layer.height / 2f - .5f) < .025f
-                                        move(layer.id,
-                                            if (showVerticalCenterGuide) targetX - layer.x else dx,
-                                            if (showHorizontalCenterGuide) targetY - layer.y else dy
-                                        )
+                                    if (!layer.locked && !isCanvasBase) {
+                                        var originX = layer.x
+                                        var originY = layer.y
+                                        var totalDx = 0f
+                                        var totalDy = 0f
+                                        var releaseCenterSnapX = false
+                                        var releaseCenterSnapY = false
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                checkpoint()
+                                                originX = layer.x
+                                                originY = layer.y
+                                                totalDx = 0f
+                                                totalDy = 0f
+                                                releaseCenterSnapX = kotlin.math.abs(originX + layer.width / 2f - .5f) < .025f
+                                                releaseCenterSnapY = kotlin.math.abs(originY + layer.height / 2f - .5f) < .025f
+                                            },
+                                            onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
+                                            onDragCancel = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false }
+                                        ) { change, drag ->
+                                            change.consume()
+                                            totalDx += drag.x / density / cw.value
+                                            totalDy += drag.y / density / ch.value
+                                            val requestedX = originX + totalDx
+                                            val requestedY = originY + totalDy
+                                            val requestedCenterX = requestedX + layer.width / 2f
+                                            val requestedCenterY = requestedY + layer.height / 2f
+                                            if (releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) > .04f) releaseCenterSnapX = false
+                                            if (releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) > .04f) releaseCenterSnapY = false
+                                            val snapX = !releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) < .025f
+                                            val snapY = !releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) < .025f
+                                            val targetX = ((1f - layer.width) / 2f).coerceAtLeast(0f)
+                                            val targetY = ((1f - layer.height) / 2f).coerceAtLeast(0f)
+                                            val maxX = (1f - layer.width).coerceAtLeast(0f)
+                                            val maxY = (1f - layer.height).coerceAtLeast(0f)
+                                            val finalX = (if (snapX) targetX else requestedX).coerceIn(0f, maxX)
+                                            val finalY = (if (snapY) targetY else requestedY).coerceIn(0f, maxY)
+                                            showVerticalCenterGuide = snapX
+                                            showHorizontalCenterGuide = snapY
+                                            move(layer.id, finalX - layer.x, finalY - layer.y)
+                                        }
                                     }
                                 }
                         ) {
@@ -4347,15 +4403,51 @@ private fun Editor(
                     shape = RoundedCornerShape(18.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = .38f)),
                     shadowElevation = 18.dp,
-                    modifier = Modifier.align(Alignment.Center).fillMaxWidth().widthIn(max = 620.dp)
-                        .padding(start = 12.dp, end = 12.dp, top = 78.dp, bottom = 86.dp)
-                        .heightIn(max = if (layerPanelMinimized) 56.dp else 560.dp)
+                    modifier = Modifier.align(Alignment.Center)
+                        .width(layerPanelWidth.dp)
+                        .height(if (layerPanelMinimized) 56.dp else layerPanelHeight.dp)
+                        .offset {
+                            IntOffset(
+                                (layerPanelOffsetX * density).toInt(),
+                                (layerPanelOffsetY * density).toInt()
+                            )
+                        }
                 ) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Row(
+                                Modifier.weight(1f).pointerInput(panelScreenWidth, panelScreenHeight, layerPanelWidth, layerPanelHeight) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
+                                        val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
+                                        layerPanelOffsetX = (layerPanelOffsetX + drag.x / density).coerceIn(-maxOffsetX, maxOffsetX)
+                                        layerPanelOffsetY = (layerPanelOffsetY + drag.y / density).coerceIn(-maxOffsetY, maxOffsetY)
+                                    }
+                                },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.DragHandle, if (en) "Drag panel" else "Geser panel", tint = Muted, modifier = Modifier.size(18.dp))
+                                Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                            }
                             IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
                                 Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
+                            }
+                            Box(
+                                Modifier.size(36.dp).pointerInput(layerPanelWidth, layerPanelHeight, panelMaxWidth, panelMaxHeight) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        layerPanelWidth = (layerPanelWidth + drag.x / density).coerceIn(240f, panelMaxWidth)
+                                        layerPanelHeight = (layerPanelHeight + drag.y / density).coerceIn(250f, panelMaxHeight)
+                                        val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
+                                        val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
+                                        layerPanelOffsetX = layerPanelOffsetX.coerceIn(-maxOffsetX, maxOffsetX)
+                                        layerPanelOffsetY = layerPanelOffsetY.coerceIn(-maxOffsetY, maxOffsetY)
+                                    }
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.DragHandle, if (en) "Resize panel" else "Ubah ukuran panel", tint = Accent, modifier = Modifier.size(20.dp))
                             }
                             TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text(editorText("Tutup", en)) }
                         }
