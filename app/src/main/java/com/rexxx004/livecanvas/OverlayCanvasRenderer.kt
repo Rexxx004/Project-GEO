@@ -445,7 +445,7 @@ internal class OverlayCanvasRenderer(
                     intArrayOf(Color.rgb(31, 39, 53), Color.rgb(15, 22, 34))
                 ).apply {
                     cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), Color.argb(90, accent))
+                    setStroke(dp(1), Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent)))
                 }
             }
         }
