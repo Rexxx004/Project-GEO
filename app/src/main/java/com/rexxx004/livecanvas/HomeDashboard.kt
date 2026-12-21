@@ -11,19 +11,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.viewinterop.AndroidView
-import android.content.Intent
-import android.provider.Settings
-import android.widget.Toast
 import kotlinx.coroutines.delay
 
 private var HomePanel by mutableStateOf(Color(0xFF171E2A))
@@ -32,6 +32,120 @@ private var HomeMuted by mutableStateOf(Color(0xFF929DB0))
 private var HomeText by mutableStateOf(Color.White)
 
 data class OverlayPreviewItem(val type: String, val x: Float, val y: Float, val width: Float, val height: Float, val detail: String, val textColor: String, val textSize: Float, val bold: Boolean, val visible: Boolean = true)
+
+@Composable
+private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Boolean, language: String, testEvent: String) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().clipToBounds()
+            .background(Brush.verticalGradient(listOf(Color(0xFF17283A), Color(0xFF0B1320), Color(0xFF111C2B))))
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val horizon = size.height * .68f
+            val far = Path().apply {
+                moveTo(0f, horizon); lineTo(size.width * .18f, size.height * .36f)
+                lineTo(size.width * .31f, size.height * .60f); lineTo(size.width * .48f, size.height * .29f)
+                lineTo(size.width * .66f, size.height * .58f); lineTo(size.width * .82f, size.height * .38f)
+                lineTo(size.width, size.height * .60f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
+            }
+            drawPath(far, Color(0xFF263E50))
+            val near = Path().apply {
+                moveTo(0f, size.height * .77f); lineTo(size.width * .20f, size.height * .57f)
+                lineTo(size.width * .38f, size.height * .76f); lineTo(size.width * .60f, size.height * .49f)
+                lineTo(size.width * .78f, size.height * .75f); lineTo(size.width, size.height * .58f)
+                lineTo(size.width, size.height); lineTo(0f, size.height); close()
+            }
+            drawPath(near, Color(0xFF172D39))
+            val grid = Color(0xFF8BA7B8).copy(alpha = .13f)
+            for (i in 1..5) {
+                val x = size.width * i / 6f
+                drawLine(grid, Offset(x, horizon), Offset(size.width / 2f + (x - size.width / 2f) * 1.35f, size.height), 1f)
+            }
+            for (i in 1..3) {
+                val y = horizon + (size.height - horizon) * i / 4f
+                drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
+            }
+            val crosshair = Color(0xFFE0B15A).copy(alpha = .55f)
+            drawLine(crosshair, Offset(size.width * .5f - 8f, size.height * .54f), Offset(size.width * .5f + 8f, size.height * .54f), 1.5f)
+            drawLine(crosshair, Offset(size.width * .5f, size.height * .54f - 8f), Offset(size.width * .5f, size.height * .54f + 8f), 1.5f)
+        }
+        Surface(
+            color = Color(0xCC0A111C), shape = RoundedCornerShape(7.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55E0B15A)),
+            modifier = Modifier.align(Alignment.TopStart).padding(9.dp)
+        ) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ScreenShare, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(if (language == "en") "LANDSCAPE CAPTURE" else "CAPTURE LANDSCAPE", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Surface(
+            color = Color(0xCC0A111C), shape = RoundedCornerShape(7.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .13f)),
+            modifier = Modifier.align(Alignment.TopEnd).padding(9.dp)
+        ) {
+            Text("16:9", color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+        }
+        layers.filter { it.visible && it.type !in listOf("Screen Capture", "Game Capture") }.forEach { layer ->
+            val layerWidth = (maxWidth * layer.width.coerceIn(.06f, 1f)).coerceIn(34.dp, maxWidth)
+            val layerHeight = (maxHeight * layer.height.coerceIn(.04f, 1f)).coerceIn(18.dp, maxHeight)
+            val x = (maxWidth * layer.x.coerceIn(0f, 1f)).coerceIn(0.dp, (maxWidth - layerWidth).coerceAtLeast(0.dp))
+            val y = (maxHeight * layer.y.coerceIn(0f, 1f)).coerceIn(0.dp, (maxHeight - layerHeight).coerceAtLeast(0.dp))
+            val textColor = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White)
+            Box(
+                Modifier.offset(x, y).width(layerWidth).height(layerHeight).clip(RoundedCornerShape(6.dp))
+                    .background(when (layer.type) {
+                        "Shape / Panel" -> Color(0xDD172434)
+                        "LIVE Alert" -> Color(0xDD101A28)
+                        "Music Widget" -> Color(0xDD111C2A)
+                        else -> Color(0xAA0A111C)
+                    }).padding(horizontal = 5.dp, vertical = 3.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                when (layer.type) {
+                    "Text", "Running Text" -> Text(
+                        layer.detail.ifBlank { if (layer.type == "Running Text") "GEOZEN LIVE • FOLLOW • GIFT" else "Teks overlay" },
+                        color = textColor, fontSize = layer.textSize.coerceIn(8f, 18f).sp,
+                        fontWeight = if (layer.bold) FontWeight.Bold else FontWeight.Medium, maxLines = 2
+                    )
+                    "LIVE Alert" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Notifications, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(testEvent.ifBlank { "LIVE EVENT PREVIEW" }, color = Color.White, fontSize = 8.sp, maxLines = 2)
+                    }
+                    "Music Widget" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.MusicNote, null, tint = HomeAccent, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (language == "en") "NOW PLAYING" else "MUSIK LIVE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    "Browser Source" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Language, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("WEB SOURCE", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    }
+                    "Camera" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Videocam, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("CAMERA", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    }
+                    "Image / Logo" -> Icon(Icons.Default.Image, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
+                    else -> Text(layer.type.uppercase(), color = Color.White, fontSize = 7.sp, maxLines = 1)
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(if (language == "en") "OUTPUT PREVIEW" else "PREVIEW OUTPUT", color = Color.White.copy(alpha = .8f), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (captureReady) {
+                    if (language == "en") "Screen consent ready for this session" else "Izin capture siap untuk sesi ini"
+                } else {
+                    if (language == "en") "Live screen appears after capture starts" else "Tampilan layar asli muncul saat capture dimulai"
+                },
+                color = Color.White.copy(alpha = .65f), fontSize = 6.sp
+            )
+        }
+    }
+}
 
 private val popularLiveGames = listOf(
     "Mobile Legends: Bang Bang", "PUBG Mobile", "Free Fire", "Free Fire MAX", "Honor of Kings",
@@ -81,7 +195,6 @@ fun HomeDashboard(
     bitrate: String,
     captureReady: Boolean,
     outputPreview: List<OverlayPreviewItem>,
-    outputPresetJson: String,
     recording: Boolean,
     onPrepareCapture: () -> Unit,
     onClearCapture: () -> Unit,
@@ -122,25 +235,6 @@ fun HomeDashboard(
             delay(500)
         }
     }
-    val toggleFloating: () -> Unit = {
-        if (!floatingVisible && !Settings.canDrawOverlays(context)) {
-            Toast.makeText(context, "Aktifkan izin tampil di atas aplikasi untuk menjalankan Bubble LIVE.", Toast.LENGTH_LONG).show()
-            runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))) }
-        } else {
-            runCatching {
-                val intent = Intent(context, FloatingMonitorService::class.java).setAction(
-                    if (floatingVisible) FloatingMonitorService.ACTION_HIDE else FloatingMonitorService.ACTION_SHOW
-                )
-                if (floatingVisible) context.startService(intent)
-                else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) context.startForegroundService(intent)
-                else context.startService(intent)
-                floatingVisible = !floatingVisible
-            }.onFailure {
-                Toast.makeText(context, "Gagal mengubah Bubble LIVE: " + (it.message ?: "error"), Toast.LENGTH_LONG).show()
-            }
-            Unit
-        }
-    }
     var gameMenu by remember { mutableStateOf(false) }
     var gameSearch by remember { mutableStateOf("") }
     val filteredGames = remember(gameSearch) {
@@ -168,44 +262,20 @@ fun HomeDashboard(
                     contentAlignment = Alignment.Center
                 ) {
                     val dims = resolution.split("×").mapNotNull { it.trim().toFloatOrNull() }
-                    val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) dims[0] / dims[1] else 9f / 16f
+                    val ratio = if (dims.size == 2 && dims[0] > 0f && dims[1] > 0f) maxOf(dims[0], dims[1]) / minOf(dims[0], dims[1]) else 16f / 9f
                     val canvasHeight = maxHeight.coerceAtMost(maxWidth / ratio)
                     val canvasWidth = canvasHeight * ratio
-                    val previewWidthPx = with(LocalDensity.current) { canvasWidth.roundToPx().coerceAtLeast(1) }
-                    val previewHeightPx = with(LocalDensity.current) { canvasHeight.roundToPx().coerceAtLeast(1) }
                     Box(
                         Modifier.width(canvasWidth).height(canvasHeight)
                             .background(Color(0xFF101827), RoundedCornerShape(5.dp))
+                            .clipToBounds()
                     ) {
-                        Column(
-                            Modifier.align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Default.Monitor, null, tint = HomeMuted.copy(alpha = .65f), modifier = Modifier.size(22.dp))
-                            Text(
-                                if (language == "en") "SCREEN CAPTURE PREVIEW" else "PREVIEW CAPTURE LAYAR",
-                                color = HomeMuted.copy(alpha = .8f), fontSize = 7.sp, fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                if (captureReady) {
-                                    if (language == "en") "Permission ready for next session" else "Izin siap untuk sesi berikutnya"
-                                } else {
-                                    if (language == "en") "Actual screen appears after capture starts" else "Layar asli tampil saat capture dimulai"
-                                },
-                                color = HomeMuted, fontSize = 6.sp
-                            )
-                        }
-                        key(outputPresetJson, previewWidthPx, previewHeightPx) {
-                            AndroidView(
-                                factory = { viewContext ->
-                                    OverlayCanvasRenderer(viewContext, previewWidthPx, previewHeightPx, outputPresetJson)
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                                update = {},
-                                onRelease = { renderer -> renderer.release() }
-                            )
-                        }
+                        HomeOutputPreview(
+                            layers = outputPreview,
+                            captureReady = captureReady,
+                            language = language,
+                            testEvent = testEvent
+                        )
                     }
                 }
                 Row(
@@ -290,12 +360,17 @@ fun HomeDashboard(
                     Surface(
                         color = if (floatingVisible) Color(0xFF24382F) else Color(0xFF202938),
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable(onClick = toggleFloating)
+                        modifier = Modifier
                     ) {
                         Row(Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Radio, null, tint = if (floatingVisible) Color(0xFF80D6A2) else HomeAccent, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(if (floatingVisible) (if (language == "en") "Bubble On" else "Bubble Aktif") else (if (language == "en") "Floating" else "Bubble LIVE"), color = HomeText, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (floatingVisible) (if (language == "en") "Bubble Active" else "Bubble Aktif")
+                                else if (isLive) (if (language == "en") "Starting…" else "Menyiapkan…")
+                                else if (language == "en") "Auto on LIVE" else "Aktif saat LIVE",
+                                color = HomeText, fontSize = 9.sp, fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -329,7 +404,7 @@ fun HomeDashboard(
                     ) {
                         Icon(Icons.Default.Settings, null, tint = HomeAccent, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(if (language == "en") "Configure Output" else "Atur Output", fontSize = 10.sp)
+                        Text(if (language == "en") "Stream Settings" else "Pengaturan Siaran", fontSize = 10.sp)
                     }
                 }
                 Surface(

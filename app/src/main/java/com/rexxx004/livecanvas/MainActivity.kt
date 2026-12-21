@@ -254,7 +254,31 @@ private class Layer(val id: Int, val type: String) {
     var locked by mutableStateOf(false)
 }
 
-private class OverlayPreset(var name: String, var width: Int = 1080, var height: Int = 1920) { val layers = mutableStateListOf<Layer>() }
+private class OverlayPreset(var name: String, var width: Int = 1920, var height: Int = 1080) { val layers = mutableStateListOf<Layer>() }
+
+private fun normalizeCapturePresetLandscape(preset: OverlayPreset) {
+    val captures = preset.layers.filter { it.type == "Screen Capture" || it.type == "Game Capture" }
+    if (captures.isEmpty()) return
+    if (preset.width < preset.height) {
+        val oldWidth = preset.width.coerceAtLeast(1)
+        val oldHeight = preset.height.coerceAtLeast(1)
+        preset.width = oldHeight
+        preset.height = oldWidth
+        preset.layers.filterNot { it.type == "Screen Capture" || it.type == "Game Capture" }.forEach { layer ->
+            val oldX = layer.x; val oldY = layer.y; val oldW = layer.width; val oldH = layer.height
+            layer.x = (1f - oldY - oldH).coerceIn(0f, 1f)
+            layer.y = oldX.coerceIn(0f, 1f)
+            layer.width = oldH.coerceIn(.05f, 1f)
+            layer.height = oldW.coerceIn(.03f, 1f)
+            layer.x = layer.x.coerceAtMost((1f - layer.width).coerceAtLeast(0f))
+            layer.y = layer.y.coerceAtMost((1f - layer.height).coerceAtLeast(0f))
+        }
+    }
+    captures.forEach {
+        it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
+        it.visible = true; it.locked = true
+    }
+}
 private data class BrowserPreviewState(
     val url: String,
     val reloadToken: Int,
@@ -295,7 +319,7 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
     buildList {
         for (i in 0 until array.length()) {
             val obj = array.getJSONObject(i)
-            val preset = OverlayPreset(obj.optString("name", "Main"), obj.optInt("width", 1080), obj.optInt("height", 1920))
+            val preset = OverlayPreset(obj.optString("name", "Main"), obj.optInt("width", 1920), obj.optInt("height", 1080))
             val items = obj.optJSONArray("layers") ?: org.json.JSONArray()
             for (j in 0 until items.length()) {
                 val v = items.getJSONObject(j)
@@ -337,6 +361,7 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                 }
                 preset.layers.add(layer)
             }
+            normalizeCapturePresetLandscape(preset)
             add(preset)
         }
     }
@@ -926,6 +951,10 @@ private fun GeoApp(
     var capturePermissionResultCode by remember { mutableIntStateOf(0) }
     var pendingCaptureAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingLivePermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingOverlayPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var notificationPromptedForLive by remember { mutableStateOf(false) }
+    var liveMonitorManaged by remember { mutableStateOf(false) }
     var broadcastStatus by remember { mutableStateOf("offline") }
     var broadcastMessage by remember { mutableStateOf("Belum ada sesi siaran.") }
     var recording by remember { mutableStateOf(false) }
@@ -964,31 +993,47 @@ private fun GeoApp(
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
     val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         permissionRefreshKey++
-        val cameraAction = pendingCameraAction
-        if (cameraAction != null) {
-            pendingCameraAction = null
-            val granted = results[android.Manifest.permission.CAMERA] == true ||
-                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (granted) cameraAction.invoke()
-            else Toast.makeText(context, "Izin kamera ditolak. Sumber kamera tidak ditambahkan.", Toast.LENGTH_LONG).show()
+        val liveAction = pendingLivePermissionAction
+        if (liveAction != null) {
+            pendingLivePermissionAction = null
+            val microphoneGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (microphoneGranted) liveAction.invoke()
+            else {
+                broadcastStatus = "permission_required"
+                broadcastMessage = "Izin mikrofon diperlukan untuk memulai siaran."
+                Toast.makeText(context, "Izin mikrofon diperlukan untuk LIVE.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            val cameraAction = pendingCameraAction
+            if (cameraAction != null) {
+                pendingCameraAction = null
+                val granted = results[android.Manifest.permission.CAMERA] == true ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (granted) cameraAction.invoke()
+                else Toast.makeText(context, "Izin kamera ditolak. Sumber kamera tidak ditambahkan.", Toast.LENGTH_LONG).show()
+            }
         }
     }
-    LaunchedEffect(splashVisible, setupComplete) {
-        if (!splashVisible && !setupComplete) {
-            val required = buildList {
-                add(android.Manifest.permission.RECORD_AUDIO)
-                add(android.Manifest.permission.CAMERA)
-                if (Build.VERSION.SDK_INT >= 33) add(android.Manifest.permission.POST_NOTIFICATIONS)
-            }.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
-            if (required.isNotEmpty()) permissionRequestLauncher.launch(required.toTypedArray())
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val action = pendingOverlayPermissionAction
+        pendingOverlayPermissionAction = null
+        if (android.provider.Settings.canDrawOverlays(context)) action?.invoke()
+        else {
+            broadcastStatus = "permission_required"
+            broadcastMessage = "Izin tampil di atas aplikasi diperlukan agar Bubble LIVE muncul otomatis."
+            Toast.makeText(context, "Aktifkan izin tampil di atas aplikasi untuk Bubble LIVE.", Toast.LENGTH_LONG).show()
         }
     }
-    var w by remember { mutableIntStateOf(1080) }
-    var h by remember { mutableIntStateOf(1920) }
+    var w by remember { mutableIntStateOf(1920) }
+    var h by remember { mutableIntStateOf(1080) }
     val presets = remember {
         mutableStateListOf<OverlayPreset>().apply {
             addAll(restorePresets(setupPrefs.getString("presets", "").orEmpty()))
             if (isEmpty()) add(OverlayPreset("Main"))
+            forEach(::normalizeCapturePresetLandscape)
+            setupPrefs.edit().putString("presets", serializePresets(this)).putString("output_orientation", "Landscape").apply()
         }
     }
     var activePresetIndex by remember { mutableIntStateOf(setupPrefs.getInt("activePreset", 0).coerceIn(0, presets.lastIndex)) }
@@ -1004,16 +1049,17 @@ private fun GeoApp(
     var rtmpConfigSaved by remember { mutableStateOf(setupPrefs.getBoolean("rtmp_saved", false)) }
     var revealKey by remember { mutableStateOf(false) }
     var outputResolution by remember { mutableStateOf(setupPrefs.getString("output_resolution", "720p") ?: "720p") }
-    var outputOrientation by remember { mutableStateOf(setupPrefs.getString("output_orientation", "Portrait") ?: "Portrait") }
+    var outputOrientation by remember { mutableStateOf("Landscape") }
     var fps by remember { mutableStateOf(setupPrefs.getString("output_fps", "30") ?: "30") }
     var bitrate by remember { mutableStateOf(setupPrefs.getString("output_bitrate", "4500") ?: "4500") }
     var codec by remember { mutableStateOf(setupPrefs.getString("output_codec", "H.264") ?: "H.264") }
     var encoder by remember { mutableStateOf(setupPrefs.getString("output_encoder", "Auto") ?: "Auto") }
     var qualityMode by remember { mutableStateOf(setupPrefs.getString("quality_mode", "Automatic") ?: "Automatic") }
-    LaunchedEffect(outputResolution, outputOrientation, fps, bitrate, codec, encoder, qualityMode) {
+    LaunchedEffect(outputResolution, fps, bitrate, codec, encoder, qualityMode) {
+        outputOrientation = "Landscape"
         setupPrefs.edit()
             .putString("output_resolution", outputResolution)
-            .putString("output_orientation", outputOrientation)
+            .putString("output_orientation", "Landscape")
             .putString("output_fps", fps)
             .putString("output_bitrate", bitrate)
             .putString("output_codec", codec)
@@ -1097,10 +1143,18 @@ private fun GeoApp(
             Toast.makeText(context, "Simpan URL RTMP dan stream key fallback di Pengaturan terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
-        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            broadcastStatus = "permission_required"
-            broadcastMessage = "GEOZEN memerlukan izin mikrofon untuk audio siaran. Berikan izin pada pop-up Android, lalu tekan Mulai LIVE lagi."
-            permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
+        val livePermissions = buildList {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                add(android.Manifest.permission.RECORD_AUDIO)
+            }
+            if (Build.VERSION.SDK_INT >= 33 && !notificationPromptedForLive &&
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) add(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (livePermissions.isNotEmpty()) {
+            notificationPromptedForLive = true
+            pendingLivePermissionAction = { startLiveFlow() }
+            permissionRequestLauncher.launch(livePermissions.toTypedArray())
             return
         }
         if (outputPreset.layers.any { it.type == "Camera" && it.visible } &&
@@ -1112,6 +1166,21 @@ private fun GeoApp(
             permissionRequestLauncher.launch(arrayOf(android.Manifest.permission.CAMERA))
             return
         }
+        if (!android.provider.Settings.canDrawOverlays(context)) {
+            pendingOverlayPermissionAction = { startLiveFlow() }
+            val permissionIntent = Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            runCatching { overlayPermissionLauncher.launch(permissionIntent) }
+                .onFailure {
+                    pendingOverlayPermissionAction = null
+                    broadcastStatus = "permission_required"
+                    broadcastMessage = "Izin Bubble LIVE belum bisa dibuka."
+                }
+            return
+        }
+        normalizeCapturePresetLandscape(outputPreset)
         var captureLayer = outputPreset.layers.firstOrNull { it.type == "Screen Capture" || it.type == "Game Capture" }
         if (captureLayer == null) {
             captureLayer = Layer(nextId++, "Screen Capture").also {
@@ -1119,6 +1188,8 @@ private fun GeoApp(
                 it.y = 0f
                 it.width = 1f
                 it.height = 1f
+                it.visible = true
+                it.locked = true
             }
             outputPreset.layers.add(0, captureLayer)
             setupPrefs.edit()
@@ -1173,29 +1244,38 @@ private fun GeoApp(
             Toast.makeText(context, broadcastMessage, Toast.LENGTH_LONG).show()
             return
         }
-        if (android.provider.Settings.canDrawOverlays(context)) {
-            runCatching {
-                context.startForegroundService(
-                    Intent(context, FloatingMonitorService::class.java)
-                        .setAction(FloatingMonitorService.ACTION_SHOW)
-                )
-            }.onFailure { error ->
-                android.util.Log.e("GEOZEN", "Unable to start optional LIVE monitor", error)
-                Toast.makeText(
-                    context,
-                    "Siaran tetap berjalan, tetapi monitor mengambang tidak tersedia: ${error.message ?: error.javaClass.simpleName}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        } else {
-            Toast.makeText(context, "Siaran berjalan tanpa bubble. Izin tampil di atas aplikasi bisa diaktifkan untuk memakai LIVE Monitor.", Toast.LENGTH_LONG).show()
-        }
+
     }
     fun stopLiveFlow() {
-        context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_STOP))
         context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
         broadcastStatus = "stopping"
         broadcastMessage = "Menghentikan siaran…"
+    }
+    LaunchedEffect(broadcastStatus) {
+        when (broadcastStatus) {
+            "connecting", "live" -> {
+                if (!liveMonitorManaged) {
+                    liveMonitorManaged = true
+                    if (android.provider.Settings.canDrawOverlays(context)) {
+                        runCatching {
+                            val monitorIntent = Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_SHOW)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(monitorIntent)
+                            else context.startService(monitorIntent)
+                        }.onFailure { error ->
+                            android.util.Log.e("GEOZEN", "Unable to show LIVE bubble", error)
+                            Toast.makeText(context, "Siaran berjalan, tetapi Bubble LIVE gagal tampil: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            "stopping", "offline", "error" -> {
+                if (liveMonitorManaged) {
+                    runCatching { context.startService(Intent(context, FloatingMonitorService::class.java).setAction(FloatingMonitorService.ACTION_STOP)) }
+                    liveMonitorManaged = false
+                }
+                if (broadcastStatus == "offline") notificationPromptedForLive = false
+            }
+        }
     }
     fun notifyLiveOutputPresetChanged(index: Int = outputPresetIndex) {
         if (!recording && broadcastStatus != "live" && broadcastStatus != "connecting") return
@@ -1802,7 +1882,7 @@ private fun GeoApp(
                 }
             }
         }) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).imePadding().then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier; else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
+            Column(Modifier.fillMaxSize().padding(pad).imePadding().then(when { tab == "Editor" && immersiveEditor -> Modifier; tab == "Songs" -> Modifier.padding(horizontal = 15.dp); else -> Modifier.padding(horizontal = 15.dp, vertical = 10.dp) })) {
                 if (tab != "Editor") Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1827,20 +1907,7 @@ private fun GeoApp(
                         fontSize = 17.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    if (tab == "Studio") {
-                        Button(
-                            onClick = { startLiveFlow() },
-                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF17130A))
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(if (selectedLanguage == "en") "Go LIVE" else "Mulai LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Text("GEOZEN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text("GEOZEN", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
                 if (tab != "Editor") Spacer(Modifier.height(13.dp))
                 when (tab) {
@@ -1853,7 +1920,6 @@ private fun GeoApp(
                         outputPreview = outputPreset.layers.filter { it.visible }.map { layer ->
                             OverlayPreviewItem(layer.type, layer.x, layer.y, layer.width, layer.height, layer.detail, layer.textColor, layer.textSize, layer.textBold, layer.visible)
                         },
-                        outputPresetJson = serializePresets(listOf(outputPreset)),
                         recording = recording,
                         onPrepareCapture = { prepareOutputCapture() },
                         onClearCapture = { clearOutputCapture() },
@@ -1958,7 +2024,12 @@ private fun GeoApp(
                                 notifyLiveOutputPresetChanged(outputPresetIndex)
                             }
                         },
-                        onResolution = { nw, nh -> w = nw; h = nh; activePreset.width = nw; activePreset.height = nh },
+                        onResolution = { nw, nh ->
+                            val frameWidth = maxOf(nw, nh)
+                            val frameHeight = minOf(nw, nh)
+                            w = frameWidth; h = frameHeight
+                            activePreset.width = frameWidth; activePreset.height = frameHeight
+                        },
                         onApplyTemplate = { name, items ->
                             val createTemplate = {
                                 val preset = OverlayPreset(name)
@@ -2238,8 +2309,8 @@ private fun GeoApp(
                         canvasWidth = outputPreset.width,
                         canvasHeight = outputPreset.height,
                         onCanvasSizeChange = { width, height ->
-                            outputPreset.width = width
-                            outputPreset.height = height
+                            outputPreset.width = maxOf(width, height)
+                            outputPreset.height = minOf(width, height)
                             if (activePresetIndex == outputPresetIndex) {
                                 w = width
                                 h = height
@@ -2265,8 +2336,6 @@ private fun GeoApp(
                         },
                         outputResolution = outputResolution,
                         onResolutionChange = { outputResolution = it; qualityMode = "Custom" },
-                        outputOrientation = outputOrientation,
-                        onOrientationChange = { outputOrientation = it },
                         fps = fps,
                         onFpsChange = { fps = it; qualityMode = "Custom" },
                         bitrate = bitrate,
@@ -2410,8 +2479,8 @@ private fun GeoApp(
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                             Text(if (selectedLanguage == "en") "App settings" else "Pengaturan aplikasi", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (selectedLanguage == "en") "Language, appearance, permissions and LIVE listener settings."
-                                else "Bahasa, tampilan, izin aplikasi, dan pengaturan listener LIVE.",
+                                if (selectedLanguage == "en") "Language, appearance, LIVE listener and developer settings."
+                                else "Bahasa, tampilan, listener LIVE, dan dukungan pengembang.",
                                 color = Muted, fontSize = 11.sp
                             )
                         Spacer(Modifier.height(8.dp))
@@ -2510,8 +2579,6 @@ private fun GeoApp(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        AppPermissionSettingsCard(language = selectedLanguage, refreshKey = permissionRefreshKey)
                         Spacer(Modifier.height(8.dp))
                         Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(14.dp))
@@ -2816,8 +2883,6 @@ private fun OutputSettingsPanel(
     onPrepareCapture: () -> Unit,
     outputResolution: String,
     onResolutionChange: (String) -> Unit,
-    outputOrientation: String,
-    onOrientationChange: (String) -> Unit,
     fps: String,
     onFpsChange: (String) -> Unit,
     bitrate: String,
@@ -2929,14 +2994,14 @@ private fun OutputSettingsPanel(
         }
 
         OutputSection(editorText("VIDEO", isEnglish), editorText("Profil awal yang lebih ringan untuk mengurangi panas dan putus siaran.", isEnglish)) {
-            Text(editorText("Orientasi output", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("Portrait", "Landscape", "Follow preset").forEach { option ->
-                    FilterChip(
-                        selected = outputOrientation == option,
-                        onClick = { onOrientationChange(option) },
-                        label = { Text(when (option) { "Portrait" -> if (isEnglish) "Portrait" else "Vertikal"; "Landscape" -> if (isEnglish) "Landscape" else "Horizontal"; else -> if (isEnglish) "Follow canvas" else "Ikuti canvas" }) }
-                    )
+            Surface(color = Color(0xFF202938), shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(Icons.Default.ScreenShare, null, tint = Accent, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (isEnglish) "Fixed landscape output" else "Output horizontal tetap", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        Text(if (isEnglish) "16:9 frame • does not follow phone rotation" else "Bingkai 16:9 • tidak mengikuti rotasi HP", color = Muted, fontSize = 9.sp)
+                    }
+                    Text("16:9", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Text(editorText("Kualitas", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
@@ -3201,7 +3266,7 @@ private fun SongRequestScreen(
     val en = language == "en"
     var roleMenu by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 0.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -4176,9 +4241,9 @@ private fun Editor(
 
             if (editorTab != "Canvas") {
                 Surface(color = Panel.copy(alpha = .98f), shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = if (layerPanelMinimized) 54.dp else 290.dp)
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = if (layerPanelMinimized) 54.dp else 420.dp)
                         .padding(bottom = 54.dp)) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp)) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (editorTab == "Layers") "LAYER MANAGER" else "LAYER SETTINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
                             IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
@@ -4200,17 +4265,18 @@ private fun Editor(
                                     Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = { inspectLayer(layer) }) { Icon(iconFor(layer.type), null, tint = Accent) }
                                         Column(Modifier.weight(1f)) { Text(layer.type, color = Color.White, fontSize = 11.sp); Text(layer.title, color = Muted, fontSize = 9.sp, maxLines = 1) }
-                                        IconButton(onClick = { checkpoint(); layer.locked = !layer.locked }) { Icon(if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
+                                        IconButton(onClick = { if (!isCaptureSource) { checkpoint(); layer.locked = !layer.locked } }, enabled = !isCaptureSource) { Icon(if (layer.locked || isCaptureSource) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = Accent) }
                                         IconButton(onClick = { checkpoint(); reorder(layer.id, -1) }, enabled = canMoveUp && !layer.locked) { Icon(Icons.Default.KeyboardArrowUp, null, tint = Muted) }
                                         IconButton(onClick = { checkpoint(); reorder(layer.id, 1) }, enabled = canMoveDown && !layer.locked) { Icon(Icons.Default.KeyboardArrowDown, null, tint = Muted) }
                                         IconButton(onClick = { checkpoint(); toggle(layer.id) }, enabled = !isCaptureSource && !layer.locked) { Icon(if (layer.visible || isCaptureSource) Icons.Default.Visibility else Icons.Default.VisibilityOff, null, tint = Muted) }
-                                        IconButton(onClick = { checkpoint(); delete(layer.id) }, enabled = !layer.locked) { Icon(Icons.Default.Delete, null, tint = if (layer.locked) Muted else Color(0xFFFF8585)) }
+                                        IconButton(onClick = { checkpoint(); delete(layer.id) }, enabled = !layer.locked && !isCaptureSource) { Icon(Icons.Default.Delete, null, tint = if (layer.locked || isCaptureSource) Muted else Color(0xFFFF8585)) }
                                     }
                                 }
                             }
                             if (layers.isEmpty()) Text(editorText("Belum ada layer. Tekan + untuk menambahkan.", en), color = Muted, fontSize = 10.sp)
                         } else if (!layerPanelMinimized) {
                             val item = layers.firstOrNull { it.id == selected }
+                            val isCaptureLayer = item?.type == "Screen Capture" || item?.type == "Game Capture"
                             if (item == null) Text(editorText("Pilih layer dari tab Layers.", en), color = Muted, fontSize = 10.sp)
                             else {
                                 if (item.locked) {
@@ -4321,23 +4387,38 @@ private fun Editor(
                                         }
                                     }
                                 }
-                                OverlaySettingsGroup("Posisi & Ukuran", "Atur letak dan ukuran elemen pada canvas output. Nilai memakai persentase canvas, bukan ukuran layar HP.") {
-                                    SettingSlider("Position X", item.x, 0f, .95f, { item.x = it }, "%", "Geser elemen secara horizontal pada canvas.")
-                                    SettingSlider("Position Y", item.y, 0f, .95f, { item.y = it }, "%", "Geser elemen secara vertikal pada canvas.")
-                                    SettingSlider("Width", item.width, .05f, 1f, { item.width = it }, "%", "Lebar area elemen relatif terhadap lebar output.")
-                                    SettingSlider("Height", item.height, .03f, 1f, { item.height = it }, "%", "Tinggi area elemen relatif terhadap tinggi output.")
-                                    if (item.type !in listOf("Screen Capture", "Game Capture")) {
+                                if (isCaptureLayer) {
+                                    Surface(
+                                        color = Color(0xFF202938),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = .30f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(Icons.Default.ScreenShare, null, tint = Accent, modifier = Modifier.size(25.dp))
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(if (en) "Fixed landscape screen source" else "Sumber layar horizontal tetap", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(if (en) "Full-frame 16:9 capture. Position, size and rotation stay locked when the phone rotates." else "Capture penuh 16:9. Posisi, ukuran, dan rotasi terkunci meskipun HP berubah orientasi.", color = Muted, fontSize = 9.sp)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    OverlaySettingsGroup("Posisi & Ukuran", "Atur letak, ukuran, dan transformasi elemen pada canvas output.") {
+                                        SettingSlider("Position X", item.x, 0f, .95f, { item.x = it }, "%", "Geser elemen secara horizontal pada canvas.")
+                                        SettingSlider("Position Y", item.y, 0f, .95f, { item.y = it }, "%", "Geser elemen secara vertikal pada canvas.")
+                                        SettingSlider("Width", item.width, .05f, 1f, { item.width = it }, "%", "Lebar area elemen relatif terhadap lebar output.")
+                                        SettingSlider("Height", item.height, .03f, 1f, { item.height = it }, "%", "Tinggi area elemen relatif terhadap tinggi output.")
                                         SettingSlider("Scale", item.scale, .25f, 3f, { item.scale = it }, "×", "Perbesar atau perkecil seluruh elemen tanpa mengubah posisi.")
                                         SettingSlider("Rotation", item.rotation, -180f, 180f, { item.rotation = it }, "°", "Putar elemen searah atau berlawanan arah jarum jam.")
+                                        SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%", "Atur tingkat transparansi elemen.")
                                     }
-                                    SettingSlider("Opacity", item.opacity, 0f, 1f, { item.opacity = it }, "%", "Atur tingkat transparansi elemen.")
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text(editorText("Tengah horizontal", en), fontSize = 9.sp) }
-                                    OutlinedButton(onClick = { checkpoint(); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text(editorText("Tengah vertikal", en), fontSize = 9.sp) }
-                                }
-                                OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Default.CenterFocusStrong, null); Spacer(Modifier.width(6.dp)); Text(editorText("Posisikan di tengah canvas", en))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text(editorText("Tengah horizontal", en), fontSize = 9.sp) }
+                                        OutlinedButton(onClick = { checkpoint(); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.weight(1f)) { Text(editorText("Tengah vertikal", en), fontSize = 9.sp) }
+                                    }
+                                    OutlinedButton(onClick = { checkpoint(); item.x = ((1f - item.width) / 2f).coerceAtLeast(0f); item.y = ((1f - item.height) / 2f).coerceAtLeast(0f) }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.CenterFocusStrong, null); Spacer(Modifier.width(6.dp)); Text(editorText("Posisikan di tengah canvas", en))
+                                    }
                                 }
                                 when (item.type) {
                                     "Text" -> {
@@ -4425,10 +4506,24 @@ private fun Editor(
                                         }
                                     }
                                     "Screen Capture", "Game Capture" -> {
-                                        OverlaySettingsGroup("Sumber Capture", "Screen Capture adalah sumber dasar output dan tidak bisa dipindah atau diubah ukurannya.") {
-                                            Text(editorText("Sumber ini mengambil seluruh layar perangkat melalui MediaProjection Android. Tidak ada pemilihan aplikasi atau crop per game. Preview hanya ilustrasi, bukan gambar capture langsung.", en), color = Muted, fontSize = 9.sp)
+                                        OverlaySettingsGroup("Sumber Capture", "Sumber utama layar dan komposisi LIVE.") {
+                                            Text(editorText("GEOZEN mengambil seluruh layar perangkat melalui MediaProjection Android. Output selalu landscape 16:9 dan tidak mengikuti rotasi HP. Android menampilkan pop-up izin sistem saat capture dimulai. Sumber ini belum memilih atau crop aplikasi game tertentu.", en), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                                            Surface(color = Color(0xFF26382F), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.ScreenShare, null, tint = Color(0xFF80D6A2), modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Column {
+                                                        Text("LANDSCAPE • 16:9", color = Color(0xFF80D6A2), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                        Text(if (en) "Full canvas · fixed source" else "Canvas penuh · sumber terkunci", color = Color.White, fontSize = 9.sp)
+                                                    }
+                                                }
+                                            }
                                         }
-                                        Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) { Text(editorText("Izinkan / perbarui izin capture", en)) }
+                                        Button(onClick = onAuthorizeCapture, modifier = Modifier.fillMaxWidth()) {
+                                            Icon(Icons.Default.ScreenShare, null)
+                                            Spacer(Modifier.width(7.dp))
+                                            Text(editorText("Minta izin capture layar", en))
+                                        }
                                     }
                                     "Shape / Panel" -> {
                                         OverlaySettingsGroup("Tampilan Panel", "Buat panel untuk lower-third, label, atau latar informasi.") {
@@ -4674,59 +4769,82 @@ private fun sourceDescription(type: String, english: Boolean = EditorEnglish) = 
 
 @Composable
 private fun SettingSlider(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit, suffix: String, description: String = "", percentageIsFraction: Boolean = true) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(editorText(label), color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text(editorText(label), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             val shownValue = (value * if (suffix == "%" && percentageIsFraction) 100 else 1).toInt()
-            Text("$shownValue${if (EditorEnglish && suffix == "lagu") " tracks" else suffix}", color = Accent, fontSize = 10.sp)
+            val suffixText = if (EditorEnglish && suffix == "lagu") " tracks" else suffix
+            Surface(color = Accent.copy(alpha = .13f), shape = RoundedCornerShape(7.dp)) {
+                Text(shownValue.toString() + suffixText, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            }
         }
-        if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
+        if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
         Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
     }
 }
 @Composable
 private fun ChoiceSetting(label: String, value: String, options: List<String>, description: String = "", onSelect: (String) -> Unit) {
     var expanded by remember(label) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(editorText(label), color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
-            Box {
-                OutlinedButton(onClick = { expanded = true }) { Text(editorText(value), fontSize = 10.sp); Icon(Icons.Default.ArrowDropDown, null) }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    options.forEach { option -> DropdownMenuItem(text = { Text(editorText(option)) }, onClick = { onSelect(option); expanded = false }) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(editorText(label), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Box {
+            Surface(
+                color = Color(0xFF121B29),
+                shape = RoundedCornerShape(10.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = .30f)),
+                modifier = Modifier.fillMaxWidth().clickable { expanded = true }
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(editorText(value), color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore, null, tint = Accent)
                 }
             }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option -> DropdownMenuItem(text = { Text(editorText(option)) }, onClick = { onSelect(option); expanded = false }) }
+            }
         }
-        if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
+        if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
     }
 }
 @Composable
 private fun EventSetting(label: String, checked: Boolean, description: String = "", onChecked: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(editorText(label), color = Color.White, fontSize = 10.sp)
-            if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp)
+    Surface(
+        color = if (checked) Accent.copy(alpha = .09f) else Color(0xFF121B29),
+        shape = RoundedCornerShape(10.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (checked) Accent.copy(alpha = .30f) else Color.White.copy(alpha = .06f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 5.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(editorText(label), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                if (description.isNotBlank()) Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 12.sp)
+            }
+            Switch(checked = checked, onCheckedChange = onChecked)
         }
-        Switch(checked = checked, onCheckedChange = onChecked)
     }
 }
 
 @Composable
 private fun OverlaySettingsGroup(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     var expanded by remember(title) { mutableStateOf(true) }
-    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Column(Modifier.padding(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
-                Column(Modifier.weight(1f)) {
-                    Text(editorText(title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(editorText(description), color = Muted, fontSize = 9.sp)
+    Surface(
+        color = Color(0xFF202938),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .06f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { expanded = !expanded }
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(editorText(title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
             }
-            if (expanded) {
-                Spacer(Modifier.height(7.dp))
-                content()
-            }
+            if (expanded) content()
         }
     }
 }

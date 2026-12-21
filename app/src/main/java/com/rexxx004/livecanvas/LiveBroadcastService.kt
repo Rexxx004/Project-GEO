@@ -198,8 +198,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
         pendingRecordStart = false
         val endpoint = intent?.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
-        val videoWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
-        val videoHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
+        val requestedWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
+        val requestedHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
+        val videoWidth = maxOf(requestedWidth, requestedHeight).coerceAtMost(1920).let { if (it % 2 == 0) it else it - 1 }
+        val videoHeight = minOf(requestedWidth, requestedHeight).coerceAtLeast(480).let { if (it % 2 == 0) it else it - 1 }
+        // Fixed landscape 16:9 encoder frame; MediaProjection must not follow device rotation.
         outputVideoWidth = videoWidth
         outputVideoHeight = videoHeight
         val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
