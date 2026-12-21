@@ -1115,7 +1115,18 @@ private fun GeoApp(
     }
     fun addOverlaySource(source: String) {
         val type = source.substringBefore("|")
-        val insert = { insertOverlayLayer(source) }
+        val insert = {
+            insertOverlayLayer(source)
+            if (type == "Screen Capture" || type == "Game Capture") {
+                normalizeCapturePresetLandscape(activePreset)
+                w = activePreset.width
+                h = activePreset.height
+                setupPrefs.edit()
+                    .putString("presets", serializePresets(presets))
+                    .putInt("activePreset", activePresetIndex)
+                    .apply()
+            }
+        }
         if (type == "Camera" &&
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -1192,11 +1203,12 @@ private fun GeoApp(
                 it.locked = true
             }
             outputPreset.layers.add(0, captureLayer)
-            setupPrefs.edit()
-                .putString("presets", serializePresets(presets))
-                .putInt("outputPreset", outputPresetIndex)
-                .apply()
         }
+        normalizeCapturePresetLandscape(outputPreset)
+        setupPrefs.edit()
+            .putString("presets", serializePresets(presets))
+            .putInt("outputPreset", outputPresetIndex)
+            .apply()
         val data = capturePermissionData
         if (data == null || capturePermissionResultCode != Activity.RESULT_OK) {
             requestScreenCapture { startLiveFlow() }
@@ -1212,14 +1224,12 @@ private fun GeoApp(
             .putExtra(LiveBroadcastService.EXTRA_WIDTH, run {
                 val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
                 val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
-                val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
-                if (landscape) longSide else shortSide
+                longSide
             })
             .putExtra(LiveBroadcastService.EXTRA_HEIGHT, run {
                 val shortSide = when (outputResolution) { "480p" -> 480; "1080p" -> 1080; else -> 720 }
                 val longSide = when (outputResolution) { "480p" -> 854; "1080p" -> 1920; else -> 1280 }
-                val landscape = outputOrientation == "Landscape" || (outputOrientation == "Follow preset" && outputPreset.width > outputPreset.height)
-                if (landscape) shortSide else longSide
+                shortSide
             })
             .putExtra(LiveBroadcastService.EXTRA_VIDEO_BITRATE, ((bitrate.toIntOrNull() ?: 2500).coerceIn(500, 12000) * 1000))
             .putExtra(LiveBroadcastService.EXTRA_FPS, (fps.toIntOrNull() ?: 30).coerceIn(15, 60))
@@ -1913,7 +1923,7 @@ private fun GeoApp(
                 when (tab) {
                     "Studio" -> HomeDashboard(
                         outputName = outputPreset.name,
-                        resolution = "${outputPreset.width} × ${outputPreset.height}",
+                        resolution = "${maxOf(outputPreset.width, outputPreset.height)} × ${minOf(outputPreset.width, outputPreset.height)}",
                         fps = fps,
                         bitrate = bitrate,
                         captureReady = capturePermissionGranted,
