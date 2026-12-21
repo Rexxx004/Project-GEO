@@ -1122,13 +1122,47 @@ class FloatingMonitorService : Service() {
                 setPadding(0, dp(2), 0, dp(8))
             }
             header.addView(actionText("‹", Color.rgb(226, 190, 111)) { navigateBack() })
-            header.addView(TextView(this).apply {
+            val titleHandle = TextView(this).apply {
                 text = title
-                textSize = 14f
+                textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
-                setPadding(dp(10), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                setPadding(dp(10), dp(8), 0, dp(8))
+                isClickable = true
+                contentDescription = if (getSharedPreferences("geozen_setup", Context.MODE_PRIVATE).getString("language", "id") == "en") "Drag panel" else "Geser panel"
+                setOnTouchListener(object : View.OnTouchListener {
+                    var downX = 0f
+                    var downY = 0f
+                    var startX = 0
+                    var startY = 0
+                    override fun onTouch(v: View, event: MotionEvent): Boolean {
+                        val lp = panelParams ?: return false
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN -> {
+                                downX = event.rawX
+                                downY = event.rawY
+                                startX = lp.x
+                                startY = lp.y
+                                return true
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                val maxX = (resources.displayMetrics.widthPixels - lp.width).coerceAtLeast(0)
+                                val maxY = (resources.displayMetrics.heightPixels - lp.height - dp(8)).coerceAtLeast(dp(8))
+                                lp.x = (startX + (event.rawX - downX).toInt()).coerceIn(0, maxX)
+                                lp.y = (startY + (event.rawY - downY).toInt()).coerceIn(dp(8), maxY)
+                                panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                                return true
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                uiPrefs.edit().putInt("master_panel_x_px", lp.x).putInt("master_panel_y_px", lp.y).apply()
+                                return true
+                            }
+                        }
+                        return true
+                    }
+                })
+            }
+            header.addView(titleHandle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             header.addView(actionText("×", Color.LTGRAY) { navigateBack() })
             root.addView(header)
             addDivider(root, Color.rgb(57, 64, 78))
@@ -1142,6 +1176,52 @@ class FloatingMonitorService : Service() {
             root.addView(scroll, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             ))
+            val resizeGrip = TextView(this).apply {
+                text = "↘"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(226, 190, 111))
+                background = rounded(Color.rgb(39, 46, 59), dp(8))
+                contentDescription = if (english) "Resize panel" else "Ubah ukuran panel"
+                minimumWidth = dp(44)
+                minimumHeight = dp(28)
+                setOnTouchListener(object : View.OnTouchListener {
+                    var downX = 0f
+                    var downY = 0f
+                    var startWidth = 0
+                    var startHeight = 0
+                    override fun onTouch(v: View, event: MotionEvent): Boolean {
+                        val lp = panelParams ?: return false
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN -> {
+                                downX = event.rawX
+                                downY = event.rawY
+                                startWidth = lp.width
+                                startHeight = lp.height
+                                return true
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                val maxWidth = (resources.displayMetrics.widthPixels - lp.x - dp(8)).coerceAtLeast(dp(280))
+                                val maxHeight = (resources.displayMetrics.heightPixels - lp.y - dp(8)).coerceAtLeast(dp(260))
+                                lp.width = (startWidth + (event.rawX - downX).toInt()).coerceIn(dp(280), maxWidth)
+                                lp.height = (startHeight + (event.rawY - downY).toInt()).coerceIn(dp(260), maxHeight)
+                                uiPrefs.edit()
+                                    .putInt("master_width_dp", (lp.width / resources.displayMetrics.density).toInt())
+                                    .putInt("master_height_dp", (lp.height / resources.displayMetrics.density).toInt())
+                                    .apply()
+                                panel?.let { view -> if (panelAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                                return true
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+                        }
+                        return true
+                    }
+                })
+            }
+            root.addView(resizeGrip, LinearLayout.LayoutParams(dp(44), dp(28)).apply {
+                gravity = Gravity.END
+                topMargin = dp(4)
+            })
             root.isFocusableInTouchMode = true
             root.requestFocus()
         } catch (error: Exception) {
