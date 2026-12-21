@@ -724,6 +724,35 @@ class FloatingMonitorService : Service() {
 
         addDivider(p, Color.rgb(57, 64, 78))
         } else {
+            p.addView(sectionTitle("LIVE CONTROL"))
+            val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+            val currentlyLive = currentStatus.equals("live", true) || currentStatus.equals("connecting", true)
+            p.addView(TextView(this).apply {
+                text = if (currentlyLive) "LIVE sedang berjalan" else "Siaran offline"
+                textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (currentlyLive) Color.rgb(104, 224, 153) else muted)
+                setPadding(0, 0, 0, dp(6))
+            })
+            p.addView(actionText(
+                if (currentlyLive) "AKHIRI LIVE" else "MULAI LIVE",
+                if (currentlyLive) Color.rgb(238, 120, 120) else gold
+            ) {
+                if (currentlyLive) {
+                    confirmEndLive()
+                } else {
+                    runCatching {
+                        startActivity(
+                            Intent(this, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                .putExtra(MainActivity.EXTRA_OPEN_TAB, "Studio")
+                                .putExtra(MainActivity.EXTRA_START_LIVE, true)
+                        )
+                    }.onFailure { error ->
+                        Toast.makeText(this, "Gagal membuka alur LIVE: ${error.message ?: "error"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+            addDivider(p, Color.rgb(57, 64, 78))
             p.addView(sectionTitle("QUICK AUDIO CONTROLS"))
             addAudioControl(p, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
             addAudioControl(p, "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)

@@ -586,6 +586,7 @@ class MainActivity : ComponentActivity() {
     private val tiktokUsernameState = mutableStateOf("")
     private val tiktokStatusState = mutableStateOf("")
     private val requestedTabState = mutableStateOf<String?>(null)
+    private val requestedStartLiveState = mutableStateOf(false)
     private val crashReportState = mutableStateOf<String?>(null)
     private val authPrefs by lazy { getSharedPreferences("geozen_tiktok_auth", MODE_PRIVATE) }
 
@@ -597,6 +598,7 @@ class MainActivity : ComponentActivity() {
         crashReportState.value = getSharedPreferences(CrashDiagnostics.PREFS, MODE_PRIVATE)
             .getString(CrashDiagnostics.REPORT_KEY, null)
         requestedTabState.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
+        requestedStartLiveState.value = intent?.getBooleanExtra(EXTRA_START_LIVE, false) == true
         setContent {
             GeoApp(
                 onTikTokLogin = { startTikTokLogin() },
@@ -610,6 +612,8 @@ class MainActivity : ComponentActivity() {
                 onTikTokLogout = { logoutTikTok() },
                 requestedTab = requestedTabState.value,
                 onRequestedTabHandled = { requestedTabState.value = null },
+                requestedStartLive = requestedStartLiveState.value,
+                onRequestedStartLiveHandled = { requestedStartLiveState.value = false },
                 crashReport = crashReportState.value,
                 onCrashReportDismissed = { crashReportState.value = null },
                 onCrashReportCopied = {
@@ -627,10 +631,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_TAB)?.let { requestedTabState.value = it }
+        if (intent.getBooleanExtra(EXTRA_START_LIVE, false)) requestedStartLiveState.value = true
         handleWebOAuthIntent(intent)
     }
 
-    companion object { const val EXTRA_OPEN_TAB = "geozen.open.tab" }
+    companion object {
+        const val EXTRA_OPEN_TAB = "geozen.open.tab"
+        const val EXTRA_START_LIVE = "geozen.start.live"
+    }
 
     private fun startTikTokLogin() {
         val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/')
@@ -935,6 +943,8 @@ private fun GeoApp(
     onTikTokLogout: () -> Unit,
     requestedTab: String?,
     onRequestedTabHandled: () -> Unit,
+    requestedStartLive: Boolean,
+    onRequestedStartLiveHandled: () -> Unit,
     crashReport: String?,
     onCrashReportDismissed: () -> Unit,
     onCrashReportCopied: () -> Unit
@@ -1255,6 +1265,12 @@ private fun GeoApp(
             return
         }
 
+    }
+    LaunchedEffect(requestedStartLive) {
+        if (requestedStartLive) {
+            onRequestedStartLiveHandled()
+            startLiveFlow()
+        }
     }
     fun stopLiveFlow() {
         context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_STOP))
