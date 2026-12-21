@@ -280,7 +280,8 @@ fun GeozenMusicWidgetPreview(
     positionMs: Long = 84_000L,
     durationMs: Long = 225_000L,
     english: Boolean = false,
-    compactMini: Boolean = false
+    compactMini: Boolean = false,
+    adaptiveCompact: Boolean = false
 ) {
     val accent = parseWidgetColor(accentHex)
     val safeOpacity = bgOpacity.coerceIn(0f, 1f)
@@ -294,6 +295,7 @@ fun GeozenMusicWidgetPreview(
     val displayTitle = title.ifBlank { "Midnight City" }
     val displayArtist = artist.ifBlank { "M83 • Hurry Up" }
     val progressFraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0.08f, 0.95f) else 0.48f
+    val compactLayout = compactMini || adaptiveCompact
 
     val transition = rememberInfiniteTransition(label = "musicWidgetAnim")
     val spinAngle by transition.animateFloat(
@@ -322,8 +324,8 @@ fun GeozenMusicWidgetPreview(
         val h = maxHeight
         val w = maxWidth
         val artSize = minOf(
-            if (compactMini) 34.dp else 82.dp,
-            (h - if (compactMini) 6.dp else 14.dp).coerceAtLeast(22.dp),
+            if (compactLayout) 34.dp else 82.dp,
+            (h - if (compactLayout) 6.dp else 14.dp).coerceAtLeast(22.dp),
             (w * 0.30f).coerceAtLeast(22.dp)
         )
 
@@ -405,11 +407,11 @@ fun GeozenMusicWidgetPreview(
 
         val borderStroke: BorderStroke? = when (style) {
             "TikTok LIVE" -> BorderStroke(
-                if (compactMini) 1.dp else 1.4.dp,
+                if (compactLayout) 1.dp else 1.4.dp,
                 Brush.linearGradient(listOf(rose, cyan))
             )
-            "Neon" -> BorderStroke(if (compactMini) 1.dp else 1.6.dp, accent.copy(alpha = 0.95f))
-            "Cyberpunk" -> BorderStroke(if (compactMini) 1.dp else 1.3.dp, Brush.linearGradient(listOf(cyan, accent)))
+            "Neon" -> BorderStroke(if (compactLayout) 1.dp else 1.6.dp, accent.copy(alpha = 0.95f))
+            "Cyberpunk" -> BorderStroke(if (compactLayout) 1.dp else 1.3.dp, Brush.linearGradient(listOf(cyan, accent)))
             "Glass" -> BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
             "Aurora" -> BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
             "Retro Cassette" -> BorderStroke(1.dp, accent.copy(alpha = 0.55f))
@@ -427,8 +429,8 @@ fun GeozenMusicWidgetPreview(
             // Cyberpunk corner HUD brackets
             if (style == "Cyberpunk") {
                 Canvas(Modifier.fillMaxSize()) {
-                    val b = if (compactMini) 6.dp.toPx() else 12.dp.toPx()
-                    val stroke = if (compactMini) 1.5.dp.toPx() else 2.2.dp.toPx()
+                    val b = if (compactLayout) 6.dp.toPx() else 12.dp.toPx()
+                    val stroke = if (compactLayout) 1.5.dp.toPx() else 2.2.dp.toPx()
                     drawLine(cyan, Offset(2f, 2f), Offset(b, 2f), stroke)
                     drawLine(cyan, Offset(2f, 2f), Offset(2f, b), stroke)
                     drawLine(accent, Offset(size.width - b, size.height - 2f), Offset(size.width - 2f, size.height - 2f), stroke)
@@ -451,8 +453,8 @@ fun GeozenMusicWidgetPreview(
                         Box(
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(if (compactMini) 3.dp else 6.dp)
-                                .size(if (compactMini) 6.dp else 9.dp)
+                                .padding(if (compactLayout) 3.dp else 6.dp)
+                                .size(if (compactLayout) 6.dp else 9.dp)
                                 .background(if (isPlaying) Color(0xFF4AD991) else accent, CircleShape)
                                 .border(1.dp, Color.Black, CircleShape)
                         )
@@ -477,17 +479,17 @@ fun GeozenMusicWidgetPreview(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = if (compactMini) 5.dp else 10.dp),
+                        .padding(horizontal = if (compactLayout) 5.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (compactMini) 4.dp else 7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 4.dp else 7.dp)
                 ) {
                     Box(
                         Modifier
-                            .size(if (compactMini) 18.dp else 26.dp)
+                            .size(if (compactLayout) 18.dp else 26.dp)
                             .background(accent, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.MusicNote, null, tint = Color(0xFF0E1017), modifier = Modifier.size(if (compactMini) 11.dp else 15.dp))
+                        Icon(Icons.Default.MusicNote, null, tint = Color(0xFF0E1017), modifier = Modifier.size(if (compactLayout) 11.dp else 15.dp))
                     }
                     val stripText = buildString {
                         if (showTitle) append(displayTitle)
@@ -502,7 +504,7 @@ fun GeozenMusicWidgetPreview(
                     Text(
                         stripText,
                         color = Color.White,
-                        fontSize = if (compactMini) 8.sp else 11.sp,
+                        fontSize = if (compactLayout) 8.sp else 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -524,18 +526,18 @@ fun GeozenMusicWidgetPreview(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (compactMini) 5.dp else 10.dp, vertical = if (compactMini) 4.dp else 7.dp),
+                    .padding(horizontal = if (compactLayout) 5.dp else 10.dp, vertical = if (compactLayout) 4.dp else 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (style == "Minimal") {
                     Box(
                         Modifier
-                            .width(if (compactMini) 2.5.dp else 3.5.dp)
+                            .width(if (compactLayout) 2.5.dp else 3.5.dp)
                             .fillMaxHeight(0.76f)
                             .clip(RoundedCornerShape(4.dp))
                             .background(accent)
                     )
-                    Spacer(Modifier.width(if (compactMini) 5.dp else 9.dp))
+                    Spacer(Modifier.width(if (compactLayout) 5.dp else 9.dp))
                 } else if (showCover) {
                     when (style) {
                         "Vinyl" -> {
@@ -581,7 +583,7 @@ fun GeozenMusicWidgetPreview(
                             }
                         }
                     }
-                    Spacer(Modifier.width(if (compactMini) 5.dp else 9.dp))
+                    Spacer(Modifier.width(if (compactLayout) 5.dp else 9.dp))
                 }
 
                 // Track info column
@@ -637,7 +639,7 @@ fun GeozenMusicWidgetPreview(
                             displayTitle,
                             color = Color.White,
                             fontSize = when {
-                                compactMini -> 8.5.sp
+                                compactLayout -> 8.5.sp
                                 style == "Compact" -> 10.sp
                                 style == "Island" -> 11.sp
                                 else -> 12.sp
@@ -651,7 +653,7 @@ fun GeozenMusicWidgetPreview(
                         Text(
                             displayArtist,
                             color = if (style == "Aurora") Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.72f),
-                            fontSize = if (compactMini) 6.5.sp else 8.5.sp,
+                            fontSize = if (compactLayout) 6.5.sp else 8.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -667,18 +669,18 @@ fun GeozenMusicWidgetPreview(
                         )
                     }
                     if (showProgress) {
-                        Spacer(Modifier.height(if (compactMini) 3.dp else 4.dp))
+                        Spacer(Modifier.height(if (compactLayout) 3.dp else 4.dp))
                         if (style == "Cyberpunk") {
                             SegmentedProgressBar(
                                 fraction = progressFraction,
                                 activeColor = accent,
-                                modifier = Modifier.fillMaxWidth().height(if (compactMini) 2.5.dp else 3.5.dp)
+                                modifier = Modifier.fillMaxWidth().height(if (compactLayout) 2.5.dp else 3.5.dp)
                             )
                         } else {
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(if (compactMini) 2.dp else 3.dp)
+                                    .height(if (compactLayout) 2.dp else 3.dp)
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(Color.White.copy(alpha = 0.20f))
                             ) {
@@ -718,7 +720,7 @@ fun GeozenMusicWidgetPreview(
                         modifier = Modifier.size((artSize * 0.62f).coerceAtLeast(22.dp))
                     )
                 } else if (showEq && style in listOf("Waveform", "Island", "Neon", "Cyberpunk", "Spotify", "Apple Glow", "Aurora")) {
-                    Spacer(Modifier.width(if (compactMini) 3.dp else 7.dp))
+                    Spacer(Modifier.width(if (compactLayout) 3.dp else 7.dp))
                     EqualizerBars(
                         phase = activePhase,
                         color = when (style) {
@@ -727,8 +729,8 @@ fun GeozenMusicWidgetPreview(
                             else -> accent
                         },
                         modifier = Modifier
-                            .width(if (compactMini) 12.dp else 22.dp)
-                            .height(if (compactMini) 12.dp else 22.dp),
+                            .width(if (compactLayout) 12.dp else 22.dp)
+                            .height(if (compactLayout) 12.dp else 22.dp),
                         barCount = if (style == "Waveform") 5 else 4
                     )
                 }

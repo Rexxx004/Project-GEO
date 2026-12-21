@@ -149,18 +149,18 @@ internal class OverlayCanvasRenderer(
             val normalizedHeight = layer.optDouble("height", 0.12).toFloat().coerceIn(0.01f, 1f)
             val childWidth = (outputWidth * normalizedWidth).roundToInt().coerceIn(1, outputWidth)
             val childHeight = (outputHeight * normalizedHeight).roundToInt().coerceIn(1, outputHeight)
-            val left = (outputWidth * x).roundToInt().coerceIn(0, (outputWidth - childWidth).coerceAtLeast(0))
-            val top = (outputHeight * y).roundToInt().coerceIn(0, (outputHeight - childHeight).coerceAtLeast(0))
+            val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
+            val displayWidth = (childWidth * scale).roundToInt().coerceAtLeast(1)
+            val displayHeight = (childHeight * scale).roundToInt().coerceAtLeast(1)
+            val left = (outputWidth * x).roundToInt().coerceIn(0, (outputWidth - displayWidth).coerceAtLeast(0))
+            val top = (outputHeight * y).roundToInt().coerceIn(0, (outputHeight - displayHeight).coerceAtLeast(0))
 
             val view = if (isCaptureSource) createScreenCaptureView() else createLayerView(layer, type)
             view ?: continue
             view.alpha = layer.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
             view.rotation = layer.optDouble("rotation", 0.0).toFloat()
-            val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
-            view.scaleX = scale
-            view.scaleY = scale
 
-            val layerLayoutParams = LayoutParams(childWidth, childHeight, Gravity.TOP or Gravity.START).apply {
+            val layerLayoutParams = LayoutParams(displayWidth, displayHeight, Gravity.TOP or Gravity.START).apply {
                 leftMargin = left
                 topMargin = top
             }
@@ -498,7 +498,10 @@ internal class OverlayCanvasRenderer(
             else -> rawRadiusDp.coerceIn(0f, 48f)
         }
         val radiusPx = dp(resolvedRadiusDp).toFloat()
-        val compact = style == "Compact"
+        val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
+        val availableWidthDp = outputWidth * layer.optDouble("width", 0.42).toFloat().coerceIn(0.01f, 1f) * scale / resources.displayMetrics.density
+        val availableHeightDp = outputHeight * layer.optDouble("height", 0.12).toFloat().coerceIn(0.01f, 1f) * scale / resources.displayMetrics.density
+        val compact = style == "Compact" || availableWidthDp < 140f || availableHeightDp < 64f
         val rose = Color.parseColor("#FE2C55")
         val cyan = Color.parseColor("#25F4EE")
         val animatables = mutableListOf<AnimatableMusicView>()

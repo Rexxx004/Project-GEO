@@ -145,10 +145,13 @@ fun GeozenScenePreview(
         }
 
         orderedLayers.forEach { layer ->
-            val lw = (cw * layer.width.coerceIn(0.03f, 1f)).coerceAtLeast(if (compact) 6.dp else 12.dp)
-            val lh = (ch * layer.height.coerceIn(0.02f, 1f)).coerceAtLeast(if (compact) 4.dp else 10.dp)
-            val lx = cw * layer.x.coerceIn(0f, 1f)
-            val ly = ch * layer.y.coerceIn(0f, 1f)
+            val layerScale = layer.scale.coerceIn(0.1f, 4f)
+            val visibleWidth = layer.width.coerceIn(0.03f, 1f) * layerScale
+            val visibleHeight = layer.height.coerceIn(0.02f, 1f) * layerScale
+            val lw = (cw * visibleWidth).coerceAtLeast(if (compact) 6.dp else 12.dp)
+            val lh = (ch * visibleHeight).coerceAtLeast(if (compact) 4.dp else 10.dp)
+            val lx = cw * layer.x.coerceIn(0f, (1f - visibleWidth).coerceAtLeast(0f))
+            val ly = ch * layer.y.coerceIn(0f, (1f - visibleHeight).coerceAtLeast(0f))
             val shapeRadius = when (layer.type) {
                 "Image / Logo", "Shape / Panel" -> (layer.cornerRadius.coerceIn(0f, 64f) * refScale).dp
                 else -> (5f * refScale).coerceAtLeast(2f).dp
@@ -172,8 +175,6 @@ fun GeozenScenePreview(
                     .graphicsLayer {
                         rotationZ = layer.rotation
                         alpha = layer.opacity.coerceIn(0f, 1f)
-                        scaleX = layer.scale.coerceIn(0.1f, 4f)
-                        scaleY = layer.scale.coerceIn(0.1f, 4f)
                     }
                     .clip(layerShape)
                     .then(borderModifier)
@@ -300,7 +301,8 @@ fun GeozenScenePreview(
                             positionMs = if (liveMusicDurationMs > 0L) liveMusicPositionMs else 84_000L,
                             durationMs = if (liveMusicDurationMs > 0L) liveMusicDurationMs else 225_000L,
                             english = english,
-                            compactMini = compact
+                            compactMini = compact,
+                            adaptiveCompact = !compact && (lh < 64.dp || lw < 140.dp)
                         )
                     }
 

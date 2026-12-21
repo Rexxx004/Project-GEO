@@ -2344,8 +2344,9 @@ private fun GeoApp(
                         add = { source -> addOverlaySource(source) },
                         select = { selected = it },
                         move = { id, dx, dy -> layers.firstOrNull { it.id == id && !it.locked }?.let {
-                            val maxX = (1f - it.width).coerceAtLeast(0f)
-                            val maxY = (1f - it.height).coerceAtLeast(0f)
+                            val layerScale = it.scale.coerceIn(0.1f, 4f)
+                            val maxX = (1f - it.width * layerScale).coerceAtLeast(0f)
+                            val maxY = (1f - it.height * layerScale).coerceAtLeast(0f)
                             it.x = (it.x + dx).coerceIn(0f, maxX)
                             it.y = (it.y + dy).coerceIn(0f, maxY)
                         } },
@@ -4475,6 +4476,11 @@ private fun Editor(
                         .forEach { layer -> if (layer.visible || layer.type == "Screen Capture" || layer.type == "Game Capture") {
                         val isCaptureSource = layer.type == "Screen Capture" || layer.type == "Game Capture"
                         val isCanvasBase = false
+                        val visualScale = layer.scale.coerceIn(0.1f, 4f)
+                        val visualWidth = (layer.width * visualScale).coerceAtLeast(0.005f)
+                        val visualHeight = (layer.height * visualScale).coerceAtLeast(0.005f)
+                        val visualX = layer.x.coerceIn(0f, (1f - visualWidth).coerceAtLeast(0f))
+                        val visualY = layer.y.coerceIn(0f, (1f - visualHeight).coerceAtLeast(0f))
                         val layerShape = when {
                             layer.type == "Image / Logo" || layer.type == "Shape / Panel" -> RoundedCornerShape(layer.cornerRadius.coerceIn(0f, 64f).dp)
                             else -> RoundedCornerShape(5.dp)
@@ -4483,8 +4489,8 @@ private fun Editor(
                             color = Color.Transparent,
                             shape = layerShape,
                             modifier = Modifier
-                                .then(if (isCanvasBase) Modifier.fillMaxSize() else Modifier.offset(x = (layer.x * cw.value).dp, y = (layer.y * ch.value).dp)
-                                    .width((cw.value * layer.width).dp).height((ch.value * layer.height).dp))
+                                .then(if (isCanvasBase) Modifier.fillMaxSize() else Modifier.offset(x = (visualX * cw.value).dp, y = (visualY * ch.value).dp)
+                                    .width((cw.value * visualWidth).dp).height((ch.value * visualHeight).dp))
                                 .clickable { inspectLayer(layer) }
                                 .pointerInput(layer.id, cw, ch, layer.locked) {
                                     if (!layer.locked && !isCanvasBase) {
@@ -4501,8 +4507,9 @@ private fun Editor(
                                                 originY = layer.y
                                                 totalDx = 0f
                                                 totalDy = 0f
-                                                releaseCenterSnapX = kotlin.math.abs(originX + layer.width / 2f - .5f) < .01f
-                                                releaseCenterSnapY = kotlin.math.abs(originY + layer.height / 2f - .5f) < .01f
+                                                val activeScale = layer.scale.coerceIn(0.1f, 4f)
+                                                releaseCenterSnapX = kotlin.math.abs(originX + layer.width * activeScale / 2f - .5f) < .01f
+                                                releaseCenterSnapY = kotlin.math.abs(originY + layer.height * activeScale / 2f - .5f) < .01f
                                             },
                                             onDragEnd = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false },
                                             onDragCancel = { showVerticalCenterGuide = false; showHorizontalCenterGuide = false }
@@ -4512,16 +4519,19 @@ private fun Editor(
                                             totalDy += drag.y / density / ch.value
                                             val requestedX = originX + totalDx
                                             val requestedY = originY + totalDy
-                                            val requestedCenterX = requestedX + layer.width / 2f
-                                            val requestedCenterY = requestedY + layer.height / 2f
+                                            val activeScale = layer.scale.coerceIn(0.1f, 4f)
+                                            val visibleWidth = layer.width * activeScale
+                                            val visibleHeight = layer.height * activeScale
+                                            val requestedCenterX = requestedX + visibleWidth / 2f
+                                            val requestedCenterY = requestedY + visibleHeight / 2f
                                             if (releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) > .006f) releaseCenterSnapX = false
                                             if (releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) > .006f) releaseCenterSnapY = false
                                             val snapX = !releaseCenterSnapX && kotlin.math.abs(requestedCenterX - .5f) < .01f
                                             val snapY = !releaseCenterSnapY && kotlin.math.abs(requestedCenterY - .5f) < .01f
-                                            val targetX = ((1f - layer.width) / 2f).coerceAtLeast(0f)
-                                            val targetY = ((1f - layer.height) / 2f).coerceAtLeast(0f)
-                                            val maxX = (1f - layer.width).coerceAtLeast(0f)
-                                            val maxY = (1f - layer.height).coerceAtLeast(0f)
+                                            val targetX = ((1f - visibleWidth) / 2f).coerceAtLeast(0f)
+                                            val targetY = ((1f - visibleHeight) / 2f).coerceAtLeast(0f)
+                                            val maxX = (1f - visibleWidth).coerceAtLeast(0f)
+                                            val maxY = (1f - visibleHeight).coerceAtLeast(0f)
                                             val finalX = (if (snapX) targetX else requestedX).coerceIn(0f, maxX)
                                             val finalY = (if (snapY) targetY else requestedY).coerceIn(0f, maxY)
                                             showVerticalCenterGuide = snapX
@@ -4530,7 +4540,7 @@ private fun Editor(
                                         }
                                     }
                                 }
-                                .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity; scaleX = layer.scale; scaleY = layer.scale }
+                                .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity }
                                 .then(if (!isCanvasBase && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
                                 .then(if (layer.type in listOf("Image / Logo", "Shape / Panel") && layer.borderWidth > 0f) Modifier.border(
                                     layer.borderWidth.coerceIn(0f, 12f).dp,
@@ -4612,7 +4622,8 @@ private fun Editor(
                                     )
                                 }
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
-                                "Music Widget" -> GeozenMusicWidgetPreview(
+                                "Music Widget" -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                                    GeozenMusicWidgetPreview(
                                     title = liveMusicTitle.ifBlank { layer.detail },
                                     artist = liveMusicArtist,
                                     style = layer.musicStyle,
@@ -4630,8 +4641,10 @@ private fun Editor(
                                     isPlaying = liveMusicPlaying,
                                     positionMs = if (liveMusicDurationMs > 0L) liveMusicPositionMs else 84_000L,
                                     durationMs = if (liveMusicDurationMs > 0L) liveMusicDurationMs else 225_000L,
-                                    english = en
-                                )
+                                    english = en,
+                                    adaptiveCompact = maxHeight < 64.dp || maxWidth < 140.dp
+                                    )
+                                }
                                 "Camera" -> SourcePlaceholder(
                                     "CAMERA • " + if (layer.detail.equals("back", true) || layer.detail.equals("rear", true)) "REAR" else "FRONT",
                                     "Preview kamera aktif pada output saat izin kamera tersedia."
@@ -4681,22 +4694,25 @@ private fun Editor(
                                         .pointerInput(layer.id, cw, ch, horizontal, vertical) {
                                             detectDragGestures(onDragStart = { checkpoint() }) { change, drag ->
                                                 change.consume()
-                                                val dx = drag.x / density / cw.value
-                                                val dy = drag.y / density / ch.value
+                                                val activeScale = layer.scale.coerceIn(0.1f, 4f)
+                                                val dx = drag.x / density / cw.value / activeScale
+                                                val dy = drag.y / density / ch.value / activeScale
                                                 val minWidth = .05f
                                                 val minHeight = .03f
                                                 if (horizontal > 0) {
-                                                    layer.width = (layer.width + dx).coerceIn(minWidth, (1f - layer.x).coerceAtLeast(minWidth))
+                                                    layer.width = (layer.width + dx).coerceIn(minWidth, ((1f - layer.x) / activeScale).coerceAtLeast(minWidth))
                                                 } else if (horizontal < 0) {
-                                                    val nextWidth = (layer.width - dx).coerceIn(minWidth, (layer.x + layer.width).coerceAtLeast(minWidth))
-                                                    layer.x = (layer.x + layer.width - nextWidth).coerceAtLeast(0f)
+                                                    val visibleRight = layer.x + layer.width * activeScale
+                                                    val nextWidth = (layer.width - dx).coerceIn(minWidth, (visibleRight / activeScale).coerceAtLeast(minWidth))
+                                                    layer.x = (visibleRight - nextWidth * activeScale).coerceAtLeast(0f)
                                                     layer.width = nextWidth
                                                 }
                                                 if (vertical > 0) {
-                                                    layer.height = (layer.height + dy).coerceIn(minHeight, (1f - layer.y).coerceAtLeast(minHeight))
+                                                    layer.height = (layer.height + dy).coerceIn(minHeight, ((1f - layer.y) / activeScale).coerceAtLeast(minHeight))
                                                 } else if (vertical < 0) {
-                                                    val nextHeight = (layer.height - dy).coerceIn(minHeight, (layer.y + layer.height).coerceAtLeast(minHeight))
-                                                    layer.y = (layer.y + layer.height - nextHeight).coerceAtLeast(0f)
+                                                    val visibleBottom = layer.y + layer.height * activeScale
+                                                    val nextHeight = (layer.height - dy).coerceIn(minHeight, (visibleBottom / activeScale).coerceAtLeast(minHeight))
+                                                    layer.y = (visibleBottom - nextHeight * activeScale).coerceAtLeast(0f)
                                                     layer.height = nextHeight
                                                 }
                                             }
@@ -5151,7 +5167,11 @@ private fun Editor(
                                                         StudioCompactSlider("Posisi Y", item.y, 0f, .95f, "%", UiText, Muted, typeColor) { item.y = it }
                                                         StudioCompactSlider("Lebar", item.width, .05f, 1f, "%", UiText, Muted, typeColor) { item.width = it }
                                                         StudioCompactSlider("Tinggi", item.height, .03f, 1f, "%", UiText, Muted, typeColor) { item.height = it }
-                                                        StudioCompactSlider("Skala", item.scale, .25f, 3f, "×", UiText, Muted, typeColor) { item.scale = it }
+                                                        StudioCompactSlider("Skala", item.scale, .25f, 3f, "×", UiText, Muted, typeColor) {
+                                                            item.scale = it
+                                                            item.x = item.x.coerceIn(0f, (1f - item.width * it).coerceAtLeast(0f))
+                                                            item.y = item.y.coerceIn(0f, (1f - item.height * it).coerceAtLeast(0f))
+                                                        }
                                                         StudioCompactSlider("Rotasi", item.rotation, -180f, 180f, "°", UiText, Muted, typeColor) { item.rotation = it }
                                                         StudioCompactSlider("Opasitas", item.opacity, 0f, 1f, "%", UiText, Muted, typeColor) { item.opacity = it }
                                                         OutlinedButton(
