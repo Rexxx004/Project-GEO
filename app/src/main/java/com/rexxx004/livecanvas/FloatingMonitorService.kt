@@ -218,7 +218,7 @@ class FloatingMonitorService : Service() {
     private fun showBubble() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val b = ImageView(this).apply {
-            contentDescription = "GEOZEN LIVE monitor"
+            contentDescription = "LIVE monitor"
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -295,11 +295,11 @@ class FloatingMonitorService : Service() {
             val screenHeight = resources.displayMetrics.heightPixels
             panelParams?.let { lp ->
                 val width = minOf(
-                    dp(uiPrefs.getInt("master_width_dp", 800).coerceIn(280, 800)),
+                    dp(uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)),
                     (screenWidth - dp(16)).coerceAtLeast(dp(280))
                 )
                 val height = minOf(
-                    dp(uiPrefs.getInt("master_height_dp", 1000).coerceIn(320, 1000)),
+                    dp(uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)),
                     (screenHeight - dp(16)).coerceAtLeast(dp(260))
                 )
                 if (lp.width != width || lp.height != height) {
@@ -334,7 +334,7 @@ class FloatingMonitorService : Service() {
             "error", "permission_required" -> "ERROR" to Color.rgb(245, 100, 100)
             else -> "STANDBY" to Color.rgb(150, 158, 172)
         }
-        view.contentDescription = "GEOZEN LIVE monitor — $label"
+        view.contentDescription = "LIVE monitor — $label"
         view.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.rgb(190, 150, 65))
@@ -437,8 +437,8 @@ class FloatingMonitorService : Service() {
             panelContent = content
             val screenWidth = resources.displayMetrics.widthPixels
             val screenHeight = resources.displayMetrics.heightPixels
-            val requestedWidth = uiPrefs.getInt("master_width_dp", 800).coerceIn(280, 800)
-            val requestedHeight = uiPrefs.getInt("master_height_dp", 1000).coerceIn(320, 1000)
+            val requestedWidth = uiPrefs.getInt("master_width_dp", 420).coerceIn(280, 520)
+            val requestedHeight = uiPrefs.getInt("master_height_dp", 460).coerceIn(320, 720)
             val fixedWidth = minOf(dp(requestedWidth), (screenWidth - dp(16)).coerceAtLeast(dp(280)))
             val fixedHeight = minOf(dp(requestedHeight), (screenHeight - dp(16)).coerceAtLeast(dp(260)))
             panelParams = params(fixedWidth, fixedHeight).apply {
@@ -521,6 +521,7 @@ class FloatingMonitorService : Service() {
         feedScrollView = null
         val gold = Color.rgb(226, 190, 111)
         val muted = Color.rgb(166, 174, 188)
+        val masterIconSize = uiPrefs.getFloat("master_icon_sp", 20f).coerceIn(12f, 30f)
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
         lastPanelStatus = status
         val isLive = status.equals("live", true)
@@ -531,7 +532,7 @@ class FloatingMonitorService : Service() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "GEOZEN LIVE"; textSize = 15f; setTextColor(Color.WHITE)
+            text = "LIVE MONITOR"; textSize = 15f; setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         brand.addView(TextView(this).apply {
@@ -642,11 +643,33 @@ class FloatingMonitorService : Service() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(2), 0, dp(2))
                 }
+                val eventIcon = when {
+                    event.contains("mengirim", true) || event.contains("gift", true) -> "🎁"
+                    event.contains("mengikuti", true) || event.contains("follow", true) -> "＋"
+                    event.contains("menyukai", true) || event.contains("like", true) -> "♥"
+                    event.contains("komentar", true) || event.contains("comment", true) -> "▤"
+                    event.contains("membagikan", true) || event.contains("share", true) -> "↗"
+                    else -> "•"
+                }
+                row.addView(TextView(this).apply {
+                    text = eventIcon
+                    textSize = masterIconSize
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setTextColor(if (index == 0) gold else muted)
+                }, LinearLayout.LayoutParams(dp((masterIconSize + 7f).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(5)
+                })
+                val displayEvent = event.replace(
+                    Regex(":\\s*(?:💬|🎁|✨|➕|↗|👋|♥|❓)\\s*"),
+                    ": "
+                )
                 val item = TextView(this).apply {
-                    text = event
+                    text = displayEvent
                     textSize = uiPrefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)
                     setTextColor(if (index == 0) Color.WHITE else muted)
                     maxLines = 2
+                    includeFontPadding = false
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
                 row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
