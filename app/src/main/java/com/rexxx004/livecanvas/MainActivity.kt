@@ -1325,7 +1325,14 @@ private fun GeoApp(
         if (outputPreset.layers.none { it.type == "Screen Capture" || it.type == "Game Capture" }) {
             outputPreset.layers.add(0, Layer(nextId++, "Screen Capture").also {
                 it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
+                it.visible = true
+                it.locked = true
             })
+        }
+        normalizeCapturePresetLandscape(outputPreset)
+        if (activePresetIndex == outputPresetIndex) {
+            w = outputPreset.width
+            h = outputPreset.height
         }
         setupPrefs.edit()
             .putString("presets", serializePresets(presets))
