@@ -331,7 +331,7 @@ export default {
     // Android sends listener lifecycle requests to the public Cloudflare URL.
     // Forward only these fixed paths to the explicitly configured Altare Node service.
     if (request.method === "POST" && ["/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect"].includes(url.pathname)) {
-      const nodeBase = String(env.NODE_CONTROL_URL || "").replace(/\\/+$/, "");
+      const nodeBase = String(env.NODE_CONTROL_URL || "").replace(/\/+$/, "");
       if (!nodeBase) return json({ error: "node_control_not_configured" }, 503);
       let upstream;
       try {
