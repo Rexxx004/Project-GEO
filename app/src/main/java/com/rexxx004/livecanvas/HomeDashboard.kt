@@ -31,7 +31,7 @@ private var HomeAccent by mutableStateOf(Color(0xFFE0B15A))
 private var HomeMuted by mutableStateOf(Color(0xFF929DB0))
 private var HomeText by mutableStateOf(Color.White)
 
-data class OverlayPreviewItem(val type: String, val x: Float, val y: Float, val width: Float, val height: Float, val detail: String, val textColor: String, val textSize: Float, val bold: Boolean, val visible: Boolean = true)
+data class OverlayPreviewItem(val type: String, val x: Float, val y: Float, val width: Float, val height: Float, val detail: String, val textColor: String, val textSize: Float, val bold: Boolean, val visible: Boolean = true, val musicStyle: String = "Modern", val musicAccentColor: String = "#D8AA55", val musicShowCover: Boolean = true, val musicShowTitle: Boolean = true, val musicShowArtist: Boolean = true, val musicShowRequester: Boolean = true, val musicShowProgress: Boolean = true)
 
 @Composable
 private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Boolean, language: String, testEvent: String) {
@@ -68,6 +68,8 @@ private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Bo
             drawLine(crosshair, Offset(size.width * .5f - 8f, size.height * .54f), Offset(size.width * .5f + 8f, size.height * .54f), 1.5f)
             drawLine(crosshair, Offset(size.width * .5f, size.height * .54f - 8f), Offset(size.width * .5f, size.height * .54f + 8f), 1.5f)
         }
+        val isPortraitCanvas = maxHeight > maxWidth
+        val canvasRatioLabel = if (isPortraitCanvas) "9:16" else "16:9"
         Surface(
             color = Color(0xCC0A111C), shape = RoundedCornerShape(7.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55E0B15A)),
@@ -76,7 +78,11 @@ private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Bo
             Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.ScreenShare, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(5.dp))
-                Text(if (language == "en") "LANDSCAPE CAPTURE" else "CAPTURE LANDSCAPE", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (language == "en") if (isPortraitCanvas) "PORTRAIT OUTPUT" else "LANDSCAPE OUTPUT"
+                    else if (isPortraitCanvas) "OUTPUT POTRET" else "OUTPUT LANDSCAPE",
+                    color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold
+                )
             }
         }
         Surface(
@@ -84,7 +90,7 @@ private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Bo
             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .13f)),
             modifier = Modifier.align(Alignment.TopEnd).padding(9.dp)
         ) {
-            Text("16:9", color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+            Text(canvasRatioLabel, color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
         }
         layers.filter { it.visible && it.type !in listOf("Screen Capture", "Game Capture") }.forEach { layer ->
             val layerWidth = (maxWidth * layer.width.coerceIn(.06f, 1f)).coerceIn(34.dp, maxWidth)
@@ -103,20 +109,71 @@ private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Bo
                 contentAlignment = Alignment.CenterStart
             ) {
                 when (layer.type) {
-                    "Text", "Running Text" -> Text(
-                        layer.detail.ifBlank { if (layer.type == "Running Text") "GEOZEN LIVE • FOLLOW • GIFT" else "Teks overlay" },
-                        color = textColor, fontSize = layer.textSize.coerceIn(8f, 18f).sp,
-                        fontWeight = if (layer.bold) FontWeight.Bold else FontWeight.Medium, maxLines = 2
-                    )
+                    "Text", "Running Text" -> {
+                        val content = layer.detail.ifBlank { if (layer.type == "Running Text") "LIVE • FOLLOW • GIFT" else "Teks overlay" }
+                        val estimatedFit = if (content.isNotBlank()) layerWidth.value / (content.length.coerceAtLeast(1) * .55f) else layer.textSize
+                        val fittedSize = minOf(
+                            layer.textSize.coerceIn(8f, 96f),
+                            (layerHeight.value * .58f).coerceAtLeast(8f),
+                            estimatedFit.coerceAtLeast(8f)
+                        )
+                        Text(
+                            content,
+                            color = textColor, fontSize = fittedSize.sp,
+                            fontWeight = if (layer.bold) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = if (layer.type == "Running Text") 1 else 5,
+                            softWrap = layer.type != "Running Text",
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
                     "LIVE Alert" -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Notifications, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(testEvent.ifBlank { "LIVE EVENT PREVIEW" }, color = Color.White, fontSize = 8.sp, maxLines = 2)
                     }
-                    "Music Widget" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.MusicNote, null, tint = HomeAccent, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (language == "en") "NOW PLAYING" else "MUSIK LIVE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    "Music Widget" -> {
+                        val widgetAccent = runCatching { Color(android.graphics.Color.parseColor(layer.musicAccentColor)) }.getOrDefault(Color(0xFFD8AA55))
+                        Row(
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF202B3B), Color(0xFF101824))))
+                                .padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (layer.musicShowCover) {
+                                Box(
+                                    Modifier.fillMaxHeight(.76f).aspectRatio(1f)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(Brush.linearGradient(listOf(widgetAccent, Color(0xFF293A50)))),
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.fillMaxSize(.54f)) }
+                                Spacer(Modifier.width(7.dp))
+                            }
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight(),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text("NOW PLAYING", color = widgetAccent, fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                if (layer.musicShowTitle) Text(
+                                    layer.detail.ifBlank { "Midnight City" }, color = Color.White,
+                                    fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                if (layer.musicShowArtist) Text(
+                                    "M83 • Hurry Up, We're Dreaming", color = Color.White.copy(alpha = .72f),
+                                    fontSize = 7.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                if (layer.musicShowRequester) Text(
+                                    "Requested by @viewer", color = widgetAccent,
+                                    fontSize = 6.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                if (layer.musicShowProgress) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = .2f), RoundedCornerShape(3.dp))) {
+                                        Box(Modifier.fillMaxWidth(.42f).fillMaxHeight().background(widgetAccent, RoundedCornerShape(3.dp)))
+                                    }
+                                }
+                            }
+                        }
                     }
                     "Browser Source" -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Language, null, tint = HomeAccent, modifier = Modifier.size(12.dp))
@@ -469,11 +526,11 @@ fun HomeDashboard(
         }
 
         Surface(color = HomePanel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(if (language == "en") "SIMULATE LIVE EVENTS" else "SIMULASI EVENT LIVE", color = HomeText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (language == "en") "Feeds preview only • not real TikTok events" else "Masuk ke preview saja • bukan event TikTok asli", color = HomeMuted, fontSize = 8.sp)
+                        Text(if (language == "en") "SIMULATE LIVE EVENTS" else "SIMULASI EVENT LIVE", color = HomeText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (language == "en") "Preview only • not real TikTok events" else "Hanya untuk preview • bukan event asli", color = HomeMuted, fontSize = 7.sp)
                     }
                     Text("TEST ONLY", color = HomeAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     TextButton(
@@ -491,7 +548,7 @@ fun HomeDashboard(
                     OutlinedTextField(
                         value = testComment,
                         onValueChange = { testComment = it },
-                        modifier = Modifier.weight(1f).height(52.dp),
+                        modifier = Modifier.weight(1f).height(40.dp),
                         singleLine = true,
                         placeholder = { Text(if (language == "en") "Test comment" else "Komentar uji", fontSize = 10.sp) },
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp)
@@ -499,7 +556,7 @@ fun HomeDashboard(
                     FilledTonalIconButton(
                         onClick = { onTestEvent("COMMENT • $testComment") },
                         enabled = testComment.isNotBlank(),
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(36.dp)
                     ) { Icon(Icons.Default.Send, contentDescription = if (language == "en") "Send test comment" else "Kirim komentar uji") }
                 }
                 val standardEvents = listOf("GIFT", "FOLLOW", "LIKE", "SHARE", "JOIN", "COMMENT")
@@ -510,11 +567,11 @@ fun HomeDashboard(
                             Surface(
                                 color = Color(0xFF202938),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f).height(31.dp).clickable { onTestEvent("$event • Event simulasi") },
+                                modifier = Modifier.weight(1f).height(27.dp).clickable { onTestEvent("$event • Event simulasi") },
                                 contentColor = HomeText
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(event, color = HomeText, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(event, color = HomeText, fontSize = 7.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 }
                             }
                         }
@@ -530,7 +587,7 @@ fun HomeDashboard(
             }
         }
 
-        Text("GEOZEN • Mobile Streaming Studio", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text(if (language == "en") "Mobile streaming studio" else "Studio streaming mobile", color = HomeMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 
     if (showLiveSetupDialog) {
