@@ -2877,11 +2877,11 @@ private fun FloatingMonitorSettingsCard() {
     var popupTextSize by remember { mutableFloatStateOf(prefs.getFloat("popup_text_sp", 11f)) }
     var popupOpacity by remember { mutableFloatStateOf(prefs.getFloat("popup_opacity", 1f)) }
     var popupBackground by remember { mutableFloatStateOf(prefs.getFloat("popup_background_alpha", .94f)) }
-    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 420).coerceIn(280, 520).toFloat()) }
-    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 460).coerceIn(320, 720).toFloat()) }
+    var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 360).coerceIn(280, 520).toFloat()) }
+    var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 420).coerceIn(320, 720).toFloat()) }
     var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
     var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)) }
-    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 20f).coerceIn(12f, 30f)) }
+    var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 15f).coerceIn(10f, 16f)) }
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 25).toFloat()) }
     Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
@@ -2988,7 +2988,7 @@ private fun FloatingMonitorSettingsCard() {
                     masterTextSize = it
                     prefs.edit().putFloat("master_text_sp", it).apply()
                 }, " sp", "Mengatur ukuran teks komentar dan informasi panel.", percentageIsFraction = false)
-                SettingSlider(editorText("Ukuran ikon event"), masterIconSize, 12f, 30f, {
+                SettingSlider(editorText("Ukuran ikon event"), masterIconSize, 10f, 16f, {
                     masterIconSize = it
                     prefs.edit().putFloat("master_icon_sp", it).apply()
                 }, " sp", "Mengatur ukuran ikon di samping komentar dan event.", percentageIsFraction = false)
@@ -4277,7 +4277,7 @@ private fun Editor(
                                         .ifBlank { "LIVE • RUNNING TEXT" },
                                     layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection, layer.textBold, layer.fontFamily
                                 )
-                                "Text" -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+                                "Text" -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
                                     val content = layer.detail.ifBlank { "Your text" }
                                     val estimatedFit = maxWidth.value / (content.length.coerceAtLeast(1) * .52f)
                                     val fittedSize = minOf(
@@ -4292,7 +4292,7 @@ private fun Editor(
                                         fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
                                         fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
                                         textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
                                         maxLines = (maxHeight.value / (fittedSize * 1.25f)).toInt().coerceIn(1, 8),
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
@@ -4456,7 +4456,7 @@ private fun Editor(
                             )
                         }
                 ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 46.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.weight(1f).pointerInput(panelScreenWidth, panelScreenHeight, layerPanelWidth, layerPanelHeight) {
@@ -4475,22 +4475,6 @@ private fun Editor(
                             }
                             IconButton(onClick = { layerPanelMinimized = !layerPanelMinimized }) {
                                 Icon(if (layerPanelMinimized) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (layerPanelMinimized) "Perbesar panel" else "Minimalkan panel", tint = Accent)
-                            }
-                            Box(
-                                Modifier.size(36.dp).pointerInput(layerPanelWidth, layerPanelHeight, panelMaxWidth, panelMaxHeight) {
-                                    detectDragGestures { change, drag ->
-                                        change.consume()
-                                        layerPanelWidth = (layerPanelWidth + drag.x / density).coerceIn(240f, panelMaxWidth)
-                                        layerPanelHeight = (layerPanelHeight + drag.y / density).coerceIn(250f, panelMaxHeight)
-                                        val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
-                                        val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
-                                        layerPanelOffsetX = layerPanelOffsetX.coerceIn(-maxOffsetX, maxOffsetX)
-                                        layerPanelOffsetY = layerPanelOffsetY.coerceIn(-maxOffsetY, maxOffsetY)
-                                    }
-                                },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.DragHandle, if (en) "Resize panel" else "Ubah ukuran panel", tint = Accent, modifier = Modifier.size(20.dp))
                             }
                             TextButton(onClick = { editorTab = "Canvas"; layerPanelMinimized = false }) { Text(editorText("Tutup", en)) }
                         }
@@ -4885,6 +4869,38 @@ private fun Editor(
                             }
                         }
                     }
+                }
+            }
+
+            // Resize grip is a sibling of the scrollable panel content, so it stays visible
+            // even when the Settings or Layers list is scrolled.
+            if (editorTab != "Canvas" && !layerPanelMinimized) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .offset {
+                            IntOffset(
+                                ((layerPanelOffsetX + layerPanelWidth / 2f - 22f) * density).toInt(),
+                                ((layerPanelOffsetY + layerPanelHeight / 2f - 22f) * density).toInt()
+                            )
+                        }
+                        .size(44.dp)
+                        .background(Color(0xFF202938), RoundedCornerShape(10.dp))
+                        .border(1.dp, Accent, RoundedCornerShape(10.dp))
+                        .pointerInput(layerPanelWidth, layerPanelHeight, panelMaxWidth, panelMaxHeight) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                layerPanelWidth = (layerPanelWidth + drag.x / density).coerceIn(240f, panelMaxWidth)
+                                layerPanelHeight = (layerPanelHeight + drag.y / density).coerceIn(250f, panelMaxHeight)
+                                val maxOffsetX = ((panelScreenWidth - layerPanelWidth) / 2f).coerceAtLeast(0f)
+                                val maxOffsetY = ((panelScreenHeight - layerPanelHeight) / 2f).coerceAtLeast(0f)
+                                layerPanelOffsetX = layerPanelOffsetX.coerceIn(-maxOffsetX, maxOffsetX)
+                                layerPanelOffsetY = layerPanelOffsetY.coerceIn(-maxOffsetY, maxOffsetY)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("↘", color = Accent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -5410,32 +5426,44 @@ private fun MusicWidgetPreview(detail: String, style: String, accentHex: String,
 
 @Composable
 private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String, bold: Boolean, font: String) {
-    val transition = rememberInfiniteTransition()
+    val transition = rememberInfiniteTransition(label = "runningTextPreview")
     val duration = (30000f / speed.coerceIn(1f, 100f)).toInt().coerceIn(300, 30000)
     val progress by transition.animateFloat(
-        initialValue = -1f, targetValue = 1f,
+        initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
         label = "runningText"
     )
     val color = runCatching { Color(android.graphics.Color.parseColor(textColor)) }.getOrDefault(Color.White)
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.CenterStart) {
-        val estimatedFit = maxWidth.value / (text.length.coerceAtLeast(1) * .5f)
-        val fittedSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f), estimatedFit.coerceAtLeast(8f))
+    BoxWithConstraints(
+        Modifier.fillMaxSize().clipToBounds(),
+        contentAlignment = if (direction.contains("atas", true) || direction.contains("bawah", true)) Alignment.TopCenter else Alignment.CenterStart
+    ) {
+        val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val viewportHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val fittedSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f))
         Text(
             text = text, color = color, fontSize = fittedSize.sp,
             maxLines = 1, softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
-            modifier = Modifier.graphicsLayer {
-                when (direction) {
-                    "Kanan ke kiri" -> translationX = -progress * size.width
-                    "Atas ke bawah" -> translationY = progress * size.height
-                    "Bawah ke atas" -> translationY = -progress * size.height
-                    "Diam" -> { translationX = 0f; translationY = 0f }
-                    else -> translationX = progress * size.width
+            modifier = Modifier
+                .wrapContentWidth(unbounded = true)
+                .wrapContentHeight()
+                .graphicsLayer {
+                    when {
+                        direction.equals("Diam", true) -> { translationX = 0f; translationY = 0f }
+                        direction.equals("Kanan ke kiri", true) ->
+                            translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
+                        direction.equals("Kiri ke kanan", true) ->
+                            translationX = -size.width + (viewportWidthPx + size.width) * progress
+                        direction.equals("Atas ke bawah", true) ->
+                            translationY = -size.height + (viewportHeightPx + size.height) * progress
+                        direction.equals("Bawah ke atas", true) ->
+                            translationY = viewportHeightPx - (viewportHeightPx + size.height) * progress
+                        else -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
+                    }
                 }
-            }
         )
     }
 }
