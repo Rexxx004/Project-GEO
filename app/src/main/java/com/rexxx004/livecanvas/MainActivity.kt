@@ -4653,14 +4653,14 @@ private fun Editor(
                                     }
                                     "Screen Capture", "Game Capture" -> {
                                         OverlaySettingsGroup("Sumber Capture", "Sumber utama layar dan komposisi LIVE.") {
-                                            Text(editorText("GEOZEN mengambil seluruh layar perangkat melalui MediaProjection Android. Output selalu landscape 16:9 dan tidak mengikuti rotasi HP. Android menampilkan pop-up izin sistem saat capture dimulai. Sumber ini belum memilih atau crop aplikasi game tertentu.", en), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                                            Text(editorText("GEOZEN captures the device screen through Android MediaProjection. This element uses a landscape 16:9 frame, while the canvas follows the selected output orientation and resolution. Android shows its system capture permission when the source is prepared. App-specific capture and crop are not available yet.", en), color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                                             Surface(color = Color(0xFF26382F), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(Icons.Default.ScreenShare, null, tint = Color(0xFF80D6A2), modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
                                                     Column {
                                                         Text("LANDSCAPE • 16:9", color = Color(0xFF80D6A2), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                        Text(if (en) "Full canvas · fixed source" else "Canvas penuh · sumber terkunci", color = Color.White, fontSize = 9.sp)
+                                                        Text(if (en) "Landscape frame · selected canvas" else "Bingkai landscape · canvas pilihan", color = Color.White, fontSize = 9.sp)
                                                     }
                                                 }
                                             }
