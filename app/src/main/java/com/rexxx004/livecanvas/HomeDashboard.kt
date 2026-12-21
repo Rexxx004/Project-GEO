@@ -152,7 +152,7 @@ private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Bo
                                 Modifier.weight(1f).fillMaxHeight(),
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Text("NOW PLAYING", color = widgetAccent, fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(if (language == "en") "NOW PLAYING" else "SEDANG DIPUTAR", color = widgetAccent, fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 if (layer.musicShowTitle) Text(
                                     layer.detail.ifBlank { "Midnight City" }, color = Color.White,
                                     fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -163,7 +163,7 @@ private fun HomeOutputPreview(layers: List<OverlayPreviewItem>, captureReady: Bo
                                     fontSize = 7.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                                 if (layer.musicShowRequester) Text(
-                                    "Requested by @viewer", color = widgetAccent,
+                                    if (language == "en") "Requested by @viewer" else "Diminta oleh @viewer", color = widgetAccent,
                                     fontSize = 6.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                                 if (layer.musicShowProgress) {
