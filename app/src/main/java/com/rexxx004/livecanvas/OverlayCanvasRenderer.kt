@@ -66,7 +66,7 @@ internal class OverlayCanvasRenderer(
     private val cameraOwners = mutableListOf<CameraLifecycleOwner>()
     private val runningTextAnimators = mutableListOf<ValueAnimator>()
     private val liveAlertViews = mutableListOf<Pair<TextView, JSONObject>>()
-    private data class MusicBinding(val root: LinearLayout, val cover: OverlayImageView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
+    private data class MusicBinding(val root: LinearLayout, val artFrame: FrameLayout, val cover: OverlayImageView, val header: TextView, val title: TextView, val artist: TextView, val requester: TextView, val queue: TextView, val progress: ProgressBar, val layer: JSONObject)
     private val musicViews = mutableListOf<MusicBinding>()
     private val livePrefs = context.getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE)
     private val queuePrefs = context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
@@ -536,7 +536,7 @@ internal class OverlayCanvasRenderer(
                 }
             }
         }
-        musicViews.add(MusicBinding(root, cover, title, artist, requester, queue, progress, JSONObject(layer.toString())))
+        musicViews.add(MusicBinding(root, artFrame, cover, header, title, artist, requester, queue, progress, JSONObject(layer.toString())))
         return root
     }
 
@@ -614,9 +614,15 @@ internal class OverlayCanvasRenderer(
             binding.root.visibility = if (hasTrack) View.VISIBLE else View.GONE
             if (!hasTrack) return@forEach
             val style = layer.optString("musicStyle", "Spotify")
-            val accent = parseColor(layer.optString("musicAccentColor", "#1DB954"), Color.rgb(29, 185, 84))
-            binding.cover.visibility = if (layer.optBoolean("musicShowCover", true)) View.VISIBLE else View.GONE
-            binding.cover.background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(accent) }
+            val accent = parseColor(layer.optString("musicAccentColor", "#D8AA55"), Color.rgb(216, 170, 85))
+            val showCover = layer.optBoolean("musicShowCover", true)
+            binding.artFrame.visibility = if (showCover) View.VISIBLE else View.GONE
+            binding.cover.visibility = View.VISIBLE
+            binding.cover.background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(accent) }
+            val english = context.getSharedPreferences("geozen_setup", Context.MODE_PRIVATE)
+                .getString("language", "id") == "en"
+            binding.header.text = if (english) "NOW PLAYING  •  LIVE QUEUE" else "SEDANG DIPUTAR  •  ANTREAN LIVE"
+            binding.header.visibility = if (style == "Cover Only") View.GONE else View.VISIBLE
             val artworkUrl = current?.optString("artworkUrl", "").orEmpty()
                 .ifBlank { current?.optString("thumbnail", "").orEmpty() }
                 .ifBlank { playbackPrefs.getString("artwork_url", "").orEmpty() }
@@ -629,7 +635,7 @@ internal class OverlayCanvasRenderer(
             binding.title.visibility = if (layer.optBoolean("musicShowTitle", true)) View.VISIBLE else View.GONE
             binding.artist.text = artistText
             binding.artist.visibility = if (layer.optBoolean("musicShowArtist", true)) View.VISIBLE else View.GONE
-            binding.requester.text = "Requested by " + requesterText
+            binding.requester.text = (if (english) "Requested by " else "Diminta oleh ") + requesterText
             binding.requester.visibility = if (layer.optBoolean("musicShowRequester", true) && requesterText.isNotBlank()) View.VISIBLE else View.GONE
             val durationMs = playbackPrefs.getLong(
                 "duration_ms",
