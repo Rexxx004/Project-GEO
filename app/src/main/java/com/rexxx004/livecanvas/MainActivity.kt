@@ -2009,8 +2009,12 @@ private fun GeoApp(
                         onSetOutputPreset = { i ->
                             val safeIndex = i.coerceIn(0, presets.lastIndex)
                             outputPresetIndex = safeIndex
+                            val selectedOutput = presets[safeIndex]
+                            outputOrientation = if (selectedOutput.width >= selectedOutput.height) "Landscape" else "Portrait"
+                            normalizeCapturePresetLandscape(selectedOutput)
                             setupPrefs.edit()
                                 .putString("presets", serializePresets(presets))
+                                .putString("output_orientation", outputOrientation)
                                 .putInt("activePreset", activePresetIndex)
                                 .putInt("outputPreset", safeIndex)
                                 .apply()
