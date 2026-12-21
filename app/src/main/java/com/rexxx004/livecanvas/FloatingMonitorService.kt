@@ -513,6 +513,7 @@ class FloatingMonitorService : Service() {
         monitorRefreshTask = null
         audioMixerSync.clear()
         val p = panelContent ?: return
+        val english = getSharedPreferences("geozen_setup", Context.MODE_PRIVATE).getString("language", "id") == "en"
         val draft = composerInput?.text?.toString().orEmpty()
         val composerHadFocus = composerInput?.hasFocus() == true
         val previousScrollY = feedScrollView?.scrollY ?: 0
@@ -574,9 +575,9 @@ class FloatingMonitorService : Service() {
                 refreshPanel()
             }
         }
-        modeRow.addView(modeButton("CHAT & EVENTS", monitorPanelTab == "feed", "feed"),
+        modeRow.addView(modeButton(if (english) "CHAT & EVENTS" else "CHAT & EVENT", monitorPanelTab == "feed", "feed"),
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
-        modeRow.addView(modeButton("QUICK CONTROLS", monitorPanelTab == "controls", "controls"),
+        modeRow.addView(modeButton(if (english) "QUICK CONTROLS" else "KONTROL CEPAT", monitorPanelTab == "controls", "controls"),
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
         p.addView(modeRow)
         addDivider(p, Color.rgb(57, 64, 78))
@@ -747,17 +748,17 @@ class FloatingMonitorService : Service() {
 
         addDivider(p, Color.rgb(57, 64, 78))
         } else {
-            p.addView(sectionTitle("LIVE CONTROL"))
+            p.addView(sectionTitle(if (english) "LIVE CONTROL" else "KONTROL LIVE"))
             val currentStatus = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
             val currentlyLive = currentStatus.equals("live", true) || currentStatus.equals("connecting", true)
             p.addView(TextView(this).apply {
-                text = if (currentlyLive) "LIVE sedang berjalan" else "Siaran offline"
+                text = if (currentlyLive) { if (english) "LIVE is running" else "LIVE sedang berjalan" } else { if (english) "Stream offline" else "Siaran offline" }
                 textSize = 10f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (currentlyLive) Color.rgb(104, 224, 153) else muted)
                 setPadding(0, 0, 0, dp(6))
             })
             p.addView(actionText(
-                if (currentlyLive) "AKHIRI LIVE" else "MULAI LIVE",
+                if (currentlyLive) { if (english) "END LIVE" else "AKHIRI LIVE" } else { if (english) "START LIVE" else "MULAI LIVE" },
                 if (currentlyLive) Color.rgb(238, 120, 120) else gold
             ) {
                 if (currentlyLive) {
@@ -776,13 +777,13 @@ class FloatingMonitorService : Service() {
                 }
             })
             addDivider(p, Color.rgb(57, 64, 78))
-            p.addView(sectionTitle("QUICK AUDIO CONTROLS"))
-            addAudioControl(p, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
-            addAudioControl(p, "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
-            addAudioControl(p, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
+            p.addView(sectionTitle(if (english) "QUICK AUDIO CONTROLS" else "KONTROL AUDIO CEPAT"))
+            addAudioControl(p, if (english) "Microphone" else "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addAudioControl(p, if (english) "Game / internal audio" else "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
+            addAudioControl(p, if (english) "LIVE music" else "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
 
             addDivider(p, Color.rgb(57, 64, 78))
-            p.addView(sectionTitle("MUSIC PLAYER"))
+            p.addView(sectionTitle(if (english) "MUSIC PLAYER" else "PEMUTAR MUSIK"))
             val playbackPrefs = getSharedPreferences("geozen_music_playback", Context.MODE_PRIVATE)
             val remotePrefs = getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
             val nowPlaying = LinearLayout(this).apply {
@@ -854,7 +855,7 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            val previousButton = quickAction("◀") {
+            val previousButton = quickAction("|◀") {
                 issueLocalSongCommand("previous")
                 Toast.makeText(this@FloatingMonitorService, "Perintah lagu sebelumnya diteruskan.", Toast.LENGTH_SHORT).show()
             }
@@ -864,7 +865,7 @@ class FloatingMonitorService : Service() {
                 val currentTitle = playbackPrefs.getString("title", "").orEmpty()
                 if (currentTitle.isNotBlank()) issueLocalSongCommand(if (currentPlaying) "pause" else "resume")
             }
-            val nextButton = quickAction("NEXT  ▶") {
+            val nextButton = quickAction("▶|") {
                 val currentRemoteTrack = runCatching {
                     JSONObject(remotePrefs.getString("snapshot", "{}") ?: "{}")
                         .optJSONObject("current")?.optString("trackId").orEmpty().isNotBlank()
@@ -892,10 +893,10 @@ class FloatingMonitorService : Service() {
                 val title = playbackPrefs.getString("title", "").orEmpty()
                 val artist = playbackPrefs.getString("artist", "").orEmpty()
                 val currentPlaying = playbackPrefs.getBoolean("playing", false)
-                nowPlayingTitle.text = title.ifBlank { "Belum ada lagu aktif" }
-                nowPlayingDetails.text = if (title.isBlank()) "Pilih file lokal atau tunggu request dari LIVE."
-                    else artist.ifBlank { "Unknown artist" } + if (currentPlaying) "  ·  PLAYING" else "  ·  PAUSED"
-                playPauseButton.text = if (currentPlaying) "PAUSE" else "PLAY"
+                nowPlayingTitle.text = title.ifBlank { if (english) "No active track" else "Belum ada lagu aktif" }
+                nowPlayingDetails.text = if (title.isBlank()) { if (english) "Choose a local file or wait for a LIVE request." else "Pilih file lokal atau tunggu request dari LIVE." }
+                    else artist.ifBlank { if (english) "Unknown artist" else "Artis tidak diketahui" } + if (currentPlaying) { if (english) "  ·  PLAYING" else "  ·  DIPUTAR" } else { if (english) "  ·  PAUSED" else "  ·  DIJEDA" }
+                playPauseButton.text = if (currentPlaying) { if (english) "PAUSE" else "JEDA" } else { if (english) "PLAY" else "PUTAR" }
                 playPauseButton.alpha = if (title.isBlank()) .45f else 1f
                 previousButton.alpha = if (title.isBlank()) .45f else 1f
                 nextButton.alpha = if (title.isBlank()) .45f else 1f
