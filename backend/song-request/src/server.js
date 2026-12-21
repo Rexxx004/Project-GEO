@@ -4,7 +4,7 @@ import http from "node:http";
 import { Server } from "socket.io";
 import crypto from "node:crypto";
 
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.SERVER_PORT || process.env.ALLOCATION_PORT || process.env.PORT || 8787);
 const HOST_TOKEN = process.env.GEOZEN_SONG_REQUEST_TOKEN || "";
 const CONFIGURED_TIKTOK_OPEN_ID = String(process.env.GEOZEN_TIKTOK_OPEN_ID || "");
 const MAX_QUEUE = 20;
