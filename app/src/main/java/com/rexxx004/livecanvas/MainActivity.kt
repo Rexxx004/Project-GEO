@@ -482,10 +482,10 @@ private fun SupportDeveloperSection(language: String) {
                 Spacer(Modifier.width(8.dp))
                 Text(if (english) "SUPPORT GEOZEN" else "DUKUNG GEOZEN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
-            Text(if (english) "Support GEOZEN development" else "Dukung pengembangan GEOZEN", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(if (english) "Support GEOZEN development" else "Dukung pengembangan GEOZEN", color = UiText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(if (english) "Donations are optional. Thank you for supporting the development of this app." else "Donasi bersifat sukarela. Terima kasih sudah membantu pengembangan aplikasi ini.", color = Muted, fontSize = 11.sp)
             Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = if (english) "QRIS donation code" else "QRIS Kuli Teyvat", modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { showLargeQr = true }.padding(10.dp))
-            Text(if (english) "Recipient: Kuli Teyvat • QRIS" else "Penerima: Kuli Teyvat • QRIS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (english) "Recipient: Kuli Teyvat • QRIS" else "Penerima: Kuli Teyvat • QRIS", color = UiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { showLargeQr = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.ZoomIn, null); Spacer(Modifier.width(5.dp)); Text(if (english) "Enlarge" else "Perbesar")
@@ -3138,7 +3138,7 @@ private fun OutputSettingsPanel(
         }
 
         OutputSection(editorText("VIDEO", isEnglish), editorText("Profil awal yang lebih ringan untuk mengurangi panas dan putus siaran.", isEnglish)) {
-            Surface(color = Color(0xFF202938), shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(if (isEnglish) "OUTPUT ORIENTATION" else "ORIENTASI OUTPUT", color = textColor, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
@@ -3430,7 +3430,7 @@ private fun SongRequestScreen(
                 Icon(Icons.Default.QueueMusic, contentDescription = null, tint = Accent, modifier = Modifier.padding(7.dp).size(18.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("Song Request", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Song Request", color = UiText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 10.sp)
             }
         }
@@ -3441,7 +3441,7 @@ private fun SongRequestScreen(
                     Icon(Icons.Default.MusicNote, null, tint = Accent, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Song Request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Song Request", color = UiText, fontWeight = FontWeight.SemiBold)
                         Text(if (enabled) (if (en) "Requests enabled" else "Fitur aktif") else (if (en) "Requests disabled" else "Fitur nonaktif"), color = Muted, fontSize = 10.sp)
                     }
                     Switch(checked = enabled, onCheckedChange = onEnabled)
@@ -3450,7 +3450,7 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AdminPanelSettings, null, tint = Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(if (en) "Command permissions (simulation)" else "Hak akses command (simulasi)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(if (en) "Command permissions (simulation)" else "Hak akses command (simulasi)", color = UiText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
                 Text(
                     if (en) "This role selector is for local testing only, not LIVE viewer verification. The backend checks the host, configured moderators, and follow status received from the listener."
@@ -3491,7 +3491,7 @@ private fun SongRequestScreen(
                     Text(if (searching) (if (en) "Searching…" else "Mencari lagu…") else (if (en) "Run command" else "Cari & putar / uji command"))
                 }
                 if (commandResult.isNotBlank()) {
-                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = Panel, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(commandResult, color = Accent, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
                     }
                 }
@@ -3529,18 +3529,18 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.GraphicEq, null, tint = Accent, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(if (en) "Music player" else "Pemutar musik", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (en) "Music player" else "Pemutar musik", color = UiText, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(if (playing) (if (en) "PLAYING" else "DIPUTAR") else (if (en) "PAUSED" else "DIJEDA"), color = if (playing) Color(0xFF80D6A2) else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
-                Surface(color = Color(0xFF202938), shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = Panel, shape = RoundedCornerShape(11.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(color = Accent.copy(alpha = .15f), shape = RoundedCornerShape(9.dp)) {
                             Icon(Icons.Default.Album, null, tint = Accent, modifier = Modifier.padding(11.dp).size(27.dp))
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(nowPlaying?.title ?: if (en) "No active track" else "Belum ada lagu aktif", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
+                            Text(nowPlaying?.title ?: if (en) "No active track" else "Belum ada lagu aktif", color = UiText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
                             Text(
                                 nowPlaying?.let { it.artist + " • " + (if (en) "Requested by " else "Diminta oleh ") + it.requester }
                                     ?: if (en) "Pick a local file or request a track in LIVE chat" else "Pilih file lokal atau kirim request dari LIVE",
@@ -3632,7 +3632,7 @@ private fun SongRequestScreen(
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text((index + 1).toString().padStart(2, '0'), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(item.title, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                                Text(item.title, color = UiText, fontSize = 12.sp, maxLines = 1)
                                 Text(
                                     item.artist + " • " + (if (en) "requested by " else "diminta ") + item.requester +
                                         if (item.trackId.isNotBlank()) " • LIVE" else "",
@@ -3668,7 +3668,7 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Tune, null, tint = Accent, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(if (en) "Queue rules" else "Aturan request", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (en) "Queue rules" else "Aturan request", color = UiText, fontWeight = FontWeight.SemiBold)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (en) "Maximum queue size" else "Maksimal antrean", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
@@ -3682,7 +3682,7 @@ private fun SongRequestScreen(
                 Slider(value = cooldown.toFloat(), onValueChange = { onCooldown(it.toInt()) }, valueRange = 0f..120f, steps = 23)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (en) "Reject duplicate tracks" else "Tolak lagu duplikat", color = Color.White, fontSize = 11.sp)
+                        Text(if (en) "Reject duplicate tracks" else "Tolak lagu duplikat", color = UiText, fontSize = 11.sp)
                         Text(
                             if (en) "Synced to the connected TikTok account when the LIVE backend is available."
                             else "Disinkronkan ke akun TikTok yang terhubung saat backend LIVE tersedia.",
@@ -3704,9 +3704,9 @@ private fun SongRequestScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Terminal, null, tint = Accent, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text(if (en) "Available commands" else "Daftar command", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (en) "Available commands" else "Daftar command", color = UiText, fontWeight = FontWeight.SemiBold)
                 }
-                Text("!play judul lagu • !queue • !np\n!skip • !pause • !resume • !clear • !help", color = Color.White, fontSize = 11.sp)
+                Text("!play judul lagu • !queue • !np\n!skip • !pause • !resume • !clear • !help", color = UiText, fontSize = 11.sp)
                 Text(
                     if (en) "Except for !play, control commands require the host, a moderator, or a viewer who follows the channel."
                     else "Selain !play, command kontrol memerlukan role host, moderator, atau viewer yang sudah follow.",
@@ -4524,7 +4524,7 @@ private fun Editor(
                                 val canMoveDown = !isCaptureSource && (i + 1 until layers.size).any {
                                     layers[it].type !in listOf("Screen Capture", "Game Capture")
                                 }
-                                Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Color(0xFF202938), shape = RoundedCornerShape(8.dp),
+                                Surface(color = if (selected == layer.id) Color(0xFF3A3020) else Panel, shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { inspectLayer(layer) }) {
                                     Row(Modifier.padding(horizontal = 3.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = { inspectLayer(layer) }) { Icon(iconFor(layer.type), null, tint = Accent) }
@@ -4864,7 +4864,7 @@ private fun Editor(
                                 }
                                 }
                                 if (inspectorSection == "Trigger" && item.type != "LIVE Alert") {
-                                    Surface(color = Color(0xFF202938), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Icon(Icons.Default.Bolt, null, tint = Accent)
                                             Text(if (en) "No trigger rules for this source" else "Tidak ada aturan trigger untuk elemen ini", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -5190,7 +5190,7 @@ private fun OverlaySettingsGroup(title: String, description: String, content: @C
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { expanded = !expanded }
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(editorText(title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(editorText(title), color = UiText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(editorText(description), color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
                 }
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Accent)
