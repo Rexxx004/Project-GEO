@@ -2868,6 +2868,56 @@ private fun GeoApp(
                                 else "Bahasa, tampilan, pembaruan, dan dukungan pengembang.",
                                 color = Muted, fontSize = 11.sp
                             )
+                        val micProbePrefs = remember { context.getSharedPreferences("geozen_broadcast", android.content.Context.MODE_PRIVATE) }
+                        var concurrentProbeEnabled by remember { mutableStateOf(micProbePrefs.getBoolean("broadcast_enable_concurrent_mic_probe", false)) }
+                        var ringMixerEnabled by remember { mutableStateOf(micProbePrefs.getBoolean("broadcast_enable_ring_buffer_mixer", false)) }
+                        var audioTelemetryEnabled by remember { mutableStateOf(micProbePrefs.getBoolean("broadcast_enable_audio_telemetry", true)) }
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (selectedLanguage == "en") "Concurrent microphone" else "Mikrofon bersamaan", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(
+                                    if (selectedLanguage == "en") "Optional second-client probe. Android/OEM may still silence one recording client. Changes apply on the next LIVE session."
+                                    else "Probe opsional untuk klien mic kedua. Android/OEM tetap bisa membisukan salah satu klien rekaman. Perubahan berlaku pada sesi LIVE berikutnya.",
+                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
+                                )
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (selectedLanguage == "en") "Auto-Probe" else "Auto-Probe", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 11.sp)
+                                    FilterChip(selected = concurrentProbeEnabled, onClick = {
+                                        concurrentProbeEnabled = !concurrentProbeEnabled
+                                        if (!concurrentProbeEnabled) ringMixerEnabled = false
+                                        micProbePrefs.edit().putBoolean("broadcast_enable_concurrent_mic_probe", concurrentProbeEnabled)
+                                            .putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
+                                    }, label = { Text(if (concurrentProbeEnabled) "ON" else "OFF") })
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (selectedLanguage == "en") "Ring-buffer fallback mixer (experimental)" else "Mixer fallback ring-buffer (eksperimental)", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 10.sp)
+                                    FilterChip(selected = ringMixerEnabled, enabled = concurrentProbeEnabled, onClick = {
+                                        ringMixerEnabled = !ringMixerEnabled
+                                        micProbePrefs.edit().putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
+                                    }, label = { Text(if (ringMixerEnabled) "ON" else "OFF") })
+                                }
+                                Text(
+                                    if (selectedLanguage == "en") "Keep the mixer OFF unless testing confirms the encoder mic is silenced while the probe input remains live; otherwise it can duplicate your voice. RootEncoder's current effect callback does not expose source PTS, so timestamp-perfect fallback mixing is not yet guaranteed."
+                                    else "Biarkan mixer OFF kecuali pengujian membuktikan mic encoder dibisukan sementara input probe tetap aktif; kalau tidak, suara bisa dobel. Callback effect RootEncoder saat ini tidak menyediakan PTS sumber, jadi sinkronisasi timestamp mixer fallback belum bisa dijamin.",
+                                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                                )
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (selectedLanguage == "en") "Audio telemetry log" else "Log telemetry audio", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 11.sp)
+                                    FilterChip(selected = audioTelemetryEnabled, onClick = {
+                                        audioTelemetryEnabled = !audioTelemetryEnabled
+                                        micProbePrefs.edit().putBoolean("broadcast_enable_audio_telemetry", audioTelemetryEnabled).apply()
+                                    }, label = { Text(if (audioTelemetryEnabled) "ON" else "OFF") })
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_RETRY_MIC_PROBE))
+                                    },
+                                    enabled = concurrentProbeEnabled && broadcastStatus in listOf("live", "connecting", "recording"),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (selectedLanguage == "en") "Retry Mic" else "Coba ulang mic") }
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {

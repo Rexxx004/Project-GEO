@@ -62,7 +62,8 @@ class ConcurrentMicController(
     fun stop() {
         running.set(false)
         worker?.interrupt()
-        worker?.join(500)
+        runCatching { activeRecord?.stop() }
+        worker?.join(1_000)
         worker = null
         callback?.let { runCatching { audioManager.unregisterAudioRecordingCallback(it) } }
         callback = null
@@ -96,6 +97,7 @@ class ConcurrentMicController(
     }
 
     @Volatile private var probeSessionId = -1
+    @Volatile private var activeRecord: AudioRecord? = null
 
     private fun probeLoop() {
         val cached = cachePrefs.getString(deviceKey, null)
@@ -120,6 +122,7 @@ class ConcurrentMicController(
                 sleepRetry(retry++)
                 continue
             }
+            activeRecord = record
             probeSessionId = record.audioSessionId
             var lowSince = 0L
             var retryRequested = false
@@ -164,6 +167,7 @@ class ConcurrentMicController(
             } finally {
                 runCatching { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() }
                 record.release()
+                activeRecord = null
                 probeSessionId = -1
             }
             if (!running.get()) break

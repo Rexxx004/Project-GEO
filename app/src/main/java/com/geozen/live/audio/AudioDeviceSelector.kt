@@ -20,6 +20,7 @@ object AudioDeviceSelector {
         savedName: String = ""
     ): AudioDeviceInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        if (savedId < 0 && savedType < 0) return null
         val inputs = availableInputs(context)
         if (savedId >= 0) inputs.firstOrNull { it.id == savedId }?.let { return it }
         if (savedType >= 0) {
