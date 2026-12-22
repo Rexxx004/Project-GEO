@@ -24,6 +24,7 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
 import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
@@ -71,10 +72,8 @@ object GeozenMusicAudio {
 
 /**
  * Screen + audio broadcast engine backed by RootEncoder.
- *
- * This service is transport-ready for an authorized RTMP/RTMPS endpoint.
- * It is intentionally separate from the existing preview capture service
- * until the app's LIVE flow is migrated and device-tested.
+ * The screen source is attached after encoder preparation, matching the
+ * RootEncoder MediaProjection flow and avoiding an uninitialized source surface.
  */
 class LiveBroadcastService : Service(), ConnectChecker {
 
@@ -271,7 +270,6 @@ class LiveBroadcastService : Service(), ConnectChecker {
             projection = activeProjection
 
             val gameMicCompat = prefs.getBoolean(KEY_GAME_MIC_COMPATIBILITY, true)
-            val screenSource = ScreenSource(applicationContext, activeProjection)
             val audioSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MixAudioSource(
                     mediaProjection = activeProjection,
@@ -291,15 +289,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
             GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
 
+            // RootEncoder's screen-stream example prepares the encoder with NoVideoSource,
+            // then attaches ScreenSource using changeVideoSource after prepareVideo().
+            // This ordering is important for the MediaProjection input surface.
             val candidate = GenericStream(
                 applicationContext,
                 this,
-                screenSource,
+                NoVideoSource(),
                 audioSource
             )
-            // MediaProjection already manages display rotation; keep camera orientation at 0
-            // and force rendering so static screens still emit steady keyframes to TikTok RTMP.
-            candidate.getGlInterface().setCameraOrientation(0)
+            // MediaProjection already manages display rotation. Force rendering so static
+            // screens still emit frames, and set orientation after prepareVideo() below.
             candidate.getGlInterface().setForceRender(true, targetFps)
             candidate.setVideoCodec(if (requestedCodec.equals("H.265", true)) VideoCodec.H265 else VideoCodec.H264)
             val codecType = when (requestedEncoder) {
@@ -333,6 +333,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 candidate.release()
                 throw IllegalStateException("Encoder audio/video gagal disiapkan")
             }
+
+            // RootEncoder requires the screen orientation override after prepareVideo(),
+            // then the MediaProjection source is attached to the prepared encoder.
+            candidate.getGlInterface().setCameraOrientation(0)
+            candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
 
             // Keep the candidate reachable by stopBroadcast before configuring overlays.
             stream = candidate
