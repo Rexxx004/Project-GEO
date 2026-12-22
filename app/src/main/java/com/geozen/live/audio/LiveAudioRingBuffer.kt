@@ -36,8 +36,9 @@ class LiveAudioRingBuffer(capacitySamples: Int) {
             size--
             copied++
         }
+        val consumed = copied
         while (copied < length) target[offset + copied++] = 0
-        return minOf(size + copied, length) // caller only needs a bounded count; silence is already filled.
+        return consumed
     }
 
     @Synchronized fun availableSamples(): Int = size

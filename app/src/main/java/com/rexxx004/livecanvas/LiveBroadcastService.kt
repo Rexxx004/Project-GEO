@@ -627,6 +627,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
         runCatching { activeStream?.release() }
         runCatching { activeCanvas?.release() }
         stopMicStateMonitoring()
+        probeRingBuffer?.clear()
+        probeRingBuffer = null
+        probeMixer = null
         GeozenMusicPcmBus.clear()
         prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { activeProjection?.stop() }
@@ -737,9 +740,6 @@ class LiveBroadcastService : Service(), ConnectChecker {
         audioManager = null
         concurrentMicController?.stop()
         concurrentMicController = null
-        probeRingBuffer?.clear()
-        probeRingBuffer = null
-        probeMixer = null
         setMicCaptureState("idle", "")
     }
 

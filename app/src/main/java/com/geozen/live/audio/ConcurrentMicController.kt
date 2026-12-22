@@ -71,6 +71,12 @@ class ConcurrentMicController(
 
     fun status(): ConcurrentMicStatus = currentStatus
 
+    fun retryNow() {
+        cachePrefs.edit().remove(deviceKey).apply()
+        stop()
+        start()
+    }
+
     private fun registerRecordingCallback() {
         val listener = object : AudioManager.AudioRecordingCallback() {
             override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
@@ -131,20 +137,22 @@ class ConcurrentMicController(
                     val rms = calculateRms(buffer, count)
                     ringBuffer?.write(buffer, 0, count)
                     val configs = synchronized(stateLock) { activeConfigs.toList() }
-                    val multiClient = configs.size >= 2
+                    val multiClient = configs.size >= 3
                     val ownConfig = configs.firstOrNull { it.clientAudioSessionId == probeSessionId }
                     val ownSilenced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ownConfig?.isClientSilenced == true
-                    if (rms >= RMS_SILENCE_THRESHOLD) {
+                    val anySystemSilenced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && configs.any { it.isClientSilenced }
+                    if (ownSilenced || anySystemSilenced || (multiClient && rms < RMS_SILENCE_THRESHOLD)) {
+                        if (lowSince == 0L) lowSince = System.currentTimeMillis()
+                        if (ownSilenced || anySystemSilenced || System.currentTimeMillis() - lowSince >= SILENCE_WINDOW_MS) {
+                            val detail = if (ownSilenced) "Android marked the probe client silenced." else if (anySystemSilenced) "Android marked an active recording client silenced." else "Probe input stayed near-silent for 400 ms with an additional capture client."
+                            publish(ConcurrentMicStatus.SILENCED_BY_SYSTEM, detail)
+                            telemetry.log("SILENCED_BY_SYSTEM", "multi-client system silence; clients=${configs.size}; ownSilenced=$ownSilenced", rms, source)
+                            retryRequested = true
+                        }
+                    } else if (rms >= RMS_SILENCE_THRESHOLD) {
                         lowSince = 0L
                         publish(ConcurrentMicStatus.MIXED_ACTIVE, "Concurrent capture probe has non-silent input; clients=${configs.size}.")
                         telemetry.log("MIXED_ACTIVE", "non-silent probe; clients=${configs.size}", rms, source)
-                    } else if (ownSilenced || (multiClient && rms < RMS_SILENCE_THRESHOLD)) {
-                        if (lowSince == 0L) lowSince = System.currentTimeMillis()
-                        if (ownSilenced || System.currentTimeMillis() - lowSince >= SILENCE_WINDOW_MS) {
-                            publish(ConcurrentMicStatus.SILENCED_BY_SYSTEM, if (ownSilenced) "Android marked the probe client silenced." else "Probe input stayed near-silent for 400 ms while multiple capture clients were active.")
-                            telemetry.log("SILENCED_BY_SYSTEM", "multi-client low RMS; clients=${configs.size}; ownSilenced=$ownSilenced", rms, source)
-                            retryRequested = true
-                        }
                     } else {
                         lowSince = 0L
                         publish(ConcurrentMicStatus.PROBING, "Low microphone level; waiting for voice or a reliable system-silence signal.")
