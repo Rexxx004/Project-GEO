@@ -108,6 +108,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.view.WindowCompat
 import com.geozen.live.ui.components.GeozenBrandMark
 import com.geozen.live.ui.components.GeozenCard
