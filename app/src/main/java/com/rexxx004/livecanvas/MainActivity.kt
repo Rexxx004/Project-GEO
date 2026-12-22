@@ -3131,7 +3131,7 @@ private fun FloatingMonitorSettingsCard() {
     var popupBackground by remember { mutableFloatStateOf(prefs.getFloat("popup_background_alpha", .94f)) }
     var masterWidth by remember { mutableFloatStateOf(prefs.getInt("master_width_dp", 320).coerceIn(280, 520).toFloat()) }
     var masterHeight by remember { mutableFloatStateOf(prefs.getInt("master_height_dp", 360).coerceIn(320, 720).toFloat()) }
-    var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 1f)) }
+    var masterOpacity by remember { mutableFloatStateOf(prefs.getFloat("master_opacity", 0.96f).coerceIn(.55f, 1f)) }
     var masterTextSize by remember { mutableFloatStateOf(prefs.getFloat("master_text_sp", 10f).coerceIn(9f, 16f)) }
     var masterIconSize by remember { mutableFloatStateOf(prefs.getFloat("master_icon_sp", 12f).coerceIn(10f, 16f)) }
     var maxEvents by remember { mutableFloatStateOf(prefs.getInt("master_max_events", 25).toFloat()) }
@@ -3154,8 +3154,7 @@ private fun FloatingMonitorSettingsCard() {
                         ) {
                             Box(
                                 Modifier.size((bubbleSize + 6f).dp)
-                                    .background(Color(0xFF0E1017), CircleShape)
-                                    .border(2.dp, Color(0xFFFE2C55), CircleShape),
+                                    .background(Color(0xFF0E1017), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (avatarBitmap != null) {
