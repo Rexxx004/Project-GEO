@@ -9,6 +9,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.media.AudioDeviceInfo
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
@@ -81,6 +82,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var projection: MediaProjection? = null
     private var overlayCanvas: OverlayCanvasRenderer? = null
     private var overlayFilter: AndroidViewFilterRender? = null
+    private var captureFrameFilter: ScreenCaptureFrameFilterRender? = null
     private var outputPresetJson: String = ""
     private var outputVideoWidth: Int = DEFAULT_WIDTH
     private var outputVideoHeight: Int = DEFAULT_HEIGHT
@@ -144,6 +146,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val updatedPreset = intent.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
             if (updatedPreset.isBlank()) return START_STICKY
             outputPresetJson = updatedPreset
+            captureFrameFilter?.updatePreset(updatedPreset)
             val activeStream = stream
             val activeFilter = overlayFilter
             if (activeStream != null && activeFilter != null) {
@@ -174,6 +177,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
                         setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
                     }
             }
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_SET_MIC_DEVICE) {
+            applyPreferredMicInput()
             return START_STICKY
         }
         if (intent?.action == ACTION_SET_AUDIO_LEVEL) {
@@ -278,6 +285,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 ).apply {
                     microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 0.8f).coerceIn(0f, 1f)
                     internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 0.8f).coerceIn(0f, 1f)
+                    setPreferredDevice(resolvePreferredMicInputDevice())
                     setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
                 }
             } else {
@@ -339,6 +347,12 @@ class LiveBroadcastService : Service(), ConnectChecker {
             candidate.getGlInterface().setCameraOrientation(0)
             candidate.changeVideoSource(ScreenSource(applicationContext, activeProjection))
 
+            // Crop the screen texture into the exact normalized Screen/Game Capture frame
+            // configured in the selected editor preset. Black remains outside that frame.
+            val frameFilter = ScreenCaptureFrameFilterRender(outputPresetJson)
+            candidate.getGlInterface().addFilter(frameFilter)
+            captureFrameFilter = frameFilter
+
             // Keep the candidate reachable by stopBroadcast before configuring overlays.
             stream = candidate
 
@@ -364,7 +378,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             startMicStateMonitoring()
             android.util.Log.i(
                 "LiveBroadcastService",
-                "ScreenSource + AndroidViewFilterRender ready: ${outputCanvas.childCount} overlay layer(s), ${videoWidth}x${videoHeight} @ ${targetFps}fps, gameMicCompat=$gameMicCompat."
+                "ScreenSource frame crop + AndroidViewFilterRender ready: ${outputCanvas.childCount} overlay layer(s), ${videoWidth}x${videoHeight} @ ${targetFps}fps, gameMicCompat=$gameMicCompat, echoCanceler=$useEchoCanceler, noiseSuppressor=$useNoiseSuppressor."
             )
 
             if (recordOnlySession) {
@@ -581,7 +595,12 @@ class LiveBroadcastService : Service(), ConnectChecker {
             setMicCaptureState("active", "Mic LIVE aktif.")
             return
         }
-        val micConfigs = configs.filter { it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX }
+        // Only inspect GEOZEN's own recorder. A game's separate microphone session
+        // can be silenced by Android without meaning that GEOZEN's selected input is.
+        val micConfigs = configs.filter {
+            it.clientPackageName == packageName &&
+                it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX
+        }
         val anySilenced = micConfigs.any { it.isClientSilenced }
         val hasVoiceComm = micConfigs.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
         when {
@@ -606,6 +625,47 @@ class LiveBroadcastService : Service(), ConnectChecker {
             .putString(KEY_MIC_CAPTURE_STATE, state)
             .putString(KEY_MIC_CAPTURE_MESSAGE, message)
             .apply()
+    }
+
+    private fun resolvePreferredMicInputDevice(): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        val savedId = prefs.getInt(KEY_MIC_INPUT_DEVICE_ID, -1)
+        val savedType = prefs.getInt(KEY_MIC_INPUT_DEVICE_TYPE, -1)
+        val savedName = prefs.getString(KEY_MIC_INPUT_DEVICE_NAME, "").orEmpty()
+        if (savedId < 0 && savedType < 0) return null
+        val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        val inputs = manager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+        return inputs.firstOrNull { it.id == savedId && savedId >= 0 }
+            ?: inputs.firstOrNull {
+                savedType >= 0 && it.type == savedType &&
+                    it.productName.toString().equals(savedName, ignoreCase = true)
+            }
+    }
+
+    private fun applyPreferredMicInput() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            prefs.edit().putString(KEY_MIC_INPUT_STATUS, "Pemilihan perangkat mic memerlukan Android 6 atau lebih baru.").apply()
+            return
+        }
+        val selectedId = prefs.getInt(KEY_MIC_INPUT_DEVICE_ID, -1)
+        val selectedName = prefs.getString(KEY_MIC_INPUT_DEVICE_NAME, "").orEmpty()
+        val selected = resolvePreferredMicInputDevice()
+        val source = stream?.audioSource
+        val accepted = when (source) {
+            is MixAudioSource -> source.setPreferredDevice(selected)
+            is MicrophoneSource -> source.setPreferredDevice(selected)
+            else -> false
+        }
+        val message = when {
+            source == null -> if (selectedId < 0) "Default mic akan dipakai saat LIVE berikutnya."
+                else "Input mic tersimpan; akan dipakai saat LIVE berikutnya."
+            selectedId >= 0 && selected == null -> "Perangkat '$selectedName' tidak terhubung; Android memakai rute mic default."
+            selectedId < 0 -> if (accepted) "Rute mic default diterapkan." else "Rute mic default akan dipakai."
+            accepted -> "Input mic LIVE diarahkan ke $selectedName."
+            else -> "Android menolak rute input mic yang dipilih; rute default tetap digunakan."
+        }
+        prefs.edit().putString(KEY_MIC_INPUT_STATUS, message).apply()
+        android.util.Log.i("LiveBroadcastService", message)
     }
 
     private fun setStatus(status: String, message: String) {
@@ -707,6 +767,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_GAME_MIC_COMPATIBILITY = "broadcast_game_mic_compatibility"
         const val KEY_MIC_CAPTURE_STATE = "broadcast_mic_capture_state"
         const val KEY_MIC_CAPTURE_MESSAGE = "broadcast_mic_capture_message"
+        const val KEY_MIC_INPUT_DEVICE_ID = "broadcast_mic_input_device_id"
+        const val KEY_MIC_INPUT_DEVICE_TYPE = "broadcast_mic_input_device_type"
+        const val KEY_MIC_INPUT_DEVICE_NAME = "broadcast_mic_input_device_name"
+        const val KEY_MIC_INPUT_STATUS = "broadcast_mic_input_status"
+        const val ACTION_SET_MIC_DEVICE = "com.geozen.live.action.SET_MIC_DEVICE"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
         const val ACTION_UPDATE_OUTPUT_PRESET = "com.geozen.live.action.UPDATE_OUTPUT_PRESET"
         const val ACTION_START_RECORD = "com.geozen.live.action.START_RECORD"

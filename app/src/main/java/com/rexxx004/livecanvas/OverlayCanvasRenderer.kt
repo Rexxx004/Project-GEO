@@ -3,6 +3,9 @@ package com.geozen.live
 import android.content.Context
 import android.graphics.Color
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -158,13 +161,7 @@ internal class OverlayCanvasRenderer(
             val layer = layers.optJSONObject(index) ?: continue
             val type = layer.optString("type", "Text")
             val isCaptureSource = type == "Screen Capture" || type == "Game Capture"
-            if (isCaptureSource) {
-                captureSourceDeclared = true
-                // When RootEncoder ScreenSource renders the display underneath, skip the
-                // nested TextureView/VirtualDisplay so we never create a second VirtualDisplay
-                // or cover the hardware video frame with a black surface.
-                if (externalScreenCapture) continue
-            }
+            if (isCaptureSource) captureSourceDeclared = true
             if (!layer.optBoolean("visible", true)) continue
             if (isCaptureSource && captureSourceAdded) continue
             if (isCaptureSource) captureSourceAdded = true
@@ -181,7 +178,9 @@ internal class OverlayCanvasRenderer(
             val left = (outputWidth * x).roundToInt().coerceIn(0, (outputWidth - displayWidth).coerceAtLeast(0))
             val top = (outputHeight * y).roundToInt().coerceIn(0, (outputHeight - displayHeight).coerceAtLeast(0))
 
-            val view = if (isCaptureSource) createScreenCaptureView() else createLayerView(layer, type)
+            val view = if (isCaptureSource) {
+                if (externalScreenCapture) createCaptureFrameDecoration(layer) else createScreenCaptureView()
+            } else createLayerView(layer, type)
             view ?: continue
             view.alpha = layer.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
             view.rotation = layer.optDouble("rotation", 0.0).toFloat()
@@ -205,6 +204,35 @@ internal class OverlayCanvasRenderer(
         configuredCaptureView = capture
         screenCaptureViews.add(capture)
         return capture
+    }
+
+    /**
+     * The game pixels are already composited by ScreenCaptureFrameFilterRender.
+     * This transparent view only draws the capture frame's configured border,
+     * so it cannot cover the screen image.
+     */
+    private fun createCaptureFrameDecoration(layer: JSONObject): View {
+        val strokeWidth = dp(layer.optDouble("borderWidth", 0.0).toFloat().coerceIn(0f, 16f)).toFloat()
+        val strokeColor = parseColor(layer.optString("borderColor", "#E0B15A"), Color.rgb(224, 177, 90))
+        val radius = dp(layer.optDouble("cornerRadius", 0.0).toFloat().coerceIn(0f, 96f)).toFloat()
+        return object : View(context) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = strokeColor
+                this.strokeWidth = strokeWidth
+            }
+            private val bounds = RectF()
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (strokeWidth <= 0f || width <= 0 || height <= 0) return
+                val inset = strokeWidth / 2f
+                bounds.set(inset, inset, width - inset, height - inset)
+                canvas.drawRoundRect(bounds, radius, radius, paint)
+            }
+        }.apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setWillNotDraw(false)
+        }
     }
 
     internal fun detachCaptureViewForTransfer(): View? {
@@ -363,10 +391,13 @@ internal class OverlayCanvasRenderer(
             setTextColor(parseColor(layer.optString("textColor", "#FFFFFF"), Color.WHITE))
             includeFontPadding = false
             val bold = layer.optBoolean("textBold", false)
-            typeface = Typeface.create(
-                layer.optString("fontFamily", "Default").takeIf { it != "Default" } ?: "sans-serif",
-                if (bold) Typeface.BOLD else Typeface.NORMAL
-            )
+            val family = when (layer.optString("fontFamily", "Default")) {
+                "Sans Serif" -> Typeface.SANS_SERIF
+                "Serif" -> Typeface.SERIF
+                "Monospace" -> Typeface.MONOSPACE
+                else -> Typeface.DEFAULT
+            }
+            typeface = Typeface.create(family, if (bold) Typeface.BOLD else Typeface.NORMAL)
             gravity = when (layer.optString("textAlignment", "Kiri")) {
                 "Tengah" -> Gravity.CENTER
                 "Kanan" -> Gravity.END or Gravity.CENTER_VERTICAL

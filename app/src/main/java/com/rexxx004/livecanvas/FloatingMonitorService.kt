@@ -2040,6 +2040,7 @@ class FloatingMonitorService : Service() {
                 )
             }
         }
+        var userTrackingVolume = false
         val slider = SeekBar(this).apply {
             max = 100
             progress = initialPct
@@ -2051,10 +2052,13 @@ class FloatingMonitorService : Service() {
                     if (fromUser) valueLabel.text = "$title  ·  $progress%"
                     styleMute(progress)
                 }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    userTrackingVolume = true
+                }
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     val level = ((seekBar?.progress ?: 100).coerceIn(0, 100)) / 100f
                     applyAudioLevel(target, preferenceKey, level)
+                    userTrackingVolume = false
                 }
             })
         }
@@ -2079,7 +2083,7 @@ class FloatingMonitorService : Service() {
         styleMute(initialPct)
         audioMixerSync[target] = {
             val current = prefs.getFloat(preferenceKey, defaultLevel).coerceIn(0f, 1f)
-            if (!slider.isPressed) {
+            if (!userTrackingVolume) {
                 val percent = (current * 100f).toInt().coerceIn(0, 100)
                 if (slider.progress != percent) slider.progress = percent
                 valueLabel.text = "$title  ·  $percent%"

@@ -281,7 +281,7 @@ private class Layer(val id: Int, val type: String) {
     var locked by mutableStateOf(false)
 }
 
-private class OverlayPreset(var name: String, var width: Int = 720, var height: Int = 1280) { val layers = mutableStateListOf<Layer>() }
+private class OverlayPreset(var name: String, var width: Int = 1920, var height: Int = 1080) { val layers = mutableStateListOf<Layer>() }
 
 private fun normalizeCapturePresetLandscape(preset: OverlayPreset) {
     val captures = preset.layers.filter { it.type == "Screen Capture" || it.type == "Game Capture" }
@@ -1207,18 +1207,13 @@ private fun GeoApp(
 
     LaunchedEffect(Unit) {
         if (!hadSavedOutputOrientation) {
-            val dimensions = outputFrameDimensions(outputResolution, "Portrait")
-            outputOrientation = "Portrait"
-            outputPreset.width = dimensions.first
-            outputPreset.height = dimensions.second
-            normalizeCapturePresetLandscape(outputPreset)
-            if (activePresetIndex == outputPresetIndex) {
-                w = dimensions.first
-                h = dimensions.second
-            }
+            // Do not rewrite a saved preset's canvas on first launch. Infer the
+            // initial selector from the real canvas dimensions instead.
+            outputOrientation = if (outputPreset.width >= outputPreset.height) "Landscape" else "Portrait"
             setupPrefs.edit()
-                .putString("output_orientation", "Portrait")
+                .putString("output_orientation", outputOrientation)
                 .putString("presets", serializePresets(presets))
+                .putInt("outputPreset", outputPresetIndex)
                 .apply()
         }
     }
@@ -1842,7 +1837,7 @@ private fun GeoApp(
     }
     LaunchedEffect(Unit) {
         val remoteQueuePrefs = context.getSharedPreferences("geozen_remote_queue", android.content.Context.MODE_PRIVATE)
-        var lastSnapshotAt = remoteQueuePrefs.getLong("updated_at", 0L)
+        var lastSnapshotAt = 0L
         while (true) {
             val updatedAt = remoteQueuePrefs.getLong("updated_at", 0L)
             if (updatedAt > lastSnapshotAt) {
@@ -3558,6 +3553,66 @@ private fun OutputAudioMixerCard() {
     var noiseSuppression by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, false)) }
     var micCaptureState by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_STATE, "idle") ?: "idle") }
     var micCaptureMessage by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE, "") ?: "") }
+    val micAudioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    var micInputDevices by remember {
+        mutableStateOf(micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList())
+    }
+    var micInputMenuExpanded by remember { mutableStateOf(false) }
+    var selectedMicDeviceId by remember { mutableIntStateOf(prefs.getInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_ID, -1)) }
+    var selectedMicDeviceType by remember { mutableIntStateOf(prefs.getInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_TYPE, -1)) }
+    var selectedMicDeviceName by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_NAME, "") ?: "") }
+    DisposableEffect(micAudioManager) {
+        val callback = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
+                micInputDevices = micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList()
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
+                micInputDevices = micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList()
+            }
+        }
+        micAudioManager.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose { micAudioManager.unregisterAudioDeviceCallback(callback) }
+    }
+    val selectedMicDevice = micInputDevices.firstOrNull { it.id == selectedMicDeviceId }
+        ?: micInputDevices.firstOrNull {
+            selectedMicDeviceType >= 0 && it.type == selectedMicDeviceType &&
+                it.productName.toString().equals(selectedMicDeviceName, ignoreCase = true)
+        }
+    fun micDeviceLabel(device: android.media.AudioDeviceInfo): String {
+        val kind = when (device.type) {
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Mic internal depan"
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_BACK_MIC -> "Mic internal belakang"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headset kabel"
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "Mic USB"
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Headset Bluetooth"
+            else -> if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                device.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET) "Headset Bluetooth LE" else "Input audio"
+        }
+        val name = device.productName?.toString()?.takeIf { it.isNotBlank() }
+        return if (name == null) kind else "$kind • $name"
+    }
+    fun selectMicInput(device: android.media.AudioDeviceInfo?) {
+        selectedMicDeviceId = device?.id ?: -1
+        selectedMicDeviceType = device?.type ?: -1
+        selectedMicDeviceName = device?.productName?.toString().orEmpty()
+        prefs.edit()
+            .putInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_ID, selectedMicDeviceId)
+            .putInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_TYPE, selectedMicDeviceType)
+            .putString(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_NAME, selectedMicDeviceName)
+            .apply()
+        micInputMenuExpanded = false
+        val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
+        if (status.equals("live", true) || status.equals("connecting", true) || status.equals("recording", true)) {
+            runCatching {
+                context.startService(
+                    Intent(context, LiveBroadcastService::class.java)
+                        .setAction(LiveBroadcastService.ACTION_SET_MIC_DEVICE)
+                )
+            }.onFailure {
+                Toast.makeText(context, "Gagal mengubah input mic: ${it.message ?: "error"}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     fun applyLevel(target: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
@@ -3614,7 +3669,42 @@ private fun OutputAudioMixerCard() {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
-    AudioLevelControl(editorText("Mikrofon"), microphone, { microphone = it }, { applyLevel("microphone", it) }, enabled = true)
+    AudioLevelControl(editorText("Mikrofon LIVE"), microphone, { microphone = it }, { applyLevel("microphone", it) }, enabled = true)
+    Column(Modifier.fillMaxWidth()) {
+        Text(editorText("Input mikrofon LIVE"), color = UiText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        androidx.compose.material3.OutlinedButton(
+            onClick = { micInputMenuExpanded = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                selectedMicDevice?.let(::micDeviceLabel)
+                    ?: if (selectedMicDeviceId >= 0) "Perangkat mic tersimpan tidak terhubung" else "Default / mic internal",
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = micInputMenuExpanded,
+            onDismissRequest = { micInputMenuExpanded = false }
+        ) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Default / mic internal") },
+                onClick = { selectMicInput(null) }
+            )
+            micInputDevices.forEach { device ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(micDeviceLabel(device)) },
+                    onClick = { selectMicInput(device) }
+                )
+            }
+        }
+        Text(
+            editorText("Pilih mic yang dipakai GEOZEN untuk suara LIVE. Audio game tetap ditangkap terpisah; penggunaan mic fisik bersamaan tetap bergantung pada kebijakan audio HP."),
+            color = Muted,
+            fontSize = 9.sp,
+            lineHeight = 12.sp
+        )
+    }
     if (micCaptureMessage.isNotBlank() && micCaptureState != "idle") {
         val statusColor = when (micCaptureState) {
             "silenced" -> Color(0xFFFF8F8F)
@@ -3649,7 +3739,7 @@ private fun OutputAudioMixerCard() {
     EventSetting(
         "Echo cancellation",
         echoCancellation,
-        if (gameMicCompatibility) "Nonaktif otomatis saat Mode kompatibel mic in-game aktif." else "Mengurangi gema mikrofon."
+        if (gameMicCompatibility) "Nonaktif saat kompatibilitas mic game aktif." else "Mengurangi gema mic LIVE; diterapkan saat LIVE berikutnya."
     ) {
         echoCancellation = it
         if (it && gameMicCompatibility) {
@@ -3658,10 +3748,17 @@ private fun OutputAudioMixerCard() {
         }
         prefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
     }
+    Text(
+        editorText("Echo Cancellation dan Noise Suppression memakai efek input Android saat encoder mulai. Perubahan filter berlaku pada sesi LIVE berikutnya."),
+        color = Muted,
+        fontSize = 9.sp,
+        lineHeight = 12.sp,
+        modifier = Modifier.padding(top = 3.dp)
+    )
     EventSetting(
         "Noise suppression",
         noiseSuppression,
-        if (gameMicCompatibility) "Nonaktif otomatis saat Mode kompatibel mic in-game aktif." else "Mengurangi suara latar mikrofon."
+        if (gameMicCompatibility) "Nonaktif saat kompatibilitas mic game aktif." else "Mengurangi suara latar mic LIVE; diterapkan saat LIVE berikutnya."
     ) {
         noiseSuppression = it
         if (it && gameMicCompatibility) {
