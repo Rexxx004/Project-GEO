@@ -324,6 +324,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
             val gameMicCompat = prefs.getBoolean(KEY_GAME_MIC_COMPATIBILITY, true)
             val probeEnabled = prefs.getBoolean(KEY_ENABLE_CONCURRENT_MIC_PROBE, false)
+            if (!probeEnabled) {
+                prefs.edit().remove(KEY_CONCURRENT_MIC_STATUS).remove(KEY_CONCURRENT_MIC_MESSAGE).apply()
+            }
             val ringMixerEnabled = probeEnabled && prefs.getBoolean(KEY_ENABLE_RING_BUFFER_MIXER, false)
             probeRingBuffer = if (probeEnabled || ringMixerEnabled) LiveAudioRingBuffer(AUDIO_SAMPLE_RATE * 2) else null
             probeMixer = probeRingBuffer?.let { LiveAudioMixer(it).apply { setEnabled(ringMixerEnabled) } }
@@ -630,6 +633,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         probeRingBuffer?.clear()
         probeRingBuffer = null
         probeMixer = null
+        prefs.edit().remove(KEY_CONCURRENT_MIC_STATUS).remove(KEY_CONCURRENT_MIC_MESSAGE).apply()
         GeozenMusicPcmBus.clear()
         prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { activeProjection?.stop() }
