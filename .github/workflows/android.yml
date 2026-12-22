@@ -60,6 +60,22 @@ jobs:
           path: ~/.android/debug.keystore
           key: geozen-debug-signing-key-v1
 
+      - name: Sync debug signing key for Gradle
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f "$HOME/.android/debug.keystore" ]; then
+              cp "$HOME/.android/debug.keystore" debug.keystore
+            else
+              mkdir -p "$HOME/.android"
+              keytool -genkeypair -v \
+                -keystore "$HOME/.android/debug.keystore" \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+              cp "$HOME/.android/debug.keystore" debug.keystore
+            fi
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
