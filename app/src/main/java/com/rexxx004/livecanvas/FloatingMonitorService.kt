@@ -123,6 +123,9 @@ class FloatingMonitorService : Service() {
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
     private var likeSummary: String? = null
+    private var lastAggregatedEvent: String? = null
+    private var lastAggregatedEventCount = 1
+    private var lastAggregatedEventAt = 0L
     private val bubbleIdleTask = Runnable {
         val idleAlpha = uiPrefs.getFloat("bubble_idle_alpha", .38f).coerceIn(.15f, 1f)
         bubble?.animate()?.alpha(idleAlpha)?.setDuration(650)?.start()
@@ -508,6 +511,41 @@ class FloatingMonitorService : Service() {
             runCatching { windowManager.removeView(view) }
         }
         eventPopup = null
+    }
+
+    /**
+     * Keeps the feed readable during event bursts. Likes already have a dedicated
+     * aggregate row; repeated non-chat events are folded into one recent row.
+     * When the history is full, low-priority join rows are discarded before comments.
+     */
+    private fun appendEventHistory(message: String, type: String) {
+        val normalizedType = type.lowercase()
+        val canAggregate = normalizedType in setOf("gift", "gift_combo", "follow", "join", "share")
+        val now = System.currentTimeMillis()
+        if (canAggregate && lastAggregatedEvent == message && now - lastAggregatedEventAt <= 3_500L &&
+            eventHistory.isNotEmpty()
+        ) {
+            eventHistory.removeLast()
+            lastAggregatedEventCount += 1
+            eventHistory.addLast("$message · x$lastAggregatedEventCount")
+        } else {
+            lastAggregatedEvent = if (canAggregate) message else null
+            lastAggregatedEventCount = 1
+            eventHistory.addLast(message)
+        }
+        lastAggregatedEventAt = now
+
+        while (eventHistory.size > 50) {
+            val oldestLowPriority = eventHistory.indexOfFirst {
+                it.contains("bergabung", true) || it.contains("joined", true)
+            }
+            if (oldestLowPriority >= 0) {
+                repeat(oldestLowPriority) { eventHistory.addLast(eventHistory.removeFirst()) }
+                eventHistory.removeFirst()
+            } else {
+                eventHistory.removeFirst()
+            }
+        }
     }
 
     private fun formatLiveEvent(eventData: JSONObject): String {
@@ -2458,7 +2496,7 @@ class FloatingMonitorService : Service() {
                         if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
                         likeTotal = maxOf(likeTotal, item.optLong("likeTotal", 0L))
                     } else {
-                        eventHistory.addLast(formatLiveEvent(item))
+                        appendEventHistory(formatLiveEvent(item), item.optString("type", "event"))
                     }
                 }
                 val historicalLikes = if (likeTotal > 0L) likeTotal else topLikers.values.sum()
@@ -2524,9 +2562,8 @@ class FloatingMonitorService : Service() {
                     val aggregate = if (likeTotal > 0L) likeTotal else topLikers.values.sum()
                     likeSummary = "♥ LIKES • ${compactNumber(aggregate)} total"
                 } else {
-                    eventHistory.addLast(latestEvent)
+                    appendEventHistory(latestEvent, type)
                 }
-                while (eventHistory.size > 50) eventHistory.removeFirst()
                 showEventPopup(latestEvent, type)
                 refreshPanel()
             }
