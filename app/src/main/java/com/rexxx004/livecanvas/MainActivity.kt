@@ -11,6 +11,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.EncodeHintType
@@ -3096,6 +3097,23 @@ private fun AppUpdateCard(language: String) {
 @Composable
 private fun FloatingMonitorSettingsCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val avatarUrl = remember {
+        context.getSharedPreferences("geozen_tiktok_auth", android.content.Context.MODE_PRIVATE)
+            .getString("profile_avatar_url", "").orEmpty()
+    }
+    val avatarBitmap by produceState<Bitmap?>(initialValue = null, key1 = avatarUrl) {
+        value = withContext(Dispatchers.IO) {
+            if (!avatarUrl.startsWith("https://")) null else runCatching {
+                val connection = (URL(avatarUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    instanceFollowRedirects = true
+                }
+                try { connection.inputStream.use { BitmapFactory.decodeStream(it) } }
+                finally { connection.disconnect() }
+            }.getOrNull()
+        }
+    }
     val prefs = remember {
         context.getSharedPreferences("geozen_monitor_ui", android.content.Context.MODE_PRIVATE)
             .also(::migrateGeozenMonitorPreferences)
@@ -3130,20 +3148,31 @@ private fun FloatingMonitorSettingsCard() {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size((bubbleSize + 6f).dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size((bubbleSize + 6f).dp).graphicsLayer { alpha = bubbleIdleAlpha },
+                            contentAlignment = Alignment.Center
+                        ) {
                             Box(
                                 Modifier.size((bubbleSize + 6f).dp)
-                                    .graphicsLayer { alpha = bubbleIdleAlpha }
                                     .background(Color(0xFF0E1017), CircleShape)
                                     .border(2.dp, Color(0xFFFE2C55), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Image(
-                                    painter = painterResource(R.mipmap.ic_launcher),
-                                    contentDescription = "LIVE bubble preview",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(bubbleSize.dp).clip(CircleShape)
-                                )
+                                if (avatarBitmap != null) {
+                                    Image(
+                                        bitmap = avatarBitmap!!.asImageBitmap(),
+                                        contentDescription = "Foto profil TikTok untuk LIVE bubble",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(bubbleSize.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    Image(
+                                        painter = painterResource(R.mipmap.ic_launcher),
+                                        contentDescription = "LIVE bubble preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(bubbleSize.dp).clip(CircleShape)
+                                    )
+                                }
                             }
                             Surface(color = Color(0xFFFE2C55), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFF0E1017)), modifier = Modifier.align(Alignment.BottomCenter)) {
                                 Text("LIVE", color = Color.White, fontSize = 6.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
@@ -3728,7 +3757,7 @@ private fun OutputAudioMixerCard() {
             }
         }
         Text(
-            editorText("Pilih mic untuk suara LIVE GEOZEN. Untuk mencoba dua mic terpisah, pilih mic USB/headset di sini dan biarkan game memakai mic yang berbeda. Android/HP tetap dapat membisukan salah satu aplikasi saat keduanya merekam."),
+            editorText("Pilih mic untuk suara LIVE GEOZEN. Untuk mencoba dua mic terpisah, pilih mic USB/headset di sini dan biarkan game memakai mic yang berbeda. Audio game sudah ditangkap langsung; jika mic juga menangkap suara dari speaker HP, suara game/musik bisa terdengar dobel. Gunakan headset. Android/HP tetap dapat membisukan salah satu aplikasi saat keduanya merekam."),
             color = Muted,
             fontSize = 9.sp,
             lineHeight = 12.sp

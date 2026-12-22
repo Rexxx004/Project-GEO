@@ -332,7 +332,7 @@ export default {
     }
     // Android sends listener lifecycle and song-settings requests to the public Cloudflare URL.
     // Forward only these fixed paths to the explicitly configured Altare Node service.
-    const isLiveControlRoute = request.method === "POST" && ["/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect"].includes(url.pathname);
+    const isLiveControlRoute = request.method === "POST" && ["/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect", "/api/live/send-chat"].includes(url.pathname);
     const isSongSettingsRoute = ["GET", "PUT"].includes(request.method) && url.pathname === "/api/song-settings";
     if (isLiveControlRoute || isSongSettingsRoute) {
       const nodeBase = String(env.NODE_CONTROL_URL || "").trim().replace(/\/+$/, "");

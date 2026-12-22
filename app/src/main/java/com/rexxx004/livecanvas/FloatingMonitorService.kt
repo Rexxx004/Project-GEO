@@ -845,34 +845,6 @@ class FloatingMonitorService : Service() {
         })
 
         if (monitorPanelTab == "feed") {
-            // Compact simulation chips row
-            val simulationRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                setPadding(0, 0, 0, dp(5))
-            }
-            fun simulationChip(label: String, message: String, fg: Int, bgAlphaColor: Int) = TextView(this).apply {
-                text = label
-                textSize = 7.5f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(fg)
-                background = roundedBorder(bgAlphaColor, fg and 0x55FFFFFF, 12)
-                setPadding(dp(6), dp(5), dp(6), dp(5))
-                setOnClickListener {
-                    eventHistory.addLast("[SIMULASI] $message")
-                    while (eventHistory.size > 200) eventHistory.removeFirst()
-                    refreshPanel()
-                }
-            }
-            simulationRow.addView(simulationChip("+ Gift", "Penonton mengirim Rose (uji)", Color.rgb(255, 210, 122), Color.argb(46, 255, 193, 7)),
-                LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginEnd = dp(4) })
-            simulationRow.addView(simulationChip("+ Follow", "Penonton baru mengikuti (uji)", emerald, Color.argb(42, 74, 217, 145)),
-                LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
-            simulationRow.addView(simulationChip("+ Like", "Penonton menyukai LIVE (uji)", Color.rgb(255, 118, 152), Color.argb(44, 254, 44, 85)),
-                LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginStart = dp(4) })
-            p.addView(simulationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
             // TikTok LIVE Mobile-style chat bubble stream
             val feed = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1023,37 +995,31 @@ class FloatingMonitorService : Service() {
                 background = null
             }
             composer.addView(input, LinearLayout.LayoutParams(0, dp(34), 1f))
-            composer.addView(TextView(this).apply {
-                text = if (english) "Copy" else "Salin"
-                textSize = 8.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setPadding(dp(9), dp(7), dp(9), dp(7))
-                background = rounded(pillBg, 14)
-                setOnClickListener {
-                    if (input.text.isNotBlank()) copyToClipboard(input.text.toString())
+            fun sendDraft() {
+                val message = input.text.toString().trim()
+                if (message.isBlank()) return
+                sendHostComment(message) { accepted, detail ->
+                    if (accepted) {
+                        eventHistory.addLast("HOST • $message")
+                        while (eventHistory.size > 50) eventHistory.removeFirst()
+                        input.text.clear()
+                        refreshPanel()
+                    }
+                    Toast.makeText(this@FloatingMonitorService, detail, Toast.LENGTH_LONG).show()
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(4)
-            })
+            }
+            input.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEND) { sendDraft(); true } else false
+            }
             composer.addView(TextView(this).apply {
-                text = if (english) "Note" else "Catat"
+                text = if (english) "Send" else "Kirim"
                 textSize = 8.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(14, 16, 23))
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(7), dp(10), dp(7))
                 background = rounded(gold, 14)
-                setOnClickListener {
-                    val note = input.text.toString().trim()
-                    if (note.isNotBlank()) {
-                        eventHistory.addLast("HOST • $note")
-                        while (eventHistory.size > 200) eventHistory.removeFirst()
-                        input.text.clear()
-                        refreshPanel()
-                    }
-                }
+                setOnClickListener { sendDraft() }
             })
             composerInput = input
             p.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -2302,6 +2268,42 @@ class FloatingMonitorService : Service() {
         }
         listenerHeartbeatTask = task
         mainHandler.postDelayed(task, 30_000L)
+    }
+
+    private fun sendHostComment(message: String, onResult: (Boolean, String) -> Unit) {
+        val token = readSessionToken()
+        if (token.isNullOrBlank()) {
+            onResult(false, "Hubungkan akun TikTok terlebih dahulu.")
+            return
+        }
+        val base = resolveBackendControlUrl()
+        if (!base.startsWith("https://")) {
+            onResult(false, "Server GEOZEN belum dikonfigurasi.")
+            return
+        }
+        val body = JSONObject().put("text", message.trim()).toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder().url("$base/api/live/send-chat")
+            .header("Authorization", "Bearer $token").post(body).build()
+        relayClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                mainHandler.post { onResult(false, "Gagal menghubungi server: ${error.message ?: "network error"}") }
+            }
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    val payload = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
+                    val accepted = it.isSuccessful && payload?.optBoolean("accepted", false) == true
+                    val detail = when {
+                        accepted -> "Perintah kirim diterima. Cek chat TikTok untuk memastikan pesan tampil."
+                        payload?.optString("error") == "listener_not_connected" -> "Listener TikTok belum terhubung ke LIVE."
+                        payload?.optString("error") == "chat_rate_limited" -> "Tunggu sebentar sebelum mengirim komentar lagi."
+                        payload?.optString("error") == "tiktok_chat_send_failed" -> "TikTok menolak pengiriman komentar."
+                        else -> "Komentar gagal dikirim (HTTP ${it.code})."
+                    }
+                    mainHandler.post { onResult(accepted, detail) }
+                }
+            }
+        })
     }
 
     private fun sendListenerHeartbeat(token: String) {

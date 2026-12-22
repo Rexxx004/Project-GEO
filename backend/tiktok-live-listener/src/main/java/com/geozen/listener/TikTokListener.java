@@ -50,6 +50,7 @@ public final class TikTokListener {
     volatile String state = "connecting";
     volatile long lastHeartbeatAt = System.currentTimeMillis();
     final AtomicBoolean reconnectScheduled = new AtomicBoolean(false);
+    volatile long lastChatSentAt = 0L;
     ListenerSession(String openId, String username) {
       this.openId = openId;
       this.username = username;
@@ -93,6 +94,7 @@ public final class TikTokListener {
     server.createContext("/internal/connect", exchange -> handleControl(exchange, true));
     server.createContext("/internal/disconnect", exchange -> handleControl(exchange, false));
     server.createContext("/internal/heartbeat", TikTokListener::handleHeartbeat);
+    server.createContext("/internal/send-chat", TikTokListener::handleSendChat);
     server.start();
     System.out.println("GEOZEN Euler listener control API listening on :" + CONTROL_PORT);
   }
@@ -159,6 +161,56 @@ public final class TikTokListener {
     }
     respond(exchange, 200, json("state", "stopped", "connections", ACTIVE.size(),
         "capacity", MAX_ACTIVE_LISTENERS));
+  }
+
+  private static void handleSendChat(HttpExchange exchange) throws IOException {
+    if (!"POST".equals(exchange.getRequestMethod())) {
+      respond(exchange, 405, json("error", "method_not_allowed"));
+      return;
+    }
+    String supplied = exchange.getRequestHeaders().getFirst("Authorization");
+    if (!safeEqual("Bearer " + TOKEN, supplied == null ? "" : supplied)) {
+      respond(exchange, 401, json("error", "unauthorized"));
+      return;
+    }
+    JsonObject body;
+    try {
+      body = JsonParser.parseString(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+    } catch (RuntimeException error) {
+      respond(exchange, 400, json("error", "invalid_body"));
+      return;
+    }
+    String openId = body.has("openId") ? body.get("openId").getAsString() : "";
+    String message = body.has("text") ? body.get("text").getAsString().trim() : "";
+    if (!openId.matches("[A-Za-z0-9_-]{4,128}") || message.isBlank() || message.length() > 300) {
+      respond(exchange, 400, json("error", "invalid_message"));
+      return;
+    }
+    ListenerSession session = ACTIVE.get(openId);
+    if (session == null || session.client == null || !"connected".equals(session.state)) {
+      respond(exchange, 409, json("error", "listener_not_connected"));
+      return;
+    }
+    synchronized (session) {
+      long now = System.currentTimeMillis();
+      if (now - session.lastChatSentAt < 1500L) {
+        respond(exchange, 429, json("error", "chat_rate_limited"));
+        return;
+      }
+      session.lastChatSentAt = now;
+    }
+    try {
+      boolean accepted = session.client.sendChat(message);
+      if (!accepted) {
+        respond(exchange, 502, json("error", "tiktok_chat_send_failed", "accepted", false));
+        return;
+      }
+      respond(exchange, 200, json("ok", true, "accepted", true,
+          "message", "TikTokLiveJava menerima perintah kirim. Pastikan pesan muncul di chat LIVE."));
+    } catch (Throwable error) {
+      respond(exchange, 502, json("error", "tiktok_chat_send_error",
+          "detail", error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
+    }
   }
 
   private static void handleHeartbeat(HttpExchange exchange) throws IOException {

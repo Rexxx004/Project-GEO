@@ -340,6 +340,25 @@ app.post("/api/live/disconnect", async (req, res) => {
     return res.json(result);
   } catch { return res.status(503).json({ error: "listener_backend_unreachable" }); }
 });
+app.post("/api/live/send-chat", async (req, res) => {
+  let session;
+  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "")); }
+  catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (!LISTENER_CONTROL_URL) return res.status(503).json({ error: "listener_control_not_configured" });
+  const message = String(req.body?.text || "").trim();
+  if (!message || message.length > 300) return res.status(400).json({ error: "invalid_message" });
+  if (!activeListeners.has(session.openId)) return res.status(409).json({ error: "listener_not_active" });
+  try {
+    const response = await fetch(LISTENER_CONTROL_URL + "/internal/send-chat", {
+      method: "POST",
+      headers: { authorization: "Bearer " + HOST_TOKEN, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ openId: session.openId, text: message }), signal: AbortSignal.timeout(8000)
+    });
+    const result = await response.json().catch(() => ({}));
+    return res.status(response.status).json(result);
+  } catch { return res.status(503).json({ error: "listener_backend_unreachable" }); }
+});
 app.post("/api/live/heartbeat", async (req, res) => {
   let session;
   try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
