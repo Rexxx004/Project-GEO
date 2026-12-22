@@ -535,9 +535,12 @@ class FloatingMonitorService : Service() {
         }
         lastAggregatedEventAt = now
 
+        trimEventHistory()
+    }
+
+    /** Applies the same comment-first retention policy to live, host, and restored events. */
+    private fun trimEventHistory() {
         while (eventHistory.size > 50) {
-            // Preserve chat first: evict join/system rows, then the oldest non-chat
-            // activity. Only drop a comment when the queue contains comments alone.
             val oldestLowPriority = eventHistory.indexOfFirst {
                 it.contains("bergabung", true) || it.contains("joined", true) ||
                     it.contains("membagikan", true) || it.contains("share", true)
@@ -1046,8 +1049,7 @@ class FloatingMonitorService : Service() {
                 if (message.isBlank()) return
                 sendHostComment(message) { accepted, detail ->
                     if (accepted) {
-                        eventHistory.addLast("HOST • $message")
-                        while (eventHistory.size > 50) eventHistory.removeFirst()
+                        appendEventHistory("HOST • $message", "host")
                         input.text.clear()
                         refreshPanel()
                     }
@@ -2487,7 +2489,11 @@ class FloatingMonitorService : Service() {
             }
             "live_history" -> {
                 val history = packet.optJSONArray("data") ?: return
-                eventHistory.clear(); recentJoiners.clear(); topLikers.clear()
+                eventHistory.clear()
+                lastAggregatedEvent = null
+                lastAggregatedEventCount = 1
+                lastAggregatedEventAt = 0L
+                recentJoiners.clear(); topLikers.clear()
                 likeTotal = 0L
                 likeSummary = null
                 // Backend history is newest-first; append oldest-first for the panel's reverse display.
@@ -2509,7 +2515,7 @@ class FloatingMonitorService : Service() {
                 }
                 val historicalLikes = if (likeTotal > 0L) likeTotal else topLikers.values.sum()
                 likeSummary = if (historicalLikes > 0L) "♥ LIKES • ${compactNumber(historicalLikes)} total" else null
-                while (eventHistory.size > 50) eventHistory.removeFirst()
+                trimEventHistory()
                 latestEvent = eventHistory.lastOrNull() ?: likeSummary ?: "Belum ada event LIVE."
                 refreshPanel()
             }
