@@ -599,13 +599,14 @@ class LiveBroadcastService : Service(), ConnectChecker {
             setMicCaptureState("active", "Mic LIVE aktif.")
             return
         }
-        // Only inspect GEOZEN's own recorder. A game's separate microphone session
-        // can be silenced by Android without meaning that GEOZEN's selected input is.
+        // AudioRecordingConfiguration does not expose a stable client package/UID
+        // on all supported SDK levels. Do not mark LIVE mic muted because an unrelated
+        // game voice-chat capture was silenced; report silenced only when every active
+        // microphone recorder Android reports is silenced.
         val micConfigs = configs.filter {
-            it.clientUid == android.os.Process.myUid() &&
-                it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX
+            it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX
         }
-        val anySilenced = micConfigs.any { it.isClientSilenced }
+        val anySilenced = micConfigs.isNotEmpty() && micConfigs.all { it.isClientSilenced }
         val hasVoiceComm = micConfigs.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
         when {
             anySilenced -> setMicCaptureState(
