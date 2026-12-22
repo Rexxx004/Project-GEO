@@ -34,6 +34,13 @@ import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.utils.CodecUtil
 import com.geozen.live.audio.GeozenMusicPcmBus
+import com.geozen.live.audio.AudioDeviceSelector
+import com.geozen.live.audio.AudioTelemetryLogger
+import com.geozen.live.audio.ConcurrentMicController
+import com.geozen.live.audio.ConcurrentMicStatus
+import com.geozen.live.audio.LiveAudioMixer
+import com.geozen.live.audio.LiveAudioRingBuffer
+import com.pedro.encoder.input.audio.CustomAudioEffect
 
 import androidx.media3.common.Player
 import java.io.File
@@ -102,6 +109,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var currentRecordPath: String? = null
     private var audioManager: AudioManager? = null
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var concurrentMicController: ConcurrentMicController? = null
+    private var probeRingBuffer: LiveAudioRingBuffer? = null
+    private var probeMixer: LiveAudioMixer? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -183,6 +193,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
                         setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
                     }
             }
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_RETRY_MIC_PROBE) {
+            concurrentMicController?.retryNow()
             return START_STICKY
         }
         if (intent?.action == ACTION_SET_MIC_DEVICE) {
@@ -309,6 +323,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             projection = activeProjection
 
             val gameMicCompat = prefs.getBoolean(KEY_GAME_MIC_COMPATIBILITY, true)
+            val probeEnabled = prefs.getBoolean(KEY_ENABLE_CONCURRENT_MIC_PROBE, false)
+            val ringMixerEnabled = probeEnabled && prefs.getBoolean(KEY_ENABLE_RING_BUFFER_MIXER, false)
+            probeRingBuffer = if (probeEnabled || ringMixerEnabled) LiveAudioRingBuffer(AUDIO_SAMPLE_RATE * 2) else null
+            probeMixer = probeRingBuffer?.let { LiveAudioMixer(it).apply { setEnabled(ringMixerEnabled) } }
+            val musicEffect = GeozenMusicPcmBus.rootEncoderEffect()
+            val combinedAudioEffect = object : CustomAudioEffect() {
+                override fun process(pcmBuffer: ByteArray): ByteArray {
+                    val withMusic = musicEffect.process(pcmBuffer)
+                    return probeMixer?.mixStereoPcm16(withMusic) ?: withMusic
+                }
+            }
             val audioSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MixAudioSource(
                     mediaProjection = activeProjection,
@@ -318,7 +343,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 0.8f).coerceIn(0f, 1f)
                     internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 0.8f).coerceIn(0f, 1f)
                     setPreferredDevice(resolvePreferredMicInputDevice())
-                    setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
+                    setAudioEffect(combinedAudioEffect)
                 }
             } else {
                 MicrophoneSource(MediaRecorder.AudioSource.DEFAULT).apply {
@@ -669,6 +694,24 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private fun startMicStateMonitoring() {
         stopMicStateMonitoring()
         val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (prefs.getBoolean(KEY_ENABLE_CONCURRENT_MIC_PROBE, false)) {
+            val telemetry = AudioTelemetryLogger(this, prefs.getBoolean(KEY_ENABLE_TELEMETRY_LOGGER, true))
+            val controller = ConcurrentMicController(this, telemetry, probeRingBuffer) { status, message ->
+                val state = when (status) {
+                    ConcurrentMicStatus.MIXED_ACTIVE -> "concurrent_ok"
+                    ConcurrentMicStatus.SILENCED_BY_SYSTEM -> "muted_by_game"
+                    ConcurrentMicStatus.UNSUPPORTED_ON_DEVICE -> "fallback_only"
+                    ConcurrentMicStatus.PROBING -> "auto_probe"
+                }
+                setMicCaptureState(state, message)
+                if (stream != null) {
+                    val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification())
+                }
+            }
+            concurrentMicController = controller
+            controller.start()
+        }
         audioManager = manager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val callback = object : AudioManager.AudioRecordingCallback() {
@@ -692,6 +735,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
         }
         recordingCallback = null
         audioManager = null
+        concurrentMicController?.stop()
+        concurrentMicController = null
+        probeRingBuffer?.clear()
+        probeRingBuffer = null
+        probeMixer = null
         setMicCaptureState("idle", "")
     }
 
@@ -739,12 +787,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         val savedName = prefs.getString(KEY_MIC_INPUT_DEVICE_NAME, "").orEmpty()
         if (savedId < 0 && savedType < 0) return null
         val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
-        val inputs = manager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-        return inputs.firstOrNull { it.id == savedId && savedId >= 0 }
-            ?: inputs.firstOrNull {
-                savedType >= 0 && it.type == savedType &&
-                    it.productName.toString().equals(savedName, ignoreCase = true)
-            }
+        return AudioDeviceSelector.resolvePreferred(this, savedId, savedType, savedName)
     }
 
     private fun applyPreferredMicInput() {
@@ -798,10 +841,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val micLine = when (prefs.getString(KEY_MIC_CAPTURE_STATE, "").orEmpty()) {
+            "concurrent_ok" -> "Concurrent OK • mic LIVE terdeteksi aktif"
+            "muted_by_game" -> "Muted by Game • Android membatasi input mic"
+            "fallback_only" -> "Fallback Only • probe mic tidak didukung"
+            "auto_probe" -> "Auto-Probe • memeriksa input mic"
+            else -> "GEOZEN sedang menyiapkan output siaran."
+        }
         return builder
             .setSmallIcon(android.R.drawable.presence_video_online)
             .setContentTitle("GEOZEN • Siaran aktif")
-            .setContentText("GEOZEN sedang menyiapkan output siaran.")
+            .setContentText(micLine)
             .setOngoing(true)
             .build()
     }
@@ -876,6 +926,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MIC_INPUT_DEVICE_TYPE = "broadcast_mic_input_device_type"
         const val KEY_MIC_INPUT_DEVICE_NAME = "broadcast_mic_input_device_name"
         const val KEY_MIC_INPUT_STATUS = "broadcast_mic_input_status"
+        const val KEY_ENABLE_CONCURRENT_MIC_PROBE = "broadcast_enable_concurrent_mic_probe"
+        const val KEY_ENABLE_RING_BUFFER_MIXER = "broadcast_enable_ring_buffer_mixer"
+        const val KEY_ENABLE_TELEMETRY_LOGGER = "broadcast_enable_audio_telemetry"
+        const val ACTION_RETRY_MIC_PROBE = "com.geozen.live.action.RETRY_MIC_PROBE"
         const val ACTION_SET_MIC_DEVICE = "com.geozen.live.action.SET_MIC_DEVICE"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
         const val ACTION_UPDATE_OUTPUT_PRESET = "com.geozen.live.action.UPDATE_OUTPUT_PRESET"
