@@ -92,8 +92,13 @@ class ConcurrentMicController(
             }
         }
         callback = listener
-        runCatching { audioManager.registerAudioRecordingCallback(listener, mainHandler) }
-            .onFailure { telemetry.log("CALLBACK_ERROR", it.message ?: "callback registration failed") }
+        runCatching {
+            audioManager.registerAudioRecordingCallback(listener, mainHandler)
+            synchronized(stateLock) {
+                activeConfigs.clear()
+                activeConfigs.addAll(audioManager.activeRecordingConfigurations)
+            }
+        }.onFailure { telemetry.log("CALLBACK_ERROR", it.message ?: "callback registration failed") }
     }
 
     @Volatile private var probeSessionId = -1
@@ -224,6 +229,9 @@ class ConcurrentMicController(
 
     private fun publish(status: ConcurrentMicStatus, message: String) {
         currentStatus = status
+        if (status != ConcurrentMicStatus.PROBING) {
+            cachePrefs.edit().putString(deviceKey, status.name).apply()
+        }
         telemetry.log(status.name, message, source = currentSource)
         mainHandler.post { if (running.get() || status == ConcurrentMicStatus.UNSUPPORTED_ON_DEVICE) onStatus(status, message) }
     }
