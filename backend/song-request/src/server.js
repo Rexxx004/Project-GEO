@@ -342,7 +342,7 @@ app.post("/api/live/disconnect", async (req, res) => {
 });
 app.post("/api/live/send-chat", async (req, res) => {
   let session;
-  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "")); }
+  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
   catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
   if (!session) return res.status(401).json({ error: "unauthorized" });
   if (!LISTENER_CONTROL_URL) return res.status(503).json({ error: "listener_control_not_configured" });
