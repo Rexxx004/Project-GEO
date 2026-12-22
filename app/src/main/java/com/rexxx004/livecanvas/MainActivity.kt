@@ -1701,13 +1701,19 @@ private fun GeoApp(
         val player = ExoPlayer.Builder(context, renderersFactory).build()
         songPlayer = player
         try {
-            player.setAudioAttributes(
-                androidx.media3.common.AudioAttributes.Builder()
-                    .setUsage(androidx.media3.common.C.USAGE_MEDIA)
-                    .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                false
-            )
+            val musicAttributes = androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                .apply {
+                    // The decoded music is already tapped by GeozenMusicPcmBus.
+                    // Do not let playback capture feed the same ExoPlayer signal back
+                    // into MixAudioSource and double it in the LIVE encoder.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        setAllowedCapturePolicy(android.media.AudioAttributes.ALLOW_CAPTURE_BY_NONE)
+                    }
+                }
+                .build()
+            player.setAudioAttributes(musicAttributes, false)
             GeozenMusicAudio.attach(context, player)
             player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -3126,12 +3132,18 @@ private fun FloatingMonitorSettingsCard() {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size((bubbleSize + 6f).dp), contentAlignment = Alignment.Center) {
                             Box(
-                                Modifier.size(bubbleSize.dp)
-                                    .background(Color(0xFF161A24).copy(alpha = bubbleIdleAlpha), RoundedCornerShape(50))
-                                    .border(2.dp, Color(0xFFFE2C55), RoundedCornerShape(50)),
+                                Modifier.size((bubbleSize + 6f).dp)
+                                    .graphicsLayer { alpha = bubbleIdleAlpha }
+                                    .background(Color(0xFF0E1017), CircleShape)
+                                    .border(2.dp, Color(0xFFFE2C55), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.GraphicEq, "Live bubble preview", tint = Accent, modifier = Modifier.size((bubbleSize * .46f).dp))
+                                Image(
+                                    painter = painterResource(R.mipmap.ic_launcher),
+                                    contentDescription = "LIVE bubble preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(bubbleSize.dp).clip(CircleShape)
+                                )
                             }
                             Surface(color = Color(0xFFFE2C55), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFF0E1017)), modifier = Modifier.align(Alignment.BottomCenter)) {
                                 Text("LIVE", color = Color.White, fontSize = 6.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
@@ -3158,9 +3170,9 @@ private fun FloatingMonitorSettingsCard() {
                         color = Color(0xFF161A24).copy(alpha = masterOpacity),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, Color(0xFFFE2C55).copy(alpha = .45f)),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.width((masterWidth / 3f).dp).height((masterHeight / 3f).dp)
                     ) {
-                        Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Surface(color = Color(0xFFFE2C55), shape = RoundedCornerShape(8.dp)) {
                                     Text("● LIVE", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
@@ -3173,14 +3185,14 @@ private fun FloatingMonitorSettingsCard() {
                             }
                             Surface(color = Color(0xFF202532), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Default.Chat, null, tint = Color(0xFF25F4EE), modifier = Modifier.size(masterIconSize.dp))
-                                    Text(editorText("Komentar: Halo, suaranya jelas!", EditorEnglish), color = Color.White, fontSize = masterTextSize.sp, maxLines = 1)
+                                    Icon(Icons.Default.Chat, null, tint = Color(0xFF25F4EE), modifier = Modifier.size((masterIconSize * .72f).dp))
+                                    Text(editorText("Komentar: Halo, suaranya jelas!", EditorEnglish), color = Color.White, fontSize = (masterTextSize * .72f).sp, maxLines = 1)
                                 }
                             }
                             Surface(color = Color(0x38FFC107), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(horizontal = 7.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Default.CardGiftcard, null, tint = Color(0xFFFFD27A), modifier = Modifier.size(masterIconSize.dp))
-                                    Text(editorText("Gift: Rose  •  Follow: @viewer", EditorEnglish), color = Color.White.copy(alpha = .9f), fontSize = masterTextSize.sp, maxLines = 1)
+                                    Icon(Icons.Default.CardGiftcard, null, tint = Color(0xFFFFD27A), modifier = Modifier.size((masterIconSize * .72f).dp))
+                                    Text(editorText("Gift: Rose  •  Follow: @viewer", EditorEnglish), color = Color.White.copy(alpha = .9f), fontSize = (masterTextSize * .72f).sp, maxLines = 1)
                                 }
                             }
                             Text(editorText(if (EditorEnglish) "Max ${maxEvents.toInt()} events • TikTok LIVE dark glass style" else "Maks ${maxEvents.toInt()} event • gaya dark glass", EditorEnglish), color = Muted, fontSize = 8.sp)
@@ -3716,7 +3728,7 @@ private fun OutputAudioMixerCard() {
             }
         }
         Text(
-            editorText("Pilih mic yang dipakai GEOZEN untuk suara LIVE. Audio game tetap ditangkap terpisah; penggunaan mic fisik bersamaan tetap bergantung pada kebijakan audio HP."),
+            editorText("Pilih mic untuk suara LIVE GEOZEN. Untuk mencoba dua mic terpisah, pilih mic USB/headset di sini dan biarkan game memakai mic yang berbeda. Android/HP tetap dapat membisukan salah satu aplikasi saat keduanya merekam."),
             color = Muted,
             fontSize = 9.sp,
             lineHeight = 12.sp
@@ -3743,7 +3755,7 @@ private fun OutputAudioMixerCard() {
     EventSetting(
         "Kompatibel mic in-game",
         gameMicCompatibility,
-        "Memakai AudioSource DEFAULT dan mematikan AEC/NS ganda agar peluang mic berbagi dengan voice chat game lebih besar (berlaku saat mulai LIVE berikutnya; tergantung HP)."
+        "Memakai AudioSource DEFAULT agar GEOZEN lebih kompatibel saat game memakai mic. AEC/NS dinonaktifkan; gunakan headset agar suara speaker tidak tertangkap ulang. Android/HP tetap menentukan apakah dua aplikasi bisa memakai mic bersamaan."
     ) {
         gameMicCompatibility = it
         if (it) {

@@ -700,23 +700,22 @@ class LiveBroadcastService : Service(), ConnectChecker {
             setMicCaptureState("active", "Mic LIVE aktif.")
             return
         }
-        // AudioRecordingConfiguration does not expose a stable client package/UID
-        // on all supported SDK levels. Do not mark LIVE mic muted because an unrelated
-        // game voice-chat capture was silenced; report silenced only when every active
-        // microphone recorder Android reports is silenced.
         val micConfigs = configs.filter {
             it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX
         }
-        val anySilenced = micConfigs.isNotEmpty() && micConfigs.all { it.isClientSilenced }
+        // Android does not expose a public app-UID field for each recording config to
+        // ordinary apps. Report any system-silenced mic client honestly instead of
+        // claiming that GEOZEN itself is the one being silenced.
+        val anySilenced = micConfigs.any { it.isClientSilenced }
         val hasVoiceComm = micConfigs.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
         when {
             anySilenced -> setMicCaptureState(
                 "silenced",
-                "Mic LIVE dibisukan sistem (sedang dipakai game/panggilan)."
+                "Android membisukan salah satu input mic aktif. Periksa mic LIVE dan voice chat game."
             )
             hasVoiceComm && micConfigs.size >= 2 -> setMicCaptureState(
                 "shared",
-                "Mic LIVE aktif berbagi dengan voice chat game."
+                "Beberapa aplikasi sedang berbagi input mic; hasilnya bergantung pada kebijakan audio perangkat."
             )
             micConfigs.isNotEmpty() -> setMicCaptureState(
                 "active",

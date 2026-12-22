@@ -122,6 +122,7 @@ class FloatingMonitorService : Service() {
     private var feedScrollView: ScrollView? = null
     private var backendListenerState = "unknown"
     private val eventHistory = ArrayDeque<String>()
+    private var likeSummary: String? = null
     private val bubbleIdleTask = Runnable {
         val idleAlpha = uiPrefs.getFloat("bubble_idle_alpha", .38f).coerceIn(.15f, 1f)
         bubble?.animate()?.alpha(idleAlpha)?.setDuration(650)?.start()
@@ -499,6 +500,16 @@ class FloatingMonitorService : Service() {
         showBubbleAgain()
     }
 
+    private fun dismissEventPopup() {
+        popupDismissTask?.let(mainHandler::removeCallbacks)
+        popupDismissTask = null
+        eventPopup?.let { view ->
+            view.animate().cancel()
+            runCatching { windowManager.removeView(view) }
+        }
+        eventPopup = null
+    }
+
     private fun formatLiveEvent(eventData: JSONObject): String {
         val type = eventData.optString("type", "event")
         val name = eventData.optString("nickname", eventData.optString("username", "Penonton"))
@@ -542,6 +553,7 @@ class FloatingMonitorService : Service() {
         if (expanded) {
             hidePanel()
         } else {
+            dismissEventPopup()
             hideBubble()
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -813,21 +825,21 @@ class FloatingMonitorService : Service() {
         }
         fun modeButton(label: String, selected: Boolean, target: String) = TextView(this).apply {
             text = label
-            textSize = 9f
+            textSize = 8.5f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(if (selected) Color.rgb(14, 16, 23) else muted)
             background = if (selected) rounded(Color.WHITE, 11) else null
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(6), dp(4), dp(6), dp(4))
             setOnClickListener {
                 monitorPanelTab = target
                 refreshPanel()
             }
         }
         modeTrack.addView(modeButton(if (english) "Chat & Events" else "Chat & Event", monitorPanelTab == "feed", "feed"),
-            LinearLayout.LayoutParams(0, dp(29), 1f))
-        modeTrack.addView(modeButton(if (english) "Quick Controls" else "Kontrol Cepat", monitorPanelTab == "controls", "controls"),
-            LinearLayout.LayoutParams(0, dp(29), 1f))
+            LinearLayout.LayoutParams(0, dp(25), 1f))
+        modeTrack.addView(modeButton(if (english) "Audio & Music" else "Audio & Musik", monitorPanelTab == "controls", "controls"),
+            LinearLayout.LayoutParams(0, dp(25), 1f))
         p.addView(modeTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(6)
         })
@@ -841,7 +853,7 @@ class FloatingMonitorService : Service() {
             }
             fun simulationChip(label: String, message: String, fg: Int, bgAlphaColor: Int) = TextView(this).apply {
                 text = label
-                textSize = 8.5f
+                textSize = 7.5f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(fg)
@@ -854,11 +866,11 @@ class FloatingMonitorService : Service() {
                 }
             }
             simulationRow.addView(simulationChip("+ Gift", "Penonton mengirim Rose (uji)", Color.rgb(255, 210, 122), Color.argb(46, 255, 193, 7)),
-                LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginEnd = dp(4) })
+                LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginEnd = dp(4) })
             simulationRow.addView(simulationChip("+ Follow", "Penonton baru mengikuti (uji)", emerald, Color.argb(42, 74, 217, 145)),
-                LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+                LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
             simulationRow.addView(simulationChip("+ Like", "Penonton menyukai LIVE (uji)", Color.rgb(255, 118, 152), Color.argb(44, 254, 44, 85)),
-                LinearLayout.LayoutParams(0, dp(28), 1f).apply { marginStart = dp(4) })
+                LinearLayout.LayoutParams(0, dp(23), 1f).apply { marginStart = dp(4) })
             p.addView(simulationRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
             // TikTok LIVE Mobile-style chat bubble stream
@@ -866,7 +878,11 @@ class FloatingMonitorService : Service() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(2), dp(2), dp(4))
             }
-            val visibleEvents = eventHistory.toList().asReversed().take(uiPrefs.getInt("master_max_events", 25).coerceIn(5, 25))
+            val maxVisibleEvents = uiPrefs.getInt("master_max_events", 25).coerceIn(5, 25)
+            val visibleEvents = eventHistory.toList().asReversed()
+                .take((maxVisibleEvents - if (likeSummary != null) 1 else 0).coerceAtLeast(0))
+                .toMutableList()
+            likeSummary?.let { visibleEvents.add(it) }
             if (visibleEvents.isEmpty()) {
                 feed.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -2424,7 +2440,10 @@ class FloatingMonitorService : Service() {
             "live_history" -> {
                 val history = packet.optJSONArray("data") ?: return
                 eventHistory.clear(); recentJoiners.clear(); topLikers.clear()
-                for (index in 0 until history.length()) {
+                likeTotal = 0L
+                likeSummary = null
+                // Backend history is newest-first; append oldest-first for the panel's reverse display.
+                for (index in history.length() - 1 downTo 0) {
                     val item = history.optJSONObject(index) ?: continue
                     if (item.optString("type") == "viewer") continue
                     if (item.optString("type") == "join") {
@@ -2433,13 +2452,17 @@ class FloatingMonitorService : Service() {
                     }
                     if (item.optString("type") == "like") {
                         val user = item.optString("nickname", item.optString("username", "Penonton"))
-                        val count = item.optLong("likeCount", 0L)
+                        val count = item.optLong("likeCount", 0L).coerceAtLeast(0L)
                         if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
+                        likeTotal = maxOf(likeTotal, item.optLong("likeTotal", 0L))
+                    } else {
+                        eventHistory.addLast(formatLiveEvent(item))
                     }
-                    eventHistory.addLast(formatLiveEvent(item))
                 }
+                val historicalLikes = if (likeTotal > 0L) likeTotal else topLikers.values.sum()
+                likeSummary = if (historicalLikes > 0L) "♥ LIKES • ${compactNumber(historicalLikes)} total" else null
                 while (eventHistory.size > 50) eventHistory.removeFirst()
-                latestEvent = eventHistory.lastOrNull() ?: "Belum ada event LIVE."
+                latestEvent = eventHistory.lastOrNull() ?: likeSummary ?: "Belum ada event LIVE."
                 refreshPanel()
             }
             "song_request_accepted" -> {
@@ -2483,8 +2506,10 @@ class FloatingMonitorService : Service() {
                 }
                 if (type == "like") {
                     val user = data.optString("nickname", data.optString("username", "Penonton"))
-                    val count = data.optLong("likeCount", 0L)
+                    val count = data.optLong("likeCount", 0L).coerceAtLeast(0L)
                     if (count > 0L) topLikers[user] = (topLikers[user] ?: 0L) + count
+                    likeTotal = if (!data.isNull("likeTotal")) data.optLong("likeTotal", likeTotal)
+                        else likeTotal + count
                 }
                 latestEvent = formatLiveEvent(data)
                 getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE).edit()
@@ -2493,7 +2518,12 @@ class FloatingMonitorService : Service() {
                     .putString("latest_event_payload", data.toString())
                     .putLong("updated_at", System.currentTimeMillis())
                     .apply()
-                eventHistory.addLast(latestEvent)
+                if (type == "like") {
+                    val aggregate = if (likeTotal > 0L) likeTotal else topLikers.values.sum()
+                    likeSummary = "♥ LIKES • ${compactNumber(aggregate)} total"
+                } else {
+                    eventHistory.addLast(latestEvent)
+                }
                 while (eventHistory.size > 50) eventHistory.removeFirst()
                 showEventPopup(latestEvent, type)
                 refreshPanel()
@@ -2511,6 +2541,8 @@ class FloatingMonitorService : Service() {
                         if (name.isNotBlank() && count > 0L) topLikers[name] = count
                     }
                 }
+                val aggregateLikes = if (likeTotal > 0L) likeTotal else topLikers.values.sum()
+                likeSummary = if (aggregateLikes > 0L) "♥ LIKES • ${compactNumber(aggregateLikes)} total" else null
                 val listenerState = data.optString("listener", "")
                 if (listenerState.isNotBlank()) {
                     backendListenerState = listenerState
@@ -2535,6 +2567,7 @@ class FloatingMonitorService : Service() {
      * is collapsed. This is intentionally independent from the broadcast state.
      */
     private fun showEventPopup(message: String, eventType: String) {
+        if (expanded || panelAttached || !bubbleAttached) return
         if (!uiPrefs.getBoolean("popup_enabled", true)) return
         val categoryEnabled = when (eventType.lowercase()) {
             "comment" -> uiPrefs.getBoolean("popup_comment_enabled", true)
@@ -2600,14 +2633,13 @@ class FloatingMonitorService : Service() {
                 setStroke(dp(1), accentBorder)
             }
             current.animate().cancel()
-            current.alpha = 1f
-            current.translationX = 0f
-            current.scaleX = 1f
-            current.scaleY = 1f
-            current.animate().scaleX(1.025f).scaleY(1.025f).setDuration(80)
-                .withEndAction { current.animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
+            current.alpha = 0f
+            current.translationX = dp(10).toFloat()
+            current.scaleX = 0.985f
+            current.scaleY = 0.985f
         }
-        eventPopup?.animate()?.alpha(popupOpacity)?.translationX(0f)?.setDuration(220)
+        eventPopup?.animate()?.alpha(popupOpacity)?.translationX(0f)
+            ?.scaleX(1f)?.scaleY(1f)?.setDuration(190)
             ?.setInterpolator(android.view.animation.DecelerateInterpolator())?.start()
         popupDismissTask?.let(mainHandler::removeCallbacks)
         popupDismissTask = Runnable {
