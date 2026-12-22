@@ -484,12 +484,13 @@ async function processNativeComment(openId, data) {
   if (action === "help") { emit("song_command_result", { requester, command: action, message: "!play judul • !queue • !np • !skip • !pause • !resume • !vol 0-100 • !clear", state: snapshot(openId) }); return; }
   if (!privileged) { emit("song_request_rejected", { requester, query: message, reason: "Command kontrol hanya untuk host atau moderator yang terdaftar." }); return; }
   if (["skip", "next"].includes(action)) {
-    state.current = state.queue.shift() || null; broadcast(openId);
-    emit("song_control", { action: "skip", requester, state: snapshot(openId) }); return;
+    // queue_update is authoritative for remote playback; do not also send a
+    // local skip command or Android can advance twice from the same request.
+    state.current = state.queue.shift() || null; broadcast(openId); return;
   }
   if (action === "clear") {
-    state.current = null; state.queue = []; broadcast(openId);
-    emit("song_control", { action: "clear", requester, state: snapshot(openId) }); return;
+    // The empty queue_update stops remote playback on Android.
+    state.current = null; state.queue = []; broadcast(openId); return;
   }
   if (action === "pause" || action === "resume") { emit("song_control", { action, requester }); return; }
   if (["vol", "volume"].includes(action)) {

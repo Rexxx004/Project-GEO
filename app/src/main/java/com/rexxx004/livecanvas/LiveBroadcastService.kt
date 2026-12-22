@@ -598,7 +598,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         // Only inspect GEOZEN's own recorder. A game's separate microphone session
         // can be silenced by Android without meaning that GEOZEN's selected input is.
         val micConfigs = configs.filter {
-            it.clientPackageName == packageName &&
+            it.clientUid == android.os.Process.myUid() &&
                 it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX
         }
         val anySilenced = micConfigs.any { it.isClientSilenced }

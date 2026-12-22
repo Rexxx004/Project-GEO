@@ -3580,8 +3580,7 @@ private fun OutputAudioMixerCard() {
         }
     fun micDeviceLabel(device: android.media.AudioDeviceInfo): String {
         val kind = when (device.type) {
-            android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Mic internal depan"
-            android.media.AudioDeviceInfo.TYPE_BUILTIN_BACK_MIC -> "Mic internal belakang"
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Mic internal"
             android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headset kabel"
             android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "Mic USB"
             android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Headset Bluetooth"
