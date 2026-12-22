@@ -3636,6 +3636,14 @@ private fun OutputAudioMixerCard() {
         "Memakai AudioSource DEFAULT dan mematikan AEC/NS ganda agar peluang mic berbagi dengan voice chat game lebih besar (berlaku saat mulai LIVE berikutnya; tergantung HP)."
     ) {
         gameMicCompatibility = it
+        if (it) {
+            echoCancellation = false
+            noiseSuppression = false
+            prefs.edit()
+                .putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, false)
+                .putBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, false)
+                .apply()
+        }
         prefs.edit().putBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, it).apply()
     }
     EventSetting(
@@ -3644,6 +3652,10 @@ private fun OutputAudioMixerCard() {
         if (gameMicCompatibility) "Nonaktif otomatis saat Mode kompatibel mic in-game aktif." else "Mengurangi gema mikrofon."
     ) {
         echoCancellation = it
+        if (it && gameMicCompatibility) {
+            gameMicCompatibility = false
+            prefs.edit().putBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, false).apply()
+        }
         prefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
     }
     EventSetting(
@@ -3652,6 +3664,10 @@ private fun OutputAudioMixerCard() {
         if (gameMicCompatibility) "Nonaktif otomatis saat Mode kompatibel mic in-game aktif." else "Mengurangi suara latar mikrofon."
     ) {
         noiseSuppression = it
+        if (it && gameMicCompatibility) {
+            gameMicCompatibility = false
+            prefs.edit().putBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, false).apply()
+        }
         prefs.edit().putBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, it).apply()
     }
 }
@@ -3664,15 +3680,20 @@ private fun AudioLevelControl(
     onCommit: (Float) -> Unit,
     enabled: Boolean
 ) {
+    var pendingLevel by remember { mutableFloatStateOf(level.coerceIn(0f, 1f)) }
+    LaunchedEffect(level) { pendingLevel = level.coerceIn(0f, 1f) }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(editorText(label), color = UiText, fontSize = 10.sp, modifier = Modifier.weight(1f))
-            Text("${(level * 100).toInt()}%", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("${(pendingLevel * 100).toInt()}%", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Slider(
-            value = level.coerceIn(0f, 1f),
-            onValueChange = onPreview,
-            onValueChangeFinished = { onCommit(level.coerceIn(0f, 1f)) },
+            value = pendingLevel,
+            onValueChange = {
+                pendingLevel = it.coerceIn(0f, 1f)
+                onPreview(pendingLevel)
+            },
+            onValueChangeFinished = { onCommit(pendingLevel) },
             valueRange = 0f..1f,
             enabled = enabled
         )
