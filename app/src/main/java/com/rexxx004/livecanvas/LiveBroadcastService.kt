@@ -706,7 +706,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     ConcurrentMicStatus.UNSUPPORTED_ON_DEVICE -> "fallback_only"
                     ConcurrentMicStatus.PROBING -> "auto_probe"
                 }
-                setMicCaptureState(state, message)
+                setConcurrentMicState(state, message)
                 if (stream != null) {
                     val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     notificationManager.notify(NOTIFICATION_ID, buildNotification())
@@ -780,6 +780,13 @@ class LiveBroadcastService : Service(), ConnectChecker {
             .apply()
     }
 
+    private fun setConcurrentMicState(state: String, message: String) {
+        prefs.edit()
+            .putString(KEY_CONCURRENT_MIC_STATUS, state)
+            .putString(KEY_CONCURRENT_MIC_MESSAGE, message)
+            .apply()
+    }
+
     private fun resolvePreferredMicInputDevice(): AudioDeviceInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         val savedId = prefs.getInt(KEY_MIC_INPUT_DEVICE_ID, -1)
@@ -841,7 +848,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        val micLine = when (prefs.getString(KEY_MIC_CAPTURE_STATE, "").orEmpty()) {
+        val micLine = when (prefs.getString(KEY_CONCURRENT_MIC_STATUS, "").orEmpty()) {
             "concurrent_ok" -> "Concurrent OK • mic LIVE terdeteksi aktif"
             "muted_by_game" -> "Muted by Game • Android membatasi input mic"
             "fallback_only" -> "Fallback Only • probe mic tidak didukung"
@@ -929,6 +936,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_ENABLE_CONCURRENT_MIC_PROBE = "broadcast_enable_concurrent_mic_probe"
         const val KEY_ENABLE_RING_BUFFER_MIXER = "broadcast_enable_ring_buffer_mixer"
         const val KEY_ENABLE_TELEMETRY_LOGGER = "broadcast_enable_audio_telemetry"
+        const val KEY_CONCURRENT_MIC_STATUS = "broadcast_concurrent_mic_status"
+        const val KEY_CONCURRENT_MIC_MESSAGE = "broadcast_concurrent_mic_message"
         const val ACTION_RETRY_MIC_PROBE = "com.geozen.live.action.RETRY_MIC_PROBE"
         const val ACTION_SET_MIC_DEVICE = "com.geozen.live.action.SET_MIC_DEVICE"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
