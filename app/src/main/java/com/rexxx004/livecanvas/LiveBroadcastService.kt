@@ -290,6 +290,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 }
             } else {
                 MicrophoneSource(MediaRecorder.AudioSource.DEFAULT).apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        setPreferredDevice(resolvePreferredMicInputDevice())
+                    }
                     setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
                 }
             }
@@ -541,6 +544,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         stream = null
         overlayCanvas = null
         overlayFilter = null
+        captureFrameFilter = null
         outputPresetJson = ""
         outputVideoWidth = DEFAULT_WIDTH
         outputVideoHeight = DEFAULT_HEIGHT

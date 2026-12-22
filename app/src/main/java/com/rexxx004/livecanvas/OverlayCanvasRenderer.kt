@@ -18,6 +18,7 @@ import android.view.animation.LinearInterpolator
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
@@ -387,7 +388,7 @@ internal class OverlayCanvasRenderer(
         TextView(context).apply {
             text = value
             val baseSize = layer.optDouble("textSize", 18.0).toFloat().coerceIn(8f, 96f)
-            textSize = baseSize
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(baseSize))
             setTextColor(parseColor(layer.optString("textColor", "#FFFFFF"), Color.WHITE))
             includeFontPadding = false
             val bold = layer.optBoolean("textBold", false)
@@ -501,7 +502,7 @@ internal class OverlayCanvasRenderer(
     private fun placeholder(label: String): TextView =
         TextView(context).apply {
             text = label
-            textSize = 10f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(10f))
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
@@ -566,7 +567,7 @@ internal class OverlayCanvasRenderer(
         val container = FrameLayout(context).apply {
             clipChildren = true
             clipToPadding = false
-            background = MusicWidgetStyleDrawable(style, accent, bgOpacity, radiusPx, resources.displayMetrics.density)
+            background = MusicWidgetStyleDrawable(style, accent, bgOpacity, radiusPx, canvasScale)
         }
 
         // Cover Only full-bleed layout
@@ -633,7 +634,7 @@ internal class OverlayCanvasRenderer(
             }
             val badgeCircle = TextView(context).apply {
                 text = "♪"
-                textSize = 13f
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(13f))
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(14, 16, 23))
                 typeface = Typeface.DEFAULT_BOLD
@@ -644,7 +645,7 @@ internal class OverlayCanvasRenderer(
             }
             row.addView(badgeCircle, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
             val stripLabel = TextView(context).apply {
-                textSize = 11f
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(11f))
                 setTextColor(Color.WHITE)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 maxLines = 1
@@ -766,7 +767,7 @@ internal class OverlayCanvasRenderer(
             }
         }
         val header = TextView(context).apply {
-            textSize = if (compact) 7f else 8f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(if (compact) 7f else 8f))
             includeFontPadding = false
             letterSpacing = 0.08f
             typeface = Typeface.create(
@@ -786,7 +787,7 @@ internal class OverlayCanvasRenderer(
         badgeRow.addView(header)
 
         fun textLine(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
-            textSize = size
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(size))
             includeFontPadding = false
             setTextColor(color)
             maxLines = 1
@@ -829,13 +830,13 @@ internal class OverlayCanvasRenderer(
             visibility = View.GONE
         }
         val elapsedLabel = TextView(context).apply {
-            textSize = 7.5f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(7.5f))
             typeface = Typeface.MONOSPACE
             setTextColor(applyMusicAlpha(Color.WHITE, 0.65f))
             includeFontPadding = false
         }
         val durationLabel = TextView(context).apply {
-            textSize = 7.5f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(7.5f))
             typeface = Typeface.MONOSPACE
             setTextColor(applyMusicAlpha(Color.WHITE, 0.65f))
             includeFontPadding = false
@@ -1235,8 +1236,13 @@ internal class OverlayCanvasRenderer(
     private fun parseColor(value: String, fallback: Int): Int =
         runCatching { Color.parseColor(value) }.getOrDefault(fallback)
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
+    // Overlay editor uses a 360 dp reference canvas. The output renderer is
+    // measured in encoded pixels, so dp/sp-based styling follows the actual canvas.
+    private val canvasScale: Float
+        get() = outputWidth.coerceAtLeast(1).toFloat() / 360f
+    private fun canvasTextSize(value: Float): Float = value * canvasScale
+    private fun dp(value: Int): Int = (value * canvasScale).roundToInt()
+    private fun dp(value: Float): Int = (value * canvasScale).roundToInt()
 }
 
 

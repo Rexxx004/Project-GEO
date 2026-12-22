@@ -132,7 +132,11 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
       packet.body.data.reason.includes("host atau moderator")));
     assert.ok(commandPackets.some(packet => packet.body.event === "song_command_result" &&
       packet.body.data.command === "queue"));
-    assert.ok(commandPackets.some(packet => packet.body.event === "song_control" &&
+    // Skip changes the authoritative backend queue. A second local skip event
+    // would advance Android twice after it receives the queue_update snapshot.
+    assert.ok(relayPackets.some(packet => packet.path === "/v1/internal/live/event" &&
+      packet.body.event === "queue_update" && packet.body.openId === "open-id-one"));
+    assert.ok(!commandPackets.some(packet => packet.body.event === "song_control" &&
       packet.body.data.action === "skip"));
 
     // TikTok LIVE ending can close a JVM listener before the next heartbeat arrives.

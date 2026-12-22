@@ -3553,6 +3553,7 @@ private fun OutputAudioMixerCard() {
     var noiseSuppression by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, false)) }
     var micCaptureState by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_STATE, "idle") ?: "idle") }
     var micCaptureMessage by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE, "") ?: "") }
+    var micInputStatus by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_INPUT_STATUS, "") ?: "") }
     val micAudioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var micInputDevices by remember {
         mutableStateOf(micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList())
@@ -3594,6 +3595,7 @@ private fun OutputAudioMixerCard() {
         selectedMicDeviceId = device?.id ?: -1
         selectedMicDeviceType = device?.type ?: -1
         selectedMicDeviceName = device?.productName?.toString().orEmpty()
+        micInputStatus = if (device == null) "Menggunakan rute mic default Android." else "Input tersimpan: ${micDeviceLabel(device)}."
         prefs.edit()
             .putInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_ID, selectedMicDeviceId)
             .putInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_TYPE, selectedMicDeviceType)
@@ -3661,6 +3663,7 @@ private fun OutputAudioMixerCard() {
                 LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY -> gameMicCompatibility = prefs.getBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, true)
                 LiveBroadcastService.KEY_MIC_CAPTURE_STATE -> micCaptureState = prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_STATE, "idle") ?: "idle"
                 LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE -> micCaptureMessage = prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE, "") ?: ""
+                LiveBroadcastService.KEY_MIC_INPUT_STATUS -> micInputStatus = prefs.getString(LiveBroadcastService.KEY_MIC_INPUT_STATUS, "") ?: ""
             }
             localMusic = GeozenMusicAudio.currentLevel(context)
         }
@@ -3703,6 +3706,9 @@ private fun OutputAudioMixerCard() {
             fontSize = 9.sp,
             lineHeight = 12.sp
         )
+        if (micInputStatus.isNotBlank()) {
+            Text(editorText(micInputStatus), color = Accent, fontSize = 9.sp, lineHeight = 12.sp)
+        }
     }
     if (micCaptureMessage.isNotBlank() && micCaptureState != "idle") {
         val statusColor = when (micCaptureState) {
