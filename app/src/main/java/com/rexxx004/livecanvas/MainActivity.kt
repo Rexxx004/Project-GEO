@@ -3147,6 +3147,24 @@ private fun FloatingMonitorSettingsCard() {
                             Text("● LIVE", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
                         }
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Surface(color = Color(0xFF202532), shape = RoundedCornerShape(8.dp)) {
+                            Text("● LIVE", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                        }
+                        Surface(color = Color(0xFF202532), shape = RoundedCornerShape(8.dp)) {
+                            Text("👁 128  ♥ 2.4K", color = Color.White, fontSize = 7.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("⛶  ⚙  ×", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("● Relay terhubung  ·  🎁 12", color = Color(0xFF4AD991), fontSize = 7.sp, modifier = Modifier.weight(1f))
+                        Text("Ⅱ   STOP", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth().background(Color(0xFF202532), RoundedCornerShape(8.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Chat & Event", color = Color(0xFF0E1017), fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).background(Color.White, RoundedCornerShape(6.dp)).padding(vertical = 4.dp), textAlign = TextAlign.Center)
+                        Text("Audio & Musik", color = Muted, fontSize = 7.sp, modifier = Modifier.weight(1f).padding(vertical = 4.dp), textAlign = TextAlign.Center)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size((bubbleSize + 6f).dp).graphicsLayer { alpha = bubbleIdleAlpha },
