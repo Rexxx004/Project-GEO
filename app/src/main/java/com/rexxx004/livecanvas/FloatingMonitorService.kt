@@ -29,6 +29,7 @@ import android.graphics.PixelFormat
 import android.os.IBinder
 import android.os.Build
 import android.view.Gravity
+import com.geozen.live.audio.GeozenMusicPcmBus
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -1107,6 +1108,7 @@ class FloatingMonitorService : Service() {
                 background = roundedBorder(cardBg, hairline, 14)
             }
             addAudioControl(mixerCard, if (english) "Microphone" else "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addMicStatusLine(mixerCard, "quick_mic_status", english)
             addAudioControl(mixerCard, if (english) "Game / internal audio" else "Audio game / internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
             addAudioControl(mixerCard, if (english) "LIVE music" else "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
             controlsBody.addView(mixerCard, LinearLayout.LayoutParams(
@@ -1630,12 +1632,13 @@ class FloatingMonitorService : Service() {
                 background = roundedBorder(Color.argb(228, 22, 26, 36), Color.argb(34, 255, 255, 255), 14)
             }
             addAudioControl(card, "Mikrofon", "microphone", LiveBroadcastService.KEY_MIC_VOLUME)
+            addMicStatusLine(card, "subpage_mic_status", english = false)
             addAudioControl(card, "Game / Audio internal", "game", LiveBroadcastService.KEY_GAME_VOLUME)
             addAudioControl(card, "Musik LIVE", "music_live", LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME)
             addAudioControl(card, "Musik monitor / headphone", "music_monitor", LiveBroadcastService.KEY_MUSIC_VOLUME)
             body.addView(card, matchWrap())
             body.addView(TextView(this).apply {
-                text = "Mixer monitor dan tab Pengaturan memakai preferensi yang sama. Musik LIVE mengatur level ke siaran; musik monitor mengatur volume lokal."
+                text = "Mixer monitor dan tab Pengaturan memakai preferensi yang sama. Status mic di atas memberi tahu jika sistem Android membisukan mic saat voice chat game aktif."
                 textSize = 9.5f; setTextColor(Color.rgb(152, 162, 179)); setPadding(dp(4), dp(6), dp(4), 0)
             })
             val sync = object : Runnable {
@@ -2089,6 +2092,38 @@ class FloatingMonitorService : Service() {
         parent.addView(row)
     }
 
+    private fun addMicStatusLine(parent: LinearLayout, syncKey: String, english: Boolean) {
+        val statusView = TextView(this).apply {
+            textSize = 9.5f
+            setPadding(dp(2), 0, dp(2), dp(4))
+            visibility = View.GONE
+        }
+        val refresh = {
+            val state = prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_STATE, "idle") ?: "idle"
+            val message = prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE, "") ?: ""
+            if (state == "idle" || message.isBlank()) {
+                statusView.visibility = View.GONE
+            } else {
+                statusView.visibility = View.VISIBLE
+                statusView.text = when (state) {
+                    "silenced" -> if (english) "Mic muted by Android (in-game voice/call active)" else message
+                    "shared" -> if (english) "Mic active (shared with game voice chat)" else message
+                    else -> if (english) "LIVE mic active" else message
+                }
+                statusView.setTextColor(
+                    when (state) {
+                        "silenced" -> Color.rgb(255, 143, 143)
+                        "shared" -> Color.rgb(123, 224, 173)
+                        else -> Color.rgb(168, 179, 198)
+                    }
+                )
+            }
+        }
+        audioMixerSync[syncKey] = refresh
+        refresh()
+        parent.addView(statusView, matchWrap())
+    }
+
     private fun applyAudioLevel(target: String, preferenceKey: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
         prefs.edit().putFloat(preferenceKey, safeLevel).apply()
@@ -2096,8 +2131,12 @@ class FloatingMonitorService : Service() {
             GeozenMusicAudio.setLevel(this, safeLevel)
             return
         }
+        if (target == "music_live") {
+            GeozenMusicPcmBus.setLiveGain(safeLevel)
+            GeozenMusicPcmBus.setLiveMuted(safeLevel <= 0f)
+        }
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-        if (status.equals("live", true) || status.equals("connecting", true)) {
+        if (status.equals("live", true) || status.equals("connecting", true) || status.equals("recording", true)) {
             runCatching {
                 startService(
                     Intent(this, LiveBroadcastService::class.java)
@@ -2147,13 +2186,21 @@ class FloatingMonitorService : Service() {
         }.getOrNull()
     }
 
+    private fun resolveBackendControlUrl(): String {
+        val relay = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        if (relay.startsWith("https://")) return relay
+        val oauth = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
+        if (oauth.startsWith("https://")) return oauth
+        return relay
+    }
+
     private fun connectBackendListener(token: String) {
         if (backendAttachInFlight || backendListenerActive) return
-        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        val base = resolveBackendControlUrl()
         if (!base.startsWith("https://")) {
             backendListenerState = "not_configured"
             latestEvent = if (base.isBlank()) {
-                "URL backend event belum dikonfigurasi. Isi GitHub Actions variable GEOZEN_LIVE_RELAY_URL dengan URL HTTPS backend, lalu build ulang APK."
+                "URL backend event belum dikonfigurasi. Isi GEOZEN_OAUTH_BASE_URL (Cloudflare Worker) atau GEOZEN_LIVE_RELAY_URL dengan URL HTTPS."
             } else {
                 "URL backend event tidak valid. GEOZEN_LIVE_RELAY_URL harus berupa URL HTTPS."
             }
@@ -2238,7 +2285,7 @@ class FloatingMonitorService : Service() {
     }
 
     private fun sendListenerHeartbeat(token: String) {
-        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        val base = resolveBackendControlUrl()
         if (!base.startsWith("https://")) return
         val request = Request.Builder().url("$base/api/live/heartbeat")
             .header("Authorization", "Bearer $token")
@@ -2258,7 +2305,7 @@ class FloatingMonitorService : Service() {
 
     private fun disconnectBackendListener() {
         val token = readSessionToken() ?: return
-        val base = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+        val base = resolveBackendControlUrl()
         if (!base.startsWith("https://")) return
         val request = Request.Builder().url("$base/api/live/disconnect")
             .header("Authorization", "Bearer $token")

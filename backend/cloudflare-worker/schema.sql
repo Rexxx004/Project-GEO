@@ -14,3 +14,11 @@ CREATE TABLE IF NOT EXISTS tiktok_oauth_tickets (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tiktok_oauth_tickets_expiry ON tiktok_oauth_tickets(expires_at);
+
+CREATE TABLE IF NOT EXISTS tiktok_webhook_events (
+  log_id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_webhook_events_received_at ON tiktok_webhook_events(received_at);

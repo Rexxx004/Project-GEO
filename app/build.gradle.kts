@@ -1,4 +1,5 @@
 import java.net.URI
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -6,10 +7,25 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val tiktokClientKey = providers.gradleProperty("TIKTOK_CLIENT_KEY").orNull ?: ""
-val tiktokRedirectUri = providers.gradleProperty("TIKTOK_REDIRECT_URI").orNull ?: ""
-val geozenOauthBaseUrl = providers.gradleProperty("GEOZEN_OAUTH_BASE_URL").orNull?.takeIf { it.isNotBlank() } ?: ""
-val geozenLiveRelayUrl = providers.gradleProperty("GEOZEN_LIVE_RELAY_URL").orNull?.takeIf { it.isNotBlank() } ?: ""
+// Read only public Android build settings from Gradle properties (-P...) or optional root .env.
+// Backend-only secrets (EULER_API_KEY, GEOZEN_SONG_REQUEST_TOKEN, GEOZEN_CLOUDFLARE_RELAY_SECRET,
+// TIKTOK_CLIENT_SECRET) are intentionally never exposed to BuildConfig.
+val rootDotEnv = Properties().apply {
+    val envFile = rootProject.file(".env")
+    if (envFile.isFile) {
+        envFile.inputStream().use(::load)
+    }
+}
+
+fun publicBuildSetting(name: String): String =
+    providers.gradleProperty(name).orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?: rootDotEnv.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: ""
+
+val tiktokClientKey = publicBuildSetting("TIKTOK_CLIENT_KEY")
+val tiktokRedirectUri = publicBuildSetting("TIKTOK_REDIRECT_URI")
+val geozenOauthBaseUrl = publicBuildSetting("GEOZEN_OAUTH_BASE_URL")
+val geozenLiveRelayUrl = publicBuildSetting("GEOZEN_LIVE_RELAY_URL")
 val parsedRedirect = runCatching { URI(tiktokRedirectUri) }.getOrNull()
 val redirectHost = parsedRedirect?.host?.takeIf { it.isNotBlank() } ?: "geozen.invalid"
 val redirectPath = parsedRedirect?.rawPath?.takeIf { it.isNotBlank() } ?: "/oauth/tiktok/callback"
@@ -25,13 +41,6 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-    }
-
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
-    defaultConfig {
         manifestPlaceholders["tiktokRedirectHost"] = redirectHost
         manifestPlaceholders["tiktokRedirectPath"] = redirectPath
         buildConfigField("String", "TIKTOK_CLIENT_KEY", tiktokClientKey.asBuildConfigLiteral())
@@ -39,10 +48,27 @@ android {
         buildConfigField("String", "GEOZEN_OAUTH_BASE_URL", geozenOauthBaseUrl.asBuildConfigLiteral())
         buildConfigField("String", "GEOZEN_LIVE_RELAY_URL", geozenLiveRelayUrl.asBuildConfigLiteral())
     }
-    buildTypes {
-        debug {
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

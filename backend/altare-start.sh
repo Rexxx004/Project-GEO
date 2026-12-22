@@ -21,21 +21,25 @@ fail() {
   exit 1
 }
 
-if [[ ! -f "$ENV_FILE" ]]; then
-  fail "backend/song-request/.env is missing."
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+else
+  echo "GEOZEN startup note: backend/song-request/.env not found; using container environment variables." >&2
 fi
 if [[ ! -f "$JAR" ]]; then
-  fail "TikTok listener JAR is missing: $JAR"
+  fail "TikTok listener JAR is missing: $JAR (build with: cd backend/tiktok-live-listener && mvn -B -ntp package)"
 fi
-
-set -a
-# shellcheck disable=SC1090
-. "$ENV_FILE"
-set +a
 
 # Prefer the dedicated web allocation. SERVER_PORT is the sandbox SSH port.
 PORT="${GEOZEN_NODE_PORT:-${ALLOCATION_PORT:-${PORT:-${SERVER_PORT:-8787}}}}"
 : "${GEOZEN_LISTENER_CONTROL_PORT:=8788}"
+if [[ -n "${GEOZEN_LIVE_RELAY_URL:-}" && ! "$GEOZEN_LIVE_RELAY_URL" =~ ^http://(127\.0\.0\.1|localhost)(:|/|$) ]]; then
+  echo "GEOZEN startup warning: ignoring external GEOZEN_LIVE_RELAY_URL for internal JVM sidecar; using http://127.0.0.1:$PORT" >&2
+  GEOZEN_LIVE_RELAY_URL="http://127.0.0.1:$PORT"
+fi
 : "${GEOZEN_LIVE_RELAY_URL:=http://127.0.0.1:$PORT}"
 : "${GEOZEN_LISTENER_CONTROL_URL:=http://127.0.0.1:$GEOZEN_LISTENER_CONTROL_PORT}"
 export PORT GEOZEN_LISTENER_CONTROL_PORT GEOZEN_LIVE_RELAY_URL GEOZEN_LISTENER_CONTROL_URL
@@ -45,6 +49,12 @@ if [[ -z "${GEOZEN_SONG_REQUEST_TOKEN:-}" || ${#GEOZEN_SONG_REQUEST_TOKEN} -lt 3
 fi
 if [[ -z "${EULER_API_KEY:-}" ]]; then
   echo "GEOZEN startup warning: EULER_API_KEY is empty; listener authentication will not work." >&2
+fi
+if [[ -z "${GEOZEN_OAUTH_BASE_URL:-}" ]]; then
+  echo "GEOZEN startup warning: GEOZEN_OAUTH_BASE_URL is empty; session validation will fail." >&2
+fi
+if [[ -z "${GEOZEN_CLOUDFLARE_RELAY_URL:-}" || -z "${GEOZEN_CLOUDFLARE_RELAY_SECRET:-}" ]]; then
+  echo "GEOZEN startup warning: GEOZEN_CLOUDFLARE_RELAY_URL or GEOZEN_CLOUDFLARE_RELAY_SECRET is empty; Cloudflare relay forwarding is disabled." >&2
 fi
 
 mkdir -p "$(dirname "$NODE_LOG")" "$(dirname "$JAVA_LOG")"

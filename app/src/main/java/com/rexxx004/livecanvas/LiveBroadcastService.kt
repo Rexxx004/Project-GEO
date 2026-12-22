@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.media.MediaScannerConnection
@@ -20,8 +23,8 @@ import android.os.IBinder
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
-import com.pedro.encoder.input.sources.video.NoVideoSource
-import com.pedro.encoder.input.gl.render.filters.`object`.ViewSurfaceFilterRender
+import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
 import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.utils.CodecUtil
@@ -78,7 +81,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
     private var overlayCanvas: OverlayCanvasRenderer? = null
-    private var overlayFilter: ViewSurfaceFilterRender? = null
+    private var overlayFilter: AndroidViewFilterRender? = null
     private var outputPresetJson: String = ""
     private var outputVideoWidth: Int = DEFAULT_WIDTH
     private var outputVideoHeight: Int = DEFAULT_HEIGHT
@@ -90,6 +93,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
     private var finishRecordOnlyAfterStop = false
     private var finishBroadcastAfterStop = false
     private var currentRecordPath: String? = null
+    private var audioManager: AudioManager? = null
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -144,38 +149,31 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val activeFilter = overlayFilter
             if (activeStream != null && activeFilter != null) {
                 val previousCanvas = overlayCanvas
-                val sharedCaptureView = previousCanvas?.detachCaptureViewForTransfer()
                 val replacementCanvas = try {
                     OverlayCanvasRenderer(
                         applicationContext,
                         outputVideoWidth,
                         outputVideoHeight,
                         outputPresetJson,
-                        projection,
-                        sharedCaptureView
-                    )
+                        mediaProjection = null,
+                        reusableCaptureView = null,
+                        externalScreenCapture = true
+                    ).also { it.measureAndLayout() }
                 } catch (error: Throwable) {
-                    if (sharedCaptureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(sharedCaptureView)
                     setStatus("error", "Gagal menyiapkan overlay LIVE: ${error.message ?: "error"}")
                     return START_STICKY
                 }
                 overlayCanvas = replacementCanvas
-                if (overlayAttached && activeFilter.getSurfaceTexture() != null) {
-                    runCatching { activeFilter.setView(replacementCanvas) }
-                        .onSuccess {
-                            previousCanvas?.release()
-                            android.util.Log.i("LiveBroadcastService", "Live overlay preset updated: ${replacementCanvas.childCount} layer(s).")
-                        }
-                        .onFailure { error ->
-                            val returnedCaptureView = replacementCanvas.detachCaptureViewForTransfer()
-                            if (returnedCaptureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(returnedCaptureView)
-                            overlayCanvas = previousCanvas
-                            replacementCanvas.release()
-                            setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
-                        }
-                } else {
-                    previousCanvas?.release()
-                }
+                runCatching { activeFilter.setView(replacementCanvas) }
+                    .onSuccess {
+                        previousCanvas?.release()
+                        android.util.Log.i("LiveBroadcastService", "Live overlay preset updated: ${replacementCanvas.childCount} layer(s).")
+                    }
+                    .onFailure { error ->
+                        overlayCanvas = previousCanvas
+                        replacementCanvas.release()
+                        setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
+                    }
             }
             return START_STICKY
         }
@@ -272,12 +270,36 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 ?: throw IllegalStateException("MediaProjection tidak tersedia")
             projection = activeProjection
 
+            val gameMicCompat = prefs.getBoolean(KEY_GAME_MIC_COMPATIBILITY, true)
+            val screenSource = ScreenSource(applicationContext, activeProjection)
+            val audioSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MixAudioSource(
+                    mediaProjection = activeProjection,
+                    mediaProjectionCallback = null,
+                    microphoneAudioSource = MediaRecorder.AudioSource.DEFAULT
+                ).apply {
+                    microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 0.8f).coerceIn(0f, 1f)
+                    internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 0.8f).coerceIn(0f, 1f)
+                    setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
+                }
+            } else {
+                MicrophoneSource(MediaRecorder.AudioSource.DEFAULT).apply {
+                    setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
+                }
+            }
+            val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
+            GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
+            GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
+
             val candidate = GenericStream(
                 applicationContext,
                 this,
-                NoVideoSource(),
-                MicrophoneSource()
+                screenSource,
+                audioSource
             )
+            // MediaProjection already manages display rotation; keep camera orientation at 0
+            // and force rendering so static screens still emit steady keyframes to TikTok RTMP.
+            candidate.getGlInterface().setCameraOrientation(0)
             candidate.getGlInterface().setForceRender(true, targetFps)
             candidate.setVideoCodec(if (requestedCodec.equals("H.265", true)) VideoCodec.H265 else VideoCodec.H264)
             val codecType = when (requestedEncoder) {
@@ -287,17 +309,24 @@ class LiveBroadcastService : Service(), ConnectChecker {
             }
             candidate.forceCodecType(codecType, CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND)
 
+            // Skip duplicate hardware AEC/NS when game mic compatibility is enabled so Android's
+            // audio HAL is less likely to silence the broadcast mic when MLBB/PUBGM opens voice chat.
+            val useEchoCanceler = if (gameMicCompat) false else prefs.getBoolean(KEY_ECHO_CANCELLATION, false)
+            val useNoiseSuppressor = if (gameMicCompat) false else prefs.getBoolean(KEY_NOISE_SUPPRESSION, false)
+
             val prepared = candidate.prepareVideo(
-                videoWidth,
-                videoHeight,
-                videoBitrate,
+                width = videoWidth,
+                height = videoHeight,
+                bitrate = videoBitrate,
+                fps = targetFps,
+                iFrameInterval = KEYFRAME_INTERVAL_SECONDS,
                 rotation = VIDEO_ROTATION
             ) && candidate.prepareAudio(
-                AUDIO_SAMPLE_RATE,
-                true,
-                AUDIO_BITRATE,
-                echoCanceler = prefs.getBoolean(KEY_ECHO_CANCELLATION, true),
-                noiseSuppressor = prefs.getBoolean(KEY_NOISE_SUPPRESSION, true)
+                sampleRate = AUDIO_SAMPLE_RATE,
+                isStereo = true,
+                bitrate = AUDIO_BITRATE,
+                echoCanceler = useEchoCanceler,
+                noiseSuppressor = useNoiseSuppressor
             )
 
             if (!prepared) {
@@ -305,130 +334,39 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 throw IllegalStateException("Encoder audio/video gagal disiapkan")
             }
 
-            // Keep the candidate reachable by stopBroadcast before configuring optional sources.
+            // Keep the candidate reachable by stopBroadcast before configuring overlays.
             stream = candidate
-            // MediaProjection is rendered only inside the Screen Capture element.
-            // A raw ScreenSource here would mirror the full phone display into the
-            // output frame and ignore the capture element's configured bounds.
+
+            // Composite overlays transparently on top of ScreenSource using AndroidViewFilterRender.
+            // This avoids RootEncoder 2.7.0's ViewSurfaceFilterRender VirtualDisplay/Presentation
+            // black-screen bug and avoids creating a second VirtualDisplay on the same MediaProjection.
             val outputCanvas = OverlayCanvasRenderer(
-                applicationContext, videoWidth, videoHeight, outputPresetJson, activeProjection
-            )
-            val canvasFilter = ViewSurfaceFilterRender().apply {
-                setScale(100f, 100f)
-                setPosition(0f, 0f)
+                applicationContext,
+                videoWidth,
+                videoHeight,
+                outputPresetJson,
+                mediaProjection = null,
+                reusableCaptureView = null,
+                externalScreenCapture = true
+            ).also { it.measureAndLayout() }
+            val canvasFilter = AndroidViewFilterRender().apply {
+                setView(outputCanvas)
             }
             overlayCanvas = outputCanvas
             overlayFilter = canvasFilter
             candidate.getGlInterface().addFilter(canvasFilter)
+            overlayAttached = true
+            startMicStateMonitoring()
+            android.util.Log.i(
+                "LiveBroadcastService",
+                "ScreenSource + AndroidViewFilterRender ready: ${outputCanvas.childCount} overlay layer(s), ${videoWidth}x${videoHeight} @ ${targetFps}fps, gameMicCompat=$gameMicCompat."
+            )
 
-            // RootEncoder 2.7.0 creates the VirtualDisplay/Presentation inside
-            // ViewSurfaceFilterRender.initGlFilter(). Calling setView() before that
-            // point is a no-op because its internal Context and VirtualDisplay are null.
-            // Wait until GL initialization exposes the SurfaceTexture, then attach the
-            // already-built overlay view on the main thread.
-            overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
-            var attachAttempts = 0
-            var canvasViewAttached = false
-            val attachTask = object : Runnable {
-                override fun run() {
-                    if (stream !== candidate) return
-                    val activeCanvas = overlayCanvas ?: return
-                    if (canvasFilter.getSurfaceTexture() != null) {
-                        // setView() posts Presentation setup to the main thread.
-                        // Attach once, then wait for the nested capture TextureView
-                        // to receive a real frame before unmuting encoder video.
-                        if (!canvasViewAttached) {
-                            canvasFilter.setView(activeCanvas)
-                            canvasViewAttached = true
-                        }
-
-                        if (activeCanvas.hasScreenCaptureSource) {
-                            val captureFailure = activeCanvas.screenCaptureFailureReason
-                            if (captureFailure != null) {
-                                val message = "Capture layar gagal: $captureFailure"
-                                android.util.Log.e("LiveBroadcastService", message)
-                                setStatus("error", message)
-                                stopBroadcast()
-                                stopSelf()
-                                overlayAttachTask = null
-                                return
-                            }
-                            if (!activeCanvas.hasActiveScreenCaptureSource) {
-                                val message = "Preset LIVE memiliki sumber Screen Capture yang tidak aktif. Aktifkan layer capture lalu coba lagi."
-                                android.util.Log.e("LiveBroadcastService", message)
-                                setStatus("error", message)
-                                stopBroadcast()
-                                stopSelf()
-                                overlayAttachTask = null
-                                return
-                            }
-                            if (!activeCanvas.isScreenCaptureFrameReady) {
-                                attachAttempts++
-                                if (attachAttempts < 240) {
-                                    overlayMainHandler.postDelayed(this, 50L)
-                                    return
-                                }
-                                val message = "Capture layar belum menghasilkan frame. Pastikan izin capture seluruh layar aktif, lalu coba lagi."
-                                android.util.Log.e("LiveBroadcastService", message)
-                                setStatus("error", message)
-                                stopBroadcast()
-                                stopSelf()
-                                overlayAttachTask = null
-                                return
-                            }
-                        }
-
-                        overlayAttached = true
-                        candidate.getGlInterface().unMuteVideo()
-                        android.util.Log.i("LiveBroadcastService", "Output overlay and capture ready: ${activeCanvas.childCount} rendered layer(s), ${videoWidth}x${videoHeight}.")
-                        if (recordOnlySession) {
-                            setStatus("recording", "Compositor dan capture siap. Rekaman output sedang berjalan.")
-                        } else {
-                            setStatus("connecting", "Compositor dan capture siap. Menghubungkan ke server siaran…")
-                        }
-                        if (pendingRecordStart) {
-                            pendingRecordStart = false
-                            startRecording()
-                        }
-                        overlayAttachTask = null
-                        return
-                    }
-                    attachAttempts++
-                    if (attachAttempts < 240) {
-                        overlayMainHandler.postDelayed(this, 50L)
-                    } else {
-                        android.util.Log.e("LiveBroadcastService", "Overlay filter did not initialize its VirtualDisplay; overlay was not attached.")
-                        setStatus("error", "Compositor overlay gagal terpasang ke encoder. Siaran dihentikan agar tidak mengirim layar mentah.")
-                        stopBroadcast()
-                        stopSelf()
-                        overlayAttachTask = null
-                    }
-                }
-            }
-            overlayAttachTask = attachTask
-            overlayMainHandler.post(attachTask)
-
-            val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
-            GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
-            GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val mixSource = MixAudioSource(activeProjection)
-                mixSource.microphoneVolume = prefs.getFloat(KEY_MIC_VOLUME, 0.8f).coerceIn(0f, 1f)
-                mixSource.internalVolume = prefs.getFloat(KEY_GAME_VOLUME, 0.8f).coerceIn(0f, 1f)
-                mixSource.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
-                candidate.changeAudioSource(mixSource)
-            } else {
-                (candidate.audioSource as? MicrophoneSource)?.setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
-            }
-            // RootEncoder starts its GL thread from startStream(). Mute video first,
-            // then attach the ViewSurfaceFilterRender on that GL thread's initialization.
-            // Unmute only after the compositor is live so no raw-screen frame can escape.
-            candidate.getGlInterface().muteVideo()
             if (recordOnlySession) {
-                setStatus("recording", "Menyiapkan rekaman compositor layar dan overlay…")
+                setStatus("recording", "Menyiapkan rekaman layar dan overlay…")
                 startRecording()
             } else {
-                setStatus("connecting", "Menyiapkan compositor overlay sebelum membuka video ke RTMP…")
+                setStatus("connecting", "Menghubungkan video layar dan overlay ke server siaran…")
                 candidate.startStream(endpoint)
             }
             START_STICKY
@@ -592,6 +530,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         runCatching { activeStream?.stopStream() }
         runCatching { activeStream?.release() }
         runCatching { activeCanvas?.release() }
+        stopMicStateMonitoring()
         GeozenMusicPcmBus.clear()
         prefs.edit().remove(KEY_STARTED_AT).apply()
         runCatching { activeProjection?.stop() }
@@ -601,6 +540,67 @@ class LiveBroadcastService : Service(), ConnectChecker {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+    }
+
+    private fun startMicStateMonitoring() {
+        stopMicStateMonitoring()
+        val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManager = manager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val callback = object : AudioManager.AudioRecordingCallback() {
+                override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
+                    updateMicCaptureState(configs)
+                }
+            }
+            recordingCallback = callback
+            runCatching { manager.registerAudioRecordingCallback(callback, overlayMainHandler) }
+            runCatching { updateMicCaptureState(manager.activeRecordingConfigurations) }
+        } else {
+            setMicCaptureState("active", "Mic LIVE aktif.")
+        }
+    }
+
+    private fun stopMicStateMonitoring() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            recordingCallback?.let { cb ->
+                runCatching { audioManager?.unregisterAudioRecordingCallback(cb) }
+            }
+        }
+        recordingCallback = null
+        audioManager = null
+        setMicCaptureState("idle", "")
+    }
+
+    private fun updateMicCaptureState(configs: List<AudioRecordingConfiguration>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            setMicCaptureState("active", "Mic LIVE aktif.")
+            return
+        }
+        val micConfigs = configs.filter { it.clientAudioSource != MediaRecorder.AudioSource.REMOTE_SUBMIX }
+        val anySilenced = micConfigs.any { it.isClientSilenced }
+        val hasVoiceComm = micConfigs.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
+        when {
+            anySilenced -> setMicCaptureState(
+                "silenced",
+                "Mic LIVE dibisukan sistem (sedang dipakai game/panggilan)."
+            )
+            hasVoiceComm && micConfigs.size >= 2 -> setMicCaptureState(
+                "shared",
+                "Mic LIVE aktif berbagi dengan voice chat game."
+            )
+            micConfigs.isNotEmpty() -> setMicCaptureState(
+                "active",
+                "Mic LIVE aktif."
+            )
+            else -> setMicCaptureState("active", "Menunggu sinyal mikrofon…")
+        }
+    }
+
+    private fun setMicCaptureState(state: String, message: String) {
+        prefs.edit()
+            .putString(KEY_MIC_CAPTURE_STATE, state)
+            .putString(KEY_MIC_CAPTURE_MESSAGE, message)
+            .apply()
     }
 
     private fun setStatus(status: String, message: String) {
@@ -699,6 +699,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
         const val KEY_MUSIC_LIVE_VOLUME = "broadcast_music_live_volume"
         const val KEY_ECHO_CANCELLATION = "broadcast_echo_cancellation"
         const val KEY_NOISE_SUPPRESSION = "broadcast_noise_suppression"
+        const val KEY_GAME_MIC_COMPATIBILITY = "broadcast_game_mic_compatibility"
+        const val KEY_MIC_CAPTURE_STATE = "broadcast_mic_capture_state"
+        const val KEY_MIC_CAPTURE_MESSAGE = "broadcast_mic_capture_message"
         const val ACTION_SET_AUDIO_LEVEL = "com.geozen.live.action.SET_AUDIO_LEVEL"
         const val ACTION_UPDATE_OUTPUT_PRESET = "com.geozen.live.action.UPDATE_OUTPUT_PRESET"
         const val ACTION_START_RECORD = "com.geozen.live.action.START_RECORD"
@@ -715,6 +718,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         private const val DEFAULT_HEIGHT = 1280
         private const val DEFAULT_VIDEO_BITRATE = 2_500_000
         private const val VIDEO_ROTATION = 0
+        private const val KEYFRAME_INTERVAL_SECONDS = 2
         private const val DEFAULT_FPS = 30
         private const val AUDIO_SAMPLE_RATE = 44_100
         private const val AUDIO_BITRATE = 128_000

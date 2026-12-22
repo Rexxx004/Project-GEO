@@ -760,11 +760,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startTikTokLogin() {
-        val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trimEnd('/')
-        if (!base.startsWith("https://") ||
-            BuildConfig.TIKTOK_CLIENT_KEY.isBlank() ||
-            BuildConfig.TIKTOK_REDIRECT_URI.isBlank()) {
-            Toast.makeText(this, "Konfigurasi Login Kit TikTok belum tersedia pada build ini.", Toast.LENGTH_LONG).show()
+        val base = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://")) {
+            Toast.makeText(this, "URL Cloudflare GEOZEN_OAUTH_BASE_URL belum dikonfigurasi pada build ini.", Toast.LENGTH_LONG).show()
             return
         }
         val loginUrl = Uri.parse("$base/oauth/tiktok/start")
@@ -1564,8 +1562,8 @@ private fun GeoApp(
     var gameVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var musicVolume by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
     var musicLiveVolume by remember { mutableFloatStateOf(mixerPrefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)) }
-    var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
-    var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
+    var echoCancellation by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, false)) }
+    var noiseSuppression by remember { mutableStateOf(mixerPrefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, false)) }
     var micMuted by remember { mutableStateOf(micVolume <= 0f) }
     var gameMuted by remember { mutableStateOf(gameVolume <= 0f) }
     var musicMuted by remember { mutableStateOf(musicVolume <= 0f) }
@@ -1576,7 +1574,7 @@ private fun GeoApp(
         val key = if (target == "microphone") LiveBroadcastService.KEY_MIC_VOLUME else LiveBroadcastService.KEY_GAME_VOLUME
         mixerPrefs.edit().putFloat(key, safeLevel).apply()
         val status = mixerPrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-        if (status.equals("live", true) || status.equals("connecting", true)) {
+        if (status.equals("live", true) || status.equals("connecting", true) || status.equals("recording", true)) {
             runCatching {
                 context.startService(
                     Intent(context, LiveBroadcastService::class.java)
@@ -1603,7 +1601,7 @@ private fun GeoApp(
         GeozenMusicPcmBus.setLiveGain(safeLevel)
         GeozenMusicPcmBus.setLiveMuted(safeLevel <= 0f)
         val status = mixerPrefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-        if (status.equals("live", true) || status.equals("connecting", true)) {
+        if (status.equals("live", true) || status.equals("connecting", true) || status.equals("recording", true)) {
             runCatching {
                 context.startService(Intent(context, LiveBroadcastService::class.java)
                     .setAction(LiveBroadcastService.ACTION_SET_AUDIO_LEVEL)
@@ -1940,7 +1938,9 @@ private fun GeoApp(
             songSettingsSyncStatus = if (selectedLanguage == "en") "Connect TikTok to sync LIVE request settings." else "Hubungkan TikTok untuk menyinkronkan pengaturan request LIVE."
         } else {
             delay(450)
-            val endpointBase = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+            val relayBase = BuildConfig.GEOZEN_LIVE_RELAY_URL.trim().trimEnd('/')
+            val oauthBase = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().trimEnd('/')
+            val endpointBase = if (relayBase.startsWith("https://")) relayBase else oauthBase
             if (!endpointBase.startsWith("https://")) {
                 songSettingsSyncStatus = if (selectedLanguage == "en") "LIVE backend URL is not configured." else "URL backend LIVE belum dikonfigurasi."
             } else {
@@ -2760,9 +2760,7 @@ private fun GeoApp(
                                     Button(
                                         onClick = onTikTokLogin,
                                         modifier = Modifier.fillMaxWidth(),
-                                        enabled = BuildConfig.GEOZEN_OAUTH_BASE_URL.isNotBlank() &&
-                                            BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() &&
-                                            BuildConfig.TIKTOK_REDIRECT_URI.isNotBlank()
+                                        enabled = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().startsWith("https://")
                                     ) { Text(if (selectedLanguage == "en") "Connect TikTok" else "Hubungkan TikTok") }
                                 }
                             }
@@ -3555,8 +3553,11 @@ private fun OutputAudioMixerCard() {
     var gameAudio by remember { mutableFloatStateOf(prefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)) }
     var liveMusic by remember { mutableFloatStateOf(prefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)) }
     var localMusic by remember { mutableFloatStateOf(GeozenMusicAudio.currentLevel(context)) }
-    var echoCancellation by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, true)) }
-    var noiseSuppression by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, true)) }
+    var gameMicCompatibility by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, true)) }
+    var echoCancellation by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, false)) }
+    var noiseSuppression by remember { mutableStateOf(prefs.getBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, false)) }
+    var micCaptureState by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_STATE, "idle") ?: "idle") }
+    var micCaptureMessage by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE, "") ?: "") }
 
     fun applyLevel(target: String, level: Float) {
         val safeLevel = level.coerceIn(0f, 1f)
@@ -3582,7 +3583,7 @@ private fun OutputAudioMixerCard() {
             }
         }
         val status = prefs.getString(LiveBroadcastService.KEY_STATUS, "offline") ?: "offline"
-        if (status.equals("live", true) || status.equals("connecting", true)) {
+        if (status.equals("live", true) || status.equals("connecting", true) || status.equals("recording", true)) {
             val serviceTarget = if (target == "music") "music" else target
             runCatching {
                 context.startService(
@@ -3603,6 +3604,9 @@ private fun OutputAudioMixerCard() {
                 LiveBroadcastService.KEY_MIC_VOLUME -> microphone = prefs.getFloat(LiveBroadcastService.KEY_MIC_VOLUME, .8f).coerceIn(0f, 1f)
                 LiveBroadcastService.KEY_GAME_VOLUME -> gameAudio = prefs.getFloat(LiveBroadcastService.KEY_GAME_VOLUME, .8f).coerceIn(0f, 1f)
                 LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME -> liveMusic = prefs.getFloat(LiveBroadcastService.KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
+                LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY -> gameMicCompatibility = prefs.getBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, true)
+                LiveBroadcastService.KEY_MIC_CAPTURE_STATE -> micCaptureState = prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_STATE, "idle") ?: "idle"
+                LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE -> micCaptureMessage = prefs.getString(LiveBroadcastService.KEY_MIC_CAPTURE_MESSAGE, "") ?: ""
             }
             localMusic = GeozenMusicAudio.currentLevel(context)
         }
@@ -3611,6 +3615,14 @@ private fun OutputAudioMixerCard() {
     }
 
     AudioLevelControl(editorText("Mikrofon"), microphone, { microphone = it }, { applyLevel("microphone", it) }, enabled = true)
+    if (micCaptureMessage.isNotBlank() && micCaptureState != "idle") {
+        val statusColor = when (micCaptureState) {
+            "silenced" -> Color(0xFFFF8F8F)
+            "shared" -> Color(0xFF7BE0AD)
+            else -> Muted
+        }
+        Text(editorText(micCaptureMessage), color = statusColor, fontSize = 9.sp, modifier = Modifier.padding(bottom = 4.dp))
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         AudioLevelControl(editorText("Audio perangkat / game"), gameAudio, { gameAudio = it }, { applyLevel("game", it) }, enabled = true)
     } else {
@@ -3618,11 +3630,27 @@ private fun OutputAudioMixerCard() {
     }
     AudioLevelControl(editorText("Musik ke siaran"), liveMusic, { liveMusic = it }, { applyLevel("music", it) }, enabled = true)
     AudioLevelControl(editorText("Monitor musik di HP"), localMusic, { localMusic = it }, { applyLevel("monitor", it) }, enabled = true)
-    EventSetting("Echo cancellation", echoCancellation, "Mengurangi gema mikrofon.") {
+    EventSetting(
+        "Kompatibel mic in-game",
+        gameMicCompatibility,
+        "Memakai AudioSource DEFAULT dan mematikan AEC/NS ganda agar peluang mic berbagi dengan voice chat game lebih besar (berlaku saat mulai LIVE berikutnya; tergantung HP)."
+    ) {
+        gameMicCompatibility = it
+        prefs.edit().putBoolean(LiveBroadcastService.KEY_GAME_MIC_COMPATIBILITY, it).apply()
+    }
+    EventSetting(
+        "Echo cancellation",
+        echoCancellation,
+        if (gameMicCompatibility) "Nonaktif otomatis saat Mode kompatibel mic in-game aktif." else "Mengurangi gema mikrofon."
+    ) {
         echoCancellation = it
         prefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
     }
-    EventSetting("Noise suppression", noiseSuppression, "Mengurangi suara latar mikrofon.") {
+    EventSetting(
+        "Noise suppression",
+        noiseSuppression,
+        if (gameMicCompatibility) "Nonaktif otomatis saat Mode kompatibel mic in-game aktif." else "Mengurangi suara latar mikrofon."
+    ) {
         noiseSuppression = it
         prefs.edit().putBoolean(LiveBroadcastService.KEY_NOISE_SUPPRESSION, it).apply()
     }
@@ -6282,9 +6310,7 @@ private fun GeozenFirstLaunchSetup(
                     } else {
                         OutlinedButton(
                             onClick = onTikTokLogin,
-                            enabled = BuildConfig.GEOZEN_OAUTH_BASE_URL.isNotBlank() &&
-                                BuildConfig.TIKTOK_CLIENT_KEY.isNotBlank() &&
-                                BuildConfig.TIKTOK_REDIRECT_URI.isNotBlank(),
+                            enabled = BuildConfig.GEOZEN_OAUTH_BASE_URL.trim().startsWith("https://"),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {

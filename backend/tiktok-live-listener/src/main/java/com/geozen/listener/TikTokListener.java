@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 /**
@@ -48,6 +49,7 @@ public final class TikTokListener {
     volatile LiveClient client;
     volatile String state = "connecting";
     volatile long lastHeartbeatAt = System.currentTimeMillis();
+    final AtomicBoolean reconnectScheduled = new AtomicBoolean(false);
     ListenerSession(String openId, String username) {
       this.openId = openId;
       this.username = username;
@@ -219,12 +221,15 @@ public final class TikTokListener {
             settings.setApiKey(EULER_API_KEY);
           })
           .onEvent(TikTokEvent.class, (client, event) -> handle(session, event))
-          .onConnected((client, event) -> statusIfActive(session, client, "connected",
-              "Euler Stream terhubung ke @" + session.username))
+          .onConnected((client, event) -> {
+            session.reconnectScheduled.set(false);
+            statusIfActive(session, client, "connected",
+                "Euler Stream terhubung ke @" + session.username);
+          })
           .onDisconnected((client, event) -> {
             statusIfActive(session, client, "reconnecting",
                 "Koneksi LIVE terputus; mencoba kembali dalam 30 detik.");
-            RETRIES.schedule(() -> reconnect(session, client), 30, TimeUnit.SECONDS);
+            scheduleReconnect(session, client);
           })
           .onError((client, event) -> statusIfActive(session, client, "error", read(event, "getException")));
       LiveClient client = builder.build();
@@ -232,7 +237,7 @@ public final class TikTokListener {
       client.connectAsync().whenComplete((connected, error) -> {
         if (error != null && isCurrent(session, client)) {
           status(session, "error", error.getCause() != null ? error.getCause().toString() : error.toString());
-          RETRIES.schedule(() -> reconnect(session, client), 30, TimeUnit.SECONDS);
+          scheduleReconnect(session, client);
         }
       });
     } catch (Throwable error) {
@@ -244,12 +249,21 @@ public final class TikTokListener {
     return ACTIVE.get(session.openId) == session && session.client == client;
   }
 
+  private static void scheduleReconnect(ListenerSession session, LiveClient client) {
+    if (!isCurrent(session, client)) return;
+    if (!session.reconnectScheduled.compareAndSet(false, true)) return;
+    RETRIES.schedule(() -> {
+      session.reconnectScheduled.set(false);
+      reconnect(session, client);
+    }, 30, TimeUnit.SECONDS);
+  }
+
   private static void reconnect(ListenerSession session, LiveClient client) {
     if (!isCurrent(session, client)) return;
     client.connectAsync().whenComplete((connected, error) -> {
       if (error != null && isCurrent(session, client)) {
         status(session, "error", error.getCause() != null ? error.getCause().toString() : error.toString());
-        RETRIES.schedule(() -> reconnect(session, client), 30, TimeUnit.SECONDS);
+        scheduleReconnect(session, client);
       }
     });
   }
@@ -310,8 +324,10 @@ public final class TikTokListener {
     data.addProperty("giftCount", Math.max(1, number(event, "getCombo", "getRepeatCount", "getCount")));
     data.addProperty("diamondCount", number(gift, "getDiamondCost"));
     data.addProperty("likeCount", number(event, "getLikes", "getLikeCount", "getCount"));
-    data.addProperty("likeTotal", number(event, "getTotalLikes"));
-    data.addProperty("viewerCount", number(room, "getViewersCount"));
+    long likeTotal = number(event, "getTotalLikes");
+    if ("like".equals(type) || likeTotal > 0L) data.addProperty("likeTotal", likeTotal);
+    long viewerCount = number(room, "getViewersCount");
+    if ("viewer".equals(type) || viewerCount > 0L) data.addProperty("viewerCount", viewerCount);
     data.addProperty("isFollower", bool(user, "isFollower"));
     data.addProperty("isModerator", bool(user, "isModerator"));
     data.addProperty("isAdmin", bool(user, "isAdmin"));

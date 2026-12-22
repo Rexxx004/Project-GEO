@@ -92,7 +92,7 @@ function getTikTokUsername(profile) {
   return "";
 }
 async function refreshIfNeeded(env, row, tokenData) {
-  if (Number(row.access_expires_at) - Date.now() > 5 * 60 * 1000) return tokenData;
+  if (Number(row.access_expires_at) - Date.now() > 5 * 60 * 1000) return { tokens: tokenData, refreshed: false };
   const form = new URLSearchParams({
     client_key: env.TIKTOK_CLIENT_KEY,
     client_secret: env.TIKTOK_CLIENT_SECRET,
@@ -111,7 +111,7 @@ async function refreshIfNeeded(env, row, tokenData) {
     }
     throw new Error("TikTok token refresh failed");
   }
-  return { ...tokenData, ...next, scope: next.scope || tokenData.scope };
+  return { tokens: { ...tokenData, ...next, scope: next.scope || tokenData.scope }, refreshed: true };
 }
 async function requireSession(request, env) {
   const header = request.headers.get("authorization") || "";
@@ -120,11 +120,13 @@ async function requireSession(request, env) {
   const hash = await sha256(token);
   const row = await env.DB.prepare("SELECT session_hash, encrypted_tokens, access_expires_at, refresh_expires_at FROM tiktok_sessions WHERE session_hash = ? AND refresh_expires_at > ?").bind(hash, Date.now()).first();
   if (!row) return null;
-  let tokens = await decrypt(row.encrypted_tokens, env.TOKEN_ENCRYPTION_KEY);
-  tokens = await refreshIfNeeded(env, row, tokens);
-  const now = Date.now();
-  await env.DB.prepare("UPDATE tiktok_sessions SET encrypted_tokens = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE session_hash = ?")
-    .bind(await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, hash).run();
+  const decrypted = await decrypt(row.encrypted_tokens, env.TOKEN_ENCRYPTION_KEY);
+  const { tokens, refreshed } = await refreshIfNeeded(env, row, decrypted);
+  if (refreshed) {
+    const now = Date.now();
+    await env.DB.prepare("UPDATE tiktok_sessions SET encrypted_tokens = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ? WHERE session_hash = ?")
+      .bind(await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, now, hash).run();
+  }
   return { hash, tokens };
 }
 
@@ -328,22 +330,34 @@ export default {
         return new Response(htmlResult("Login TikTok gagal", "Terjadi kesalahan saat menghubungkan akun. Silakan coba lagi.").body, { status: 500, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "set-cookie": clearCookie }});
       }
     }
-    // Android sends listener lifecycle requests to the public Cloudflare URL.
+    // Android sends listener lifecycle and song-settings requests to the public Cloudflare URL.
     // Forward only these fixed paths to the explicitly configured Altare Node service.
-    if (request.method === "POST" && ["/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect"].includes(url.pathname)) {
-      const nodeBase = String(env.NODE_CONTROL_URL || "").replace(/\/+$/, "");
+    const isLiveControlRoute = request.method === "POST" && ["/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect"].includes(url.pathname);
+    const isSongSettingsRoute = ["GET", "PUT"].includes(request.method) && url.pathname === "/api/song-settings";
+    if (isLiveControlRoute || isSongSettingsRoute) {
+      const nodeBase = String(env.NODE_CONTROL_URL || "").trim().replace(/\/+$/, "");
       if (!nodeBase) return json({ error: "node_control_not_configured" }, 503);
+      let nodeUrl;
+      try {
+        nodeUrl = new URL(nodeBase);
+        if (!["http:", "https:"].includes(nodeUrl.protocol) || nodeUrl.username || nodeUrl.password) {
+          throw new Error("invalid_protocol");
+        }
+      } catch {
+        return json({ error: "node_control_invalid_url" }, 503);
+      }
+      const upstreamHeaders = {
+        authorization: request.headers.get("authorization") || "",
+        accept: "application/json"
+      };
+      const init = { method: request.method, headers: upstreamHeaders, redirect: "manual" };
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        upstreamHeaders["content-type"] = request.headers.get("content-type") || "application/json";
+        init.body = await request.arrayBuffer();
+      }
       let upstream;
       try {
-        upstream = await fetch(nodeBase + url.pathname, {
-          method: "POST",
-          headers: {
-            authorization: request.headers.get("authorization") || "",
-            "content-type": request.headers.get("content-type") || "application/json"
-          },
-          body: await request.arrayBuffer(),
-          redirect: "manual"
-        });
+        upstream = await fetch(nodeBase + url.pathname, init);
       } catch {
         return json({ error: "node_control_unreachable" }, 502);
       }
@@ -363,7 +377,7 @@ export default {
       if (!token || mismatch !== 0) return json({ error: "unauthorized" }, 401);
       let body; try { body = await readBody(request); } catch { return json({ error: "invalid_body" }, 400); }
       const openId = String(body.openId || ""); const event = String(body.event || "");
-      if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId) || !["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control"].includes(event)) return json({ error: "invalid_relay_packet" }, 400);
+      if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId) || !["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) return json({ error: "invalid_relay_packet" }, 400);
       const id = env.LIVE_ROOMS.idFromName(openId);
       const result = await env.LIVE_ROOMS.get(id).fetch("https://geozen.internal/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ openId, event, data: body.data ?? {} }) });
       if (!result.ok) return json({ error: "relay_ingest_failed" }, 502);
@@ -383,13 +397,19 @@ export default {
         }, error instanceof TikTokSessionExpiredError ? 401 : 502);
       }
       if (!session?.tokens?.open_id) return json({ error: "session_invalid" }, 401);
-      const id = env.LIVE_ROOMS.idFromName(String(session.tokens.open_id));
-      return env.LIVE_ROOMS.get(id).fetch(request);
+      const openId = String(session.tokens.open_id);
+      const id = env.LIVE_ROOMS.idFromName(openId);
+      const headers = new Headers(request.headers);
+      headers.set("x-geozen-open-id", openId);
+      return env.LIVE_ROOMS.get(id).fetch(new Request(request, { headers }));
     }
     if (request.method === "GET" && url.pathname === "/health") return json({
       ok: true, service: "geozen-cloudflare",
-      oauthConfigured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI && env.TOKEN_ENCRYPTION_KEY && env.DB),
+      oauthConfigured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && (env.TIKTOK_WEB_REDIRECT_URI || env.TIKTOK_REDIRECT_URI) && env.TOKEN_ENCRYPTION_KEY && env.DB),
+      webRedirectConfigured: Boolean(env.TIKTOK_WEB_REDIRECT_URI || env.TIKTOK_REDIRECT_URI),
+      assetLinksConfigured: Boolean(env.ANDROID_PACKAGE_NAME && String(env.ANDROID_SHA256_CERT_FINGERPRINTS || "").trim()),
       liveRelayConfigured: Boolean(env.LIVE_ROOMS && env.RELAY_INGEST_SECRET),
+      nodeControlConfigured: Boolean(String(env.NODE_CONTROL_URL || "").trim()),
     });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
       try {
@@ -466,10 +486,15 @@ export class GeozenLiveRoom {
   constructor(state, env) { this.state = state; this.env = env; }
   emptySnapshot() { return { current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] }, listener: { state: "not_connected", username: null, error: null } }; }
   async fetch(request) {
-    if (request.method === "POST") { let packet; try { packet = await request.json(); } catch { return new Response("invalid_json", { status: 400 }); } await this.applyPacket(packet); return new Response(null, { status: 204 }); }
+    if (request.method === "POST") { let packet; try { packet = await request.json(); } catch { return new Response("invalid_json", { status: 400 }); } await this.applyPacket(packet, true); return new Response(null, { status: 204 }); }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
     const pair = new WebSocketPair(); this.state.acceptWebSocket(pair[1]);
     const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
+    const headerOpenId = request.headers.get("x-geozen-open-id");
+    if (headerOpenId && snapshot.openId !== headerOpenId) {
+      snapshot.openId = headerOpenId;
+      await this.state.storage.put("snapshot", snapshot);
+    }
     pair[1].send(JSON.stringify({ event: "queue_update", data: snapshot }));
     pair[1].send(JSON.stringify({ event: "live_history", data: snapshot.events.slice(0, 20) }));
     pair[1].send(JSON.stringify({ event: "live_stats", data: snapshot.stats }));
@@ -479,19 +504,19 @@ export class GeozenLiveRoom {
     if (typeof message !== "string" || message.length > 32768) { socket.close(1009, "Message too large"); return; }
     let packet; try { packet = JSON.parse(message); } catch { socket.send(JSON.stringify({ event: "relay_error", data: { error: "invalid_json" } })); return; }
     if (!["host_skip", "host_clear", "host_delete", "queue_update"].includes(String(packet.event || ""))) { socket.send(JSON.stringify({ event: "relay_error", data: { error: "event_not_allowed" } })); return; }
-    await this.applyPacket(packet);
+    await this.applyPacket(packet, false);
   }
-  async applyPacket(packet) {
+  async applyPacket(packet, fromServer = false) {
     const event = String(packet?.event || ""); const data = packet?.data ?? {};
     const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
-    if (packet?.openId) snapshot.openId = String(packet.openId);
+    if (fromServer && packet?.openId) snapshot.openId = String(packet.openId);
     if (event === "host_skip") snapshot.current = snapshot.queue.shift() || null;
     else if (event === "host_clear") { snapshot.current = null; snapshot.queue = []; }
     else if (event === "host_delete") snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
-    else if (event === "queue_update") { if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return; snapshot.current = data.current ?? null; snapshot.queue = data.queue.slice(0, 20); if (data.listener) snapshot.listener = data.listener; }
+    else if (event === "queue_update") { if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return; snapshot.current = data.current ?? null; snapshot.queue = data.queue.slice(0, 20); if (fromServer && data.listener) snapshot.listener = data.listener; }
     else if (event === "live_event") { snapshot.events.unshift(data); snapshot.events = snapshot.events.slice(0, 100); if (data.type === "viewer" && data.viewerCount != null) snapshot.stats.viewerCount = data.viewerCount; if (data.type === "like" && data.likeTotal != null) snapshot.stats.likeTotal = data.likeTotal; this.broadcast({ event: "live_event", data }); this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) }); }
     else if (event === "live_stats") snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
-    else if (["song_request_accepted", "song_request_rejected", "song_command_result", "song_control"].includes(event)) { this.broadcast({ event, data }); return; }
+    else if (["song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) { this.broadcast({ event, data }); return; }
     else return;
     await this.state.storage.put("snapshot", snapshot); this.broadcast({ event: "queue_update", data: snapshot });
     if (["host_skip", "host_clear", "host_delete"].includes(event)) await this.forwardHostCommand(snapshot.openId, event, data);

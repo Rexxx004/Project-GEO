@@ -86,3 +86,56 @@ test("LIVE listener control reports missing Node backend configuration", async (
   assert.equal((await response.json()).error, "node_control_not_configured");
 });
 
+test("song-settings GET and PUT are forwarded to the configured Node backend", async () => {
+  const http = await import("node:http");
+  const { once } = await import("node:events");
+  const received = [];
+  const server = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    received.push({ method: req.method, path: req.url, authorization: req.headers.authorization, body: raw });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const getRes = await worker.fetch(new Request("https://geozen.example/api/song-settings", {
+      method: "GET",
+      headers: { authorization: "Bearer session-token" }
+    }), { NODE_CONTROL_URL: base });
+    assert.equal(getRes.status, 200);
+    const putRes = await worker.fetch(new Request("https://geozen.example/api/song-settings", {
+      method: "PUT",
+      headers: { authorization: "Bearer session-token", "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true, maxQueue: 10 })
+    }), { NODE_CONTROL_URL: base });
+    assert.equal(putRes.status, 200);
+    assert.deepEqual(received.map(item => [item.method, item.path]), [
+      ["GET", "/api/song-settings"],
+      ["PUT", "/api/song-settings"]
+    ]);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    server.closeAllConnections();
+  }
+});
+
+test("health reports non-secret integration configuration flags", async () => {
+  const response = await worker.fetch(new Request("https://geozen.example/health"), {
+    NODE_CONTROL_URL: "http://node.altare.example:8787",
+    TIKTOK_WEB_REDIRECT_URI: "https://geozen.example/oauth/tiktok/callback",
+    ANDROID_PACKAGE_NAME: "com.geozen.live",
+    ANDROID_SHA256_CERT_FINGERPRINTS: "AA:BB"
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.nodeControlConfigured, true);
+  assert.equal(body.webRedirectConfigured, true);
+  assert.equal(body.assetLinksConfigured, true);
+  assert.equal(body.oauthConfigured, false);
+  assert.equal(body.liveRelayConfigured, false);
+});
+
+

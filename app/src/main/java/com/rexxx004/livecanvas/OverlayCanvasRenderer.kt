@@ -67,7 +67,8 @@ internal class OverlayCanvasRenderer(
     private val outputHeight: Int,
     private val outputPresetJson: String = "",
     private val mediaProjection: MediaProjection? = null,
-    private val reusableCaptureView: View? = null
+    private val reusableCaptureView: View? = null,
+    private val externalScreenCapture: Boolean = false
 ) : FrameLayout(context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -82,9 +83,9 @@ internal class OverlayCanvasRenderer(
     internal val hasScreenCaptureSource: Boolean
         get() = captureSourceDeclared
     internal val hasActiveScreenCaptureSource: Boolean
-        get() = configuredCaptureView != null
+        get() = externalScreenCapture || configuredCaptureView != null
     internal val isScreenCaptureFrameReady: Boolean
-        get() = configuredCaptureView?.isFirstFrameReady == true
+        get() = externalScreenCapture || configuredCaptureView?.isFirstFrameReady == true
     internal val screenCaptureFailureReason: String?
         get() = configuredCaptureView?.captureFailureReason
     private val cameraBindings = mutableListOf<Pair<ProcessCameraProvider, Preview>>()
@@ -125,11 +126,19 @@ internal class OverlayCanvasRenderer(
     }
 
     init {
-        setBackgroundColor(Color.BLACK)
+        setBackgroundColor(if (externalScreenCapture) Color.TRANSPARENT else Color.BLACK)
         clipChildren = true
         clipToPadding = true
         buildPreset()
+        if (externalScreenCapture) measureAndLayout()
         mainHandler.post(refreshDynamicContent)
+    }
+
+    internal fun measureAndLayout() {
+        val widthSpec = MeasureSpec.makeMeasureSpec(outputWidth.coerceAtLeast(1), MeasureSpec.EXACTLY)
+        val heightSpec = MeasureSpec.makeMeasureSpec(outputHeight.coerceAtLeast(1), MeasureSpec.EXACTLY)
+        measure(widthSpec, heightSpec)
+        layout(0, 0, outputWidth.coerceAtLeast(1), outputHeight.coerceAtLeast(1))
     }
 
     private fun buildPreset() {
@@ -149,7 +158,13 @@ internal class OverlayCanvasRenderer(
             val layer = layers.optJSONObject(index) ?: continue
             val type = layer.optString("type", "Text")
             val isCaptureSource = type == "Screen Capture" || type == "Game Capture"
-            if (isCaptureSource) captureSourceDeclared = true
+            if (isCaptureSource) {
+                captureSourceDeclared = true
+                // When RootEncoder ScreenSource renders the display underneath, skip the
+                // nested TextureView/VirtualDisplay so we never create a second VirtualDisplay
+                // or cover the hardware video frame with a black surface.
+                if (externalScreenCapture) continue
+            }
             if (!layer.optBoolean("visible", true)) continue
             if (isCaptureSource && captureSourceAdded) continue
             if (isCaptureSource) captureSourceAdded = true
@@ -402,7 +417,7 @@ internal class OverlayCanvasRenderer(
                 Gravity.CENTER_VERTICAL
             )
         )
-        viewport.post {
+        mainHandler.post {
             if (viewport.width <= 0 || viewport.height <= 0) return@post
             label.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -952,17 +967,34 @@ internal class OverlayCanvasRenderer(
                     view.animate().cancel()
                     view.tag = eventAt
                     view.visibility = View.VISIBLE
-                    when (layer.optString("entranceAnimation", "Fade")) {
-                        "Slide" -> { view.translationX = dp(28).toFloat(); view.alpha = 0f; view.animate().translationX(0f).alpha(1f).setDuration(260L).start() }
-                        "Scale", "Bounce" -> { view.scaleX = 0.82f; view.scaleY = 0.82f; view.alpha = 0f; view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(if (layer.optString("entranceAnimation") == "Bounce") 420L else 240L).start() }
-                        else -> { view.alpha = 0f; view.animate().alpha(1f).setDuration(240L).start() }
+                    if (externalScreenCapture) {
+                        // Unattached Service views drawn via AndroidViewFilterRender do not drive
+                        // Window-backed ViewPropertyAnimator; show immediately at full opacity.
+                        view.alpha = 1f
+                        view.translationX = 0f
+                        view.scaleX = 1f
+                        view.scaleY = 1f
+                    } else {
+                        when (layer.optString("entranceAnimation", "Fade")) {
+                            "Slide" -> { view.translationX = dp(28).toFloat(); view.alpha = 0f; view.animate().translationX(0f).alpha(1f).setDuration(260L).start() }
+                            "Scale", "Bounce" -> { view.scaleX = 0.82f; view.scaleY = 0.82f; view.alpha = 0f; view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(if (layer.optString("entranceAnimation") == "Bounce") 420L else 240L).start() }
+                            else -> { view.alpha = 0f; view.animate().alpha(1f).setDuration(240L).start() }
+                        }
                     }
                 }
             } else if (view.visibility == View.VISIBLE) {
                 view.animate().cancel()
-                val exit = view.animate().alpha(0f).setDuration(220L)
-                if (layer.optString("exitAnimation", "Fade") == "Slide") exit.translationX(dp(24).toFloat())
-                exit.withEndAction { view.visibility = View.GONE; view.translationX = 0f; view.alpha = 1f; view.scaleX = 1f; view.scaleY = 1f }.start()
+                if (externalScreenCapture) {
+                    view.visibility = View.GONE
+                    view.translationX = 0f
+                    view.alpha = 1f
+                    view.scaleX = 1f
+                    view.scaleY = 1f
+                } else {
+                    val exit = view.animate().alpha(0f).setDuration(220L)
+                    if (layer.optString("exitAnimation", "Fade") == "Slide") exit.translationX(dp(24).toFloat())
+                    exit.withEndAction { view.visibility = View.GONE; view.translationX = 0f; view.alpha = 1f; view.scaleX = 1f; view.scaleY = 1f }.start()
+                }
             }
         }
         val snapshot = runCatching { JSONObject(queuePrefs.getString("snapshot", "{}") ?: "{}") }.getOrDefault(JSONObject())
@@ -1102,6 +1134,10 @@ internal class OverlayCanvasRenderer(
             }
             binding.queue?.text = upcomingLines.joinToString("  •  ")
             binding.queue?.visibility = if (upcomingLines.isNotEmpty() && style != "Island" && style != "Compact") View.VISIBLE else View.GONE
+        }
+        if (externalScreenCapture) {
+            measureAndLayout()
+            invalidate()
         }
     }
 

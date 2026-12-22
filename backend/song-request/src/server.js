@@ -154,7 +154,7 @@ const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRE
 const LISTENER_CONTROL_URL = String(process.env.GEOZEN_LISTENER_CONTROL_URL || "").replace(/\/+$/, "");
 function emitAccount(openId, event, data) {
   io.to(accountRoom(openId)).emit(event, data);
-  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control"].includes(event)) {
+  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) {
     void publishCloudflareRelay(openId, event, data);
   }
 }
@@ -183,7 +183,7 @@ function publishLiveEvent(openId, type, data = {}) {
   emitAccount(openId, "live_event", event);
   emitAccount(openId, "live_history", state.liveEvents.slice(0, 20));
   if (type === "viewer" && event.viewerCount !== null) state.viewerCount = event.viewerCount;
-  if (event.likeTotal !== null) state.likeTotal = event.likeTotal;
+  if (event.likeTotal !== null && (type === "like" || event.likeTotal > 0)) state.likeTotal = event.likeTotal;
   if (type === "like") {
     const key = String(event.nickname || event.username || "unknown");
     if (key !== "unknown" && event.likeCount > 0) state.likerTotals.set(key, (state.likerTotals.get(key) || 0) + event.likeCount);
@@ -319,6 +319,7 @@ app.post("/api/live/heartbeat", async (req, res) => {
   try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
   catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
   if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (!LISTENER_CONTROL_URL) return res.status(503).json({ error: "listener_control_not_configured" });
   if (!activeListeners.has(session.openId)) return res.status(409).json({ error: "listener_not_active" });
   try {
     const response = await fetch(LISTENER_CONTROL_URL + "/internal/heartbeat", {
@@ -375,6 +376,16 @@ app.get("/api/events", requireHost, (req, res) => {
   const state = stateFor(openId); const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
   return res.json({ events: state.liveEvents.slice(0, limit), stats: { viewerCount: state.viewerCount, likeTotal: state.likeTotal }, listener: state.listenerState });
 });
+app.get("/api/search", requireHost, async (req, res) => {
+  const query = String(req.query.q || "").trim();
+  if (!query) return res.status(400).json({ error: "missing_query" });
+  try {
+    const tracks = await searchTrack(query, "host");
+    return res.json({ tracks });
+  } catch (error) {
+    return res.status(502).json({ error: error.message || "search_failed" });
+  }
+});
 app.post("/api/request", requireHost, async (req, res) => {
   const openId = String(req.body?.openId || defaultAccountId());
   if (!openId || (CONFIGURED_TIKTOK_OPEN_ID && openId !== CONFIGURED_TIKTOK_OPEN_ID)) return res.status(409).json({ error: "account_context_required" });
@@ -405,7 +416,8 @@ app.post("/internal/relay/command", (req, res) => {
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/, "");
   if (!safeEqual(supplied, CLOUDFLARE_RELAY_SECRET)) return res.status(401).json({ error: "unauthorized" });
   const openId = String(req.body?.openId || "");
-  if (!openId || !activeListeners.has(openId)) return res.status(403).json({ error: "account_mismatch" });
+  if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId)) return res.status(400).json({ error: "invalid_open_id" });
+  if (CONFIGURED_TIKTOK_OPEN_ID && openId !== CONFIGURED_TIKTOK_OPEN_ID) return res.status(403).json({ error: "account_mismatch" });
   const state = stateFor(openId); const event = String(req.body?.event || "");
   if (event === "host_skip") state.current = state.queue.shift() || null;
   else if (event === "host_clear") { state.current = null; state.queue = []; }
@@ -531,8 +543,11 @@ app.post("/internal/native-event", async (req, res) => {
     giftCount: Math.max(0, Math.min(100000, Number(body.giftCount || 0))),
     diamondCount: Math.max(0, Math.min(10000000, Number(body.diamondCount || 0))),
     likeCount: Math.max(0, Math.min(10000000, Number(body.likeCount || 0))),
-    likeTotal: Math.max(0, Math.min(100000000000, Number(body.likeTotal || 0))),
-    viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0))), hostUsername
+    likeTotal: (body.likeTotal !== undefined && body.likeTotal !== null && Number.isFinite(Number(body.likeTotal)) && (type === "like" || Number(body.likeTotal) > 0))
+      ? Math.max(0, Math.min(100000000000, Number(body.likeTotal))) : null,
+    viewerCount: (body.viewerCount !== undefined && body.viewerCount !== null && Number.isFinite(Number(body.viewerCount)) && (type === "viewer" || Number(body.viewerCount) > 0))
+      ? Math.max(0, Math.min(100000000, Number(body.viewerCount))) : null,
+    hostUsername
   };
   const state = stateFor(openId); state.listenerState = "connected"; state.lastError = "";
   publishLiveEvent(openId, type, data);
@@ -561,8 +576,10 @@ app.post("/api/native-event", async (req, res) => {
     giftCount: Math.max(0, Math.min(100000, Number(body.giftCount || 0))),
     diamondCount: Math.max(0, Math.min(10000000, Number(body.diamondCount || 0))),
     likeCount: Math.max(0, Math.min(10000000, Number(body.likeCount || 0))),
-    likeTotal: Math.max(0, Math.min(100000000000, Number(body.likeTotal || 0))),
-    viewerCount: Math.max(0, Math.min(100000000, Number(body.viewerCount || 0))),
+    likeTotal: (body.likeTotal !== undefined && body.likeTotal !== null && Number.isFinite(Number(body.likeTotal)) && (type === "like" || Number(body.likeTotal) > 0))
+      ? Math.max(0, Math.min(100000000000, Number(body.likeTotal))) : null,
+    viewerCount: (body.viewerCount !== undefined && body.viewerCount !== null && Number.isFinite(Number(body.viewerCount)) && (type === "viewer" || Number(body.viewerCount) > 0))
+      ? Math.max(0, Math.min(100000000, Number(body.viewerCount))) : null,
     hostUsername: session.username
   };
   publishLiveEvent(session.openId, type, data);
@@ -577,18 +594,24 @@ app.post("/api/native-event", async (req, res) => {
 server.listen(PORT, "0.0.0.0", () => {
   const address = server.address();
   const listeningPort = address && typeof address === "object" ? address.port : PORT;
-  process.stdout.write("GEOZEN Song Request service listening on :" + listeningPort + "\n");
-
+  process.stdout.write("GEOZEN Song Request service listening on :" + listeningPort + " " + JSON.stringify({
+    oauthConfigured: Boolean(String(process.env.GEOZEN_OAUTH_BASE_URL || "").trim()),
+    cloudflareRelayConfigured: Boolean(CLOUDFLARE_RELAY_URL && CLOUDFLARE_RELAY_SECRET.length >= 32),
+    listenerControlConfigured: Boolean(LISTENER_CONTROL_URL),
+    listenerCapacity: Number(process.env.GEOZEN_EULER_MAX_CONCURRENT_LISTENERS || 1)
+  }) + "\n");
 });
 async function shutdown() {
   const pending = [];
-  for (const openId of activeListeners.keys()) {
-    pending.push(fetch(LISTENER_CONTROL_URL + "/internal/disconnect", {
-      method: "POST",
-      headers: { authorization: "Bearer " + HOST_TOKEN, "content-type": "application/json" },
-      body: JSON.stringify({ openId }),
-      signal: AbortSignal.timeout(3000)
-    }).catch(() => null));
+  if (LISTENER_CONTROL_URL) {
+    for (const openId of activeListeners.keys()) {
+      pending.push(fetch(LISTENER_CONTROL_URL + "/internal/disconnect", {
+        method: "POST",
+        headers: { authorization: "Bearer " + HOST_TOKEN, "content-type": "application/json" },
+        body: JSON.stringify({ openId }),
+        signal: AbortSignal.timeout(3000)
+      }).catch(() => null));
+    }
   }
   await Promise.allSettled(pending);
   activeListeners.clear();
