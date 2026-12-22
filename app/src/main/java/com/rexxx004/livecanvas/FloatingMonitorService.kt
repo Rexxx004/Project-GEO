@@ -536,15 +536,23 @@ class FloatingMonitorService : Service() {
         lastAggregatedEventAt = now
 
         while (eventHistory.size > 50) {
+            // Preserve chat first: evict join/system rows, then the oldest non-chat
+            // activity. Only drop a comment when the queue contains comments alone.
             val oldestLowPriority = eventHistory.indexOfFirst {
-                it.contains("bergabung", true) || it.contains("joined", true)
+                it.contains("bergabung", true) || it.contains("joined", true) ||
+                    it.contains("membagikan", true) || it.contains("share", true)
             }
-            if (oldestLowPriority >= 0) {
-                repeat(oldestLowPriority) { eventHistory.addLast(eventHistory.removeFirst()) }
-                eventHistory.removeFirst()
-            } else {
-                eventHistory.removeFirst()
+            val oldestNonComment = eventHistory.indexOfFirst {
+                !it.contains("komentar", true) && !it.contains("comment", true) &&
+                    !it.startsWith("HOST •")
             }
+            val dropIndex = when {
+                oldestLowPriority >= 0 -> oldestLowPriority
+                oldestNonComment >= 0 -> oldestNonComment
+                else -> 0
+            }
+            repeat(dropIndex) { eventHistory.addLast(eventHistory.removeFirst()) }
+            eventHistory.removeFirst()
         }
     }
 
