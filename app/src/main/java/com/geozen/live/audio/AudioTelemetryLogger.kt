@@ -18,9 +18,9 @@ class AudioTelemetryLogger(context: Context, private val enabled: Boolean) {
     fun log(status: String, detail: String, rms: Double = 0.0, source: Int = -1) {
         if (!enabled) return
         val safeDetail = detail.replace(',', ';').replace('\n', ' ').replace('\r', ' ')
-        val line = "${timestamp.format(Date())},$status,${"%.2f".format(Locale.US, rms)},$source,$safeDetail\n"
         Log.i("LiveAudioProbe", "$status rms=${"%.2f".format(Locale.US, rms)} source=$source $safeDetail")
         synchronized(lock) {
+            val line = "${timestamp.format(Date())},$status,${"%.2f".format(Locale.US, rms)},$source,$safeDetail\n"
             runCatching {
                 if (!directory.exists()) directory.mkdirs()
                 if (file.exists() && file.length() + line.toByteArray(Charsets.UTF_8).size > maxBytes) {
