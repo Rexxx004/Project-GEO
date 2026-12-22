@@ -563,7 +563,7 @@ class FloatingMonitorService : Service() {
         val type = eventData.optString("type", "event")
         val name = eventData.optString("nickname", eventData.optString("username", "Penonton"))
         val detail = when (type) {
-            "comment" -> "💬  " + eventData.optString("text", "")
+            "comment" -> "💬  komentar • " + name + ": " + eventData.optString("text", "")
             "gift" -> "🎁  mengirim " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1) +
                 if (eventData.optInt("diamondCount", 0) > 0) " • " + eventData.optInt("diamondCount") + " diamond" else ""
             "gift_combo" -> "✨  combo " + eventData.optString("giftName", "gift") + " x" + eventData.optInt("giftCount", 1)
