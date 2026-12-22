@@ -1033,7 +1033,7 @@ class FloatingMonitorService : Service() {
             }
             val input = EditText(this).apply {
                 setText(draft)
-                hint = if (english) "Host note / comment draft…" else "Draft komentar / catatan host…"
+                hint = if (english) "Write a comment to LIVE…" else "Tulis komentar ke LIVE…"
                 textSize = 10f
                 setTextColor(Color.WHITE)
                 setHintTextColor(muted)
