@@ -275,10 +275,9 @@ internal class OverlayCanvasRenderer(
                         return placeholder("IMAGE / LOGO")
                     }
                     scaleType = when (layer.optString("imageFit", "Fit").trim().lowercase()) {
-                        // Fill stretches the full image into the layer bounds; Crop preserves
-                        // aspect ratio while filling the bounds and clipping the excess.
-                        "fill" -> ImageView.ScaleType.FIT_XY
-                        "crop" -> ImageView.ScaleType.CENTER_CROP
+                        // Match Overlay Editor preview: Fill and Crop both preserve image
+                        // aspect ratio while filling the layer bounds and clipping excess.
+                        "fill", "crop" -> ImageView.ScaleType.CENTER_CROP
                         else -> ImageView.ScaleType.FIT_CENTER
                     }
                     applyLayerBackground(layer, this)
