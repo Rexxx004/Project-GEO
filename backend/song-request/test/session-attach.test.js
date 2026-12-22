@@ -34,6 +34,26 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
   listener.listen(0, "127.0.0.1");
   await once(listener, "listening");
 
+  const audius = http.createServer((request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1");
+    if (url.pathname !== "/v1/tracks/search" || url.searchParams.get("query") !== "requested song") {
+      response.writeHead(404, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "not_found" }));
+      return;
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ data: [{
+      id: "audius-track-1",
+      title: "Requested Song",
+      user: { name: "Test Artist" },
+      is_streamable: true,
+      duration: 180,
+      artwork: { "480x480": "https://example.com/cover.jpg" }
+    }] }));
+  });
+  audius.listen(0, "127.0.0.1");
+  await once(audius, "listening");
+
   const relayPackets = [];
   const relay = http.createServer(async (request, response) => {
     let raw = "";
@@ -60,6 +80,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
       GEOZEN_LISTENER_CONTROL_URL: `http://127.0.0.1:${listenerPort}`,
       GEOZEN_CLOUDFLARE_RELAY_URL: `http://127.0.0.1:${relayPort}`,
       GEOZEN_CLOUDFLARE_RELAY_SECRET: relaySecret,
+      GEOZEN_AUDIOUS_API_BASE_URL: `http://127.0.0.1:${audius.address().port}/v1`,
       GEOZEN_EULER_MAX_CONCURRENT_LISTENERS: "2",
       GEOZEN_TIKTOK_OPEN_ID: ""
     },
@@ -121,17 +142,50 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-one").body.data.text, "hello one");
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-two").body.data.text, "hello two");
 
+    const sendTypedEvent = (token, hostUsername, type, fields = {}) => fetch(`${backendUrl}/internal/native-event`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${hostToken}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        openId: sessions.get(token).openId, hostUsername, type,
+        username: "viewer", nickname: "Viewer", ...fields
+      })
+    });
+    for (const [type, fields] of [
+      ["gift", { giftName: "Rose", diamondCount: 1, giftCount: 1 }],
+      ["follow", {}],
+      ["like", { likeCount: 5, likeTotal: 5 }],
+      ["share", {}],
+      ["join", {}]
+    ]) {
+      assert.equal((await sendTypedEvent("s".repeat(40), "geozen_live", type, fields)).status, 200);
+    }
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const forwardedTypes = relayPackets.filter(packet => packet.path === "/v1/internal/live/event" &&
+      packet.body.event === "live_event" && packet.body.openId === "open-id-one")
+      .map(packet => packet.body.data.type);
+    for (const type of ["gift", "follow", "like", "share", "join"]) {
+      assert.ok(forwardedTypes.includes(type), `${type} event should reach the LIVE relay.`);
+    }
+
     // Viewer commands remain available, but follower status alone never grants host controls.
     assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!skip", { isFollower: true })).status, 200);
     assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!queue")).status, 200);
     assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!skip", { isModerator: true })).status, 200);
-    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal((await sendEvent("s".repeat(40), "geozen_live", "!play requested song")).status, 200);
+    await new Promise(resolve => setTimeout(resolve, 250));
     const commandPackets = relayPackets.filter(packet => packet.path === "/v1/internal/live/event" &&
-      ["song_request_rejected", "song_command_result", "song_control"].includes(packet.body.event));
+      ["song_request_accepted", "song_request_rejected", "song_command_result", "song_control"].includes(packet.body.event));
     assert.ok(commandPackets.some(packet => packet.body.event === "song_request_rejected" &&
       packet.body.data.reason.includes("host atau moderator")));
     assert.ok(commandPackets.some(packet => packet.body.event === "song_command_result" &&
       packet.body.data.command === "queue"));
+    const acceptedRequest = commandPackets.find(packet => packet.body.event === "song_request_accepted");
+    assert.ok(acceptedRequest, "A real !play comment should be searched and accepted.");
+    assert.equal(acceptedRequest.body.data.track.title, "Requested Song");
+    const requestedQueue = relayPackets.find(packet => packet.path === "/v1/internal/live/event" &&
+      packet.body.event === "queue_update" && packet.body.data.current?.trackId === "audius-track-1");
+    assert.ok(requestedQueue, "The requested song must reach the authoritative LIVE queue.");
+    assert.ok(requestedQueue.body.data.current.streamUrl.startsWith(`http://127.0.0.1:${audius.address().port}/v1/tracks/`));
     // Skip changes the authoritative backend queue. A second local skip event
     // would advance Android twice after it receives the queue_update snapshot.
     assert.ok(relayPackets.some(packet => packet.path === "/v1/internal/live/event" &&
@@ -166,7 +220,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
       child.kill("SIGTERM");
       await exited;
     }
-    await Promise.all([oauth, listener, relay].map(server => new Promise(resolve => {
+    await Promise.all([oauth, listener, relay, audius].map(server => new Promise(resolve => {
       server.close(resolve);
       server.closeAllConnections();
     })));

@@ -387,6 +387,9 @@ internal class OverlayCanvasRenderer(
         TextView(context).apply {
             text = value
             val baseSize = layer.optDouble("textSize", 18.0).toFloat().coerceIn(8f, 96f)
+            val layerScale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
+            val layerHeightPx = outputHeight * layer.optDouble("height", 0.12).toFloat().coerceIn(0.01f, 1f) * layerScale
+            val resolvedMaxLines = (layerHeightPx / (canvasTextSize(baseSize) * 1.25f)).toInt().coerceIn(1, 8)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(baseSize))
             setTextColor(parseColor(layer.optString("textColor", "#FFFFFF"), Color.WHITE))
             includeFontPadding = false
@@ -403,9 +406,9 @@ internal class OverlayCanvasRenderer(
                 "Kanan" -> Gravity.END or Gravity.CENTER_VERTICAL
                 else -> Gravity.START or Gravity.CENTER_VERTICAL
             }
-            maxLines = if (marquee) 1 else layer.optInt("maxLines", 5).coerceIn(1, 12)
+            maxLines = if (marquee) 1 else layer.optInt("maxLines", resolvedMaxLines).coerceIn(1, 8)
             ellipsize = if (marquee) android.text.TextUtils.TruncateAt.MARQUEE else android.text.TextUtils.TruncateAt.END
-            setPadding(dp(5), dp(3), dp(5), dp(3))
+            setPadding(dp(7), dp(5), dp(7), dp(5))
             if (marquee) {
                 isSingleLine = true
                 marqueeRepeatLimit = -1

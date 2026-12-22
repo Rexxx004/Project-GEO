@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -2464,42 +2465,56 @@ private fun GeoApp(
                                                 try {
                                                     val result = withContext(Dispatchers.IO) {
                                                         val query = URLEncoder.encode(command.query, "UTF-8")
-                                                        val endpoint = URL("https://api.audius.co/v1/tracks/search?query=$query&limit=8&sort_method=relevant")
-                                                        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
-                                                            requestMethod = "GET"
-                                                            connectTimeout = 10_000
-                                                            readTimeout = 10_000
-                                                            setRequestProperty("Accept", "application/json")
-                                                        }
-                                                        try {
-                                                            if (connection.responseCode !in 200..299) {
-                                                                throw IllegalStateException("Katalog Audius merespons HTTP ${connection.responseCode}.")
+                                                        val apiBases = listOf(
+                                                            "https://api.audius.co/v1",
+                                                            "https://discoveryprovider.audius.co/v1"
+                                                        )
+                                                        var foundTrack: SongRequest? = null
+                                                        var lastSearchError: Exception? = null
+                                                        for (apiBase in apiBases) {
+                                                            val endpoint = URL("$apiBase/tracks/search?query=$query&limit=12&sort_method=relevant&app_name=GEOZEN")
+                                                            val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                                                                requestMethod = "GET"
+                                                                connectTimeout = 10_000
+                                                                readTimeout = 10_000
+                                                                setRequestProperty("Accept", "application/json")
                                                             }
-                                                            val payload = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                                                            val tracks = payload.optJSONArray("data") ?: org.json.JSONArray()
-                                                            (0 until tracks.length()).asSequence()
-                                                                .mapNotNull { tracks.optJSONObject(it) }
-                                                                .firstOrNull { item ->
-                                                                    item.optString("id").isNotBlank() &&
-                                                                        item.optBoolean("is_streamable", true) &&
-                                                                        item.optInt("duration", 0) in 1..600
-                                                                }?.let { item ->
-                                                                    val id = item.optString("id")
-                                                                    SongRequest(
-                                                                        item.optString("title", command.query),
-                                                                        item.optJSONObject("user")?.optString("name", "Audius artist") ?: "Audius artist",
-                                                                        songRole,
-                                                                        "https://api.audius.co/v1/tracks/${URLEncoder.encode(id, "UTF-8")}/stream",
-                                                                        id,
-                                                                        artworkUrl = item.optJSONObject("artwork")?.optString("480x480")
-                                                                            ?.takeIf { it.isNotBlank() }
-                                                                            ?: item.optJSONObject("artwork")?.optString("150x150").orEmpty(),
-                                                                        durationMs = item.optLong("duration", 0L) * 1000L
-                                                                    )
+                                                            try {
+                                                                if (connection.responseCode !in 200..299) {
+                                                                    throw IllegalStateException("Katalog Audius merespons HTTP ${connection.responseCode}.")
                                                                 }
-                                                        } finally {
-                                                            connection.disconnect()
+                                                                val payload = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                                                                lastSearchError = null
+                                                                val tracks = payload.optJSONArray("data") ?: org.json.JSONArray()
+                                                                foundTrack = (0 until tracks.length()).asSequence()
+                                                                    .mapNotNull { tracks.optJSONObject(it) }
+                                                                    .firstOrNull { item ->
+                                                                        item.optString("id").isNotBlank() &&
+                                                                            item.optBoolean("is_streamable", true) &&
+                                                                            item.optInt("duration", 0) in 1..600
+                                                                    }?.let { item ->
+                                                                        val id = item.optString("id")
+                                                                        SongRequest(
+                                                                            item.optString("title", command.query),
+                                                                            item.optJSONObject("user")?.optString("name", "Audius artist") ?: "Audius artist",
+                                                                            songRole,
+                                                                            "$apiBase/tracks/${URLEncoder.encode(id, "UTF-8")}/stream?app_name=GEOZEN",
+                                                                            id,
+                                                                            artworkUrl = item.optJSONObject("artwork")?.optString("480x480")
+                                                                                ?.takeIf { it.isNotBlank() }
+                                                                                ?: item.optJSONObject("artwork")?.optString("150x150").orEmpty(),
+                                                                            durationMs = item.optLong("duration", 0L) * 1000L
+                                                                        )
+                                                                    }
+                                                                if (foundTrack != null) break
+                                                            } catch (error: Exception) {
+                                                                lastSearchError = error
+                                                            } finally {
+                                                                connection.disconnect()
+                                                            }
                                                         }
+                                                        if (foundTrack == null && lastSearchError != null) throw lastSearchError!!
+                                                        foundTrack
                                                     }
                                                     if (result == null) {
                                                         songCommandResult = "Lagu tidak ditemukan, tidak streamable, atau durasinya melebihi 10 menit."
@@ -3753,8 +3768,15 @@ private fun OutputAudioMixerCard() {
         }
         prefs.edit().putBoolean(LiveBroadcastService.KEY_ECHO_CANCELLATION, it).apply()
     }
+    val filterSupportNote = buildList {
+        if (!android.media.audiofx.AcousticEchoCanceler.isAvailable()) add("AEC tidak didukung perangkat.")
+        if (!android.media.audiofx.NoiseSuppressor.isAvailable()) add("Noise Suppression tidak didukung perangkat.")
+    }.joinToString(" ")
     Text(
-        editorText("Echo Cancellation dan Noise Suppression memakai efek input Android saat encoder mulai. Perubahan filter berlaku pada sesi LIVE berikutnya."),
+        editorText(listOf(
+            "Echo Cancellation dan Noise Suppression memakai efek input Android saat encoder mulai. Perubahan filter berlaku pada sesi LIVE berikutnya.",
+            filterSupportNote
+        ).filter { it.isNotBlank() }.joinToString(" ")),
         color = Muted,
         fontSize = 9.sp,
         lineHeight = 12.sp,
@@ -3783,7 +3805,12 @@ private fun AudioLevelControl(
     enabled: Boolean
 ) {
     var pendingLevel by remember { mutableFloatStateOf(level.coerceIn(0f, 1f)) }
-    LaunchedEffect(level) { pendingLevel = level.coerceIn(0f, 1f) }
+    var isDragging by remember { mutableStateOf(false) }
+    // External preference/service updates must not overwrite the thumb while the
+    // user is dragging; otherwise Compose can visibly snap the slider backwards.
+    LaunchedEffect(level, isDragging) {
+        if (!isDragging) pendingLevel = level.coerceIn(0f, 1f)
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(editorText(label), color = UiText, fontSize = 10.sp, modifier = Modifier.weight(1f))
@@ -3792,10 +3819,14 @@ private fun AudioLevelControl(
         Slider(
             value = pendingLevel,
             onValueChange = {
+                isDragging = true
                 pendingLevel = it.coerceIn(0f, 1f)
                 onPreview(pendingLevel)
             },
-            onValueChangeFinished = { onCommit(pendingLevel) },
+            onValueChangeFinished = {
+                onCommit(pendingLevel)
+                isDragging = false
+            },
             valueRange = 0f..1f,
             enabled = enabled
         )
@@ -4460,6 +4491,7 @@ private fun Editor(
         redoStack.clear()
     }
     fun inspectLayer(layer: Layer) {
+        if (layer.locked) return
         if (selected != layer.id || editorTab != "Settings") checkpoint()
         select(layer.id)
         editorTab = "Settings"
@@ -4651,7 +4683,30 @@ private fun Editor(
                             modifier = Modifier
                                 .then(if (isCanvasBase) Modifier.fillMaxSize() else Modifier.offset(x = (visualX * cw.value).dp, y = (visualY * ch.value).dp)
                                     .width((cw.value * visualWidth).dp).height((ch.value * visualHeight).dp))
-                                .clickable { inspectLayer(layer) }
+                                .clickable { if (!layer.locked) inspectLayer(layer) }
+                                // Observe taps in the Initial pass so embedded WebViews and
+                                // AndroidViews cannot swallow canvas selection gestures.
+                                .pointerInput(layer.id, layer.locked) {
+                                    if (!layer.locked) {
+                                        val touchSlop = viewConfiguration.touchSlop
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+                                                val down = downEvent.changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+                                                var moved = false
+                                                while (true) {
+                                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if ((change.position - down.position).getDistance() > touchSlop) moved = true
+                                                    if (!change.pressed) {
+                                                        if (!moved) inspectLayer(layer)
+                                                        break
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 .pointerInput(layer.id, cw, ch, layer.locked) {
                                     if (!layer.locked && !isCanvasBase) {
                                         var originX = layer.x
@@ -4764,15 +4819,26 @@ private fun Editor(
                                     layer.detail.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
                                         .joinToString(layer.marqueeSeparator.ifBlank { " • " })
                                         .ifBlank { "LIVE • RUNNING TEXT" },
-                                    layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection, layer.textBold, layer.fontFamily
+                                    layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection,
+                                    layer.textBold, layer.fontFamily, layer.textOutline, layer.textShadow
                                 )
                                 "Text" -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
                                     val content = layer.detail.ifBlank { "Your text" }
                                     val configuredSize = layer.textSize.coerceIn(8f, 96f)
+                                    val previewShadow = when {
+                                        layer.textOutline -> androidx.compose.ui.graphics.Shadow(
+                                            Color.Black, androidx.compose.ui.geometry.Offset.Zero, with(LocalDensity.current) { 1.dp.toPx() }
+                                        )
+                                        layer.textShadow -> androidx.compose.ui.graphics.Shadow(
+                                            Color.Black, androidx.compose.ui.geometry.Offset(1f, 1f), with(LocalDensity.current) { 3.dp.toPx() }
+                                        )
+                                        else -> null
+                                    }
                                     Text(
                                         content,
                                         color = runCatching { Color(android.graphics.Color.parseColor(layer.textColor)) }.getOrDefault(Color.White),
                                         fontSize = configuredSize.sp,
+                                        style = androidx.compose.ui.text.TextStyle(shadow = previewShadow),
                                         fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
                                         fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
                                         textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
@@ -6216,13 +6282,25 @@ private fun ColorPaletteSetting(title: String, selected: String, onSelect: (Stri
 }
 
 @Composable
-private fun RunningTextPreview(text: String, textSize: Float, textColor: String, speed: Float, direction: String, bold: Boolean, font: String) {
+private fun RunningTextPreview(
+    text: String, textSize: Float, textColor: String, speed: Float, direction: String,
+    bold: Boolean, font: String, outline: Boolean = false, shadow: Boolean = false
+) {
     val color = runCatching { Color(android.graphics.Color.parseColor(textColor)) }.getOrDefault(Color.White)
     BoxWithConstraints(
         Modifier.fillMaxSize().clipToBounds(),
         contentAlignment = if (direction.contains("atas", true) || direction.contains("bawah", true)) Alignment.TopCenter else Alignment.CenterStart
     ) {
         val density = LocalDensity.current.density
+        val previewShadow = when {
+            outline -> androidx.compose.ui.graphics.Shadow(
+                Color.Black, androidx.compose.ui.geometry.Offset.Zero, with(LocalDensity.current) { 1.dp.toPx() }
+            )
+            shadow -> androidx.compose.ui.graphics.Shadow(
+                Color.Black, androidx.compose.ui.geometry.Offset(1f, 1f), with(LocalDensity.current) { 3.dp.toPx() }
+            )
+            else -> null
+        }
         val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
         val viewportHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
         val vertical = direction.contains("atas", true) || direction.contains("bawah", true)
@@ -6246,6 +6324,7 @@ private fun RunningTextPreview(text: String, textSize: Float, textColor: String,
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            style = androidx.compose.ui.text.TextStyle(shadow = previewShadow),
             fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
             modifier = Modifier.wrapContentWidth(unbounded = true).wrapContentHeight().graphicsLayer {
                 when {

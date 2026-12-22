@@ -11,6 +11,19 @@ const MAX_QUEUE = 20;
 const MAX_QUERY_LENGTH = 160;
 const MAX_TRACK_SECONDS = 600;
 const MAX_LIVE_EVENTS = 100;
+const configuredAudiusBase = String(process.env.GEOZEN_AUDIOUS_API_BASE_URL || "").trim().replace(/\/+$/, "");
+function validAudiusBase(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" ||
+      (parsed.protocol === "http:" && ["127.0.0.1", "localhost"].includes(parsed.hostname));
+  } catch { return false; }
+}
+const AUDIOUS_API_BASES = [...new Set([
+  ...(configuredAudiusBase && validAudiusBase(configuredAudiusBase) ? [configuredAudiusBase] : []),
+  "https://api.audius.co/v1",
+  "https://discoveryprovider.audius.co/v1"
+])];
 if (!HOST_TOKEN || HOST_TOKEN.length < 32) throw new Error("GEOZEN_SONG_REQUEST_TOKEN must contain at least 32 characters.");
 
 const app = express();
@@ -198,13 +211,14 @@ function snapshot(openId) {
     listener: { state: state.listenerState, engine: "Euler Stream WebSocket", username: state.username || null, error: state.lastError || null } };
 }
 function broadcast(openId) { emitAccount(openId, "queue_update", snapshot(openId)); }
-function normalizeTrack(track, requester, query) {
+function normalizeTrack(track, requester, query, apiBase) {
   const trackId = String(track.id || "");
+  const streamBase = String(apiBase || "https://api.audius.co/v1").replace(/\/+$/, "");
   return { id: crypto.randomUUID(), trackId, title: track.title || query,
     artist: track.user?.name || track.artist_name || "Audius artist",
     requester: requester || "GEOZEN", source: "audius",
     url: track.permalink || (trackId ? "https://audius.co/track/" + trackId : ""),
-    streamUrl: trackId ? "https://api.audius.co/v1/tracks/" + encodeURIComponent(trackId) + "/stream" : "",
+    streamUrl: trackId ? streamBase + "/tracks/" + encodeURIComponent(trackId) + "/stream?app_name=GEOZEN" : "",
     thumbnail: track.artwork?.["480x480"] || track.artwork?.["150x150"] || null,
     durationSeconds: Number(track.duration || 0) };
 }
@@ -224,20 +238,32 @@ function addTrack(openId, track) {
 async function searchTrack(query, requester) {
   const clean = String(query || "").trim().slice(0, MAX_QUERY_LENGTH);
   if (!clean) throw new Error("Judul lagu belum diisi.");
-  const endpoint = new URL("https://api.audius.co/v1/tracks/search");
-  endpoint.searchParams.set("query", clean);
-  endpoint.searchParams.set("limit", "8");
-  endpoint.searchParams.set("sort_method", "relevant");
-  const headers = { accept: "application/json" };
-  if (process.env.AUDIOUS_API_KEY) headers["x-api-key"] = process.env.AUDIOUS_API_KEY;
-  const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`Audius search failed (${response.status}).`);
-  const result = await response.json();
-  return (Array.isArray(result.data) ? result.data : [])
-    .filter(track => track.id && track.is_streamable !== false &&
-      Number(track.duration || 0) > 0 && Number(track.duration || 0) <= MAX_TRACK_SECONDS)
-    .map(track => normalizeTrack(track, requester, clean))
-    .filter(track => track.streamUrl);
+  let lastError = null;
+  for (const apiBase of AUDIOUS_API_BASES) {
+    try {
+      const endpoint = new URL(apiBase + "/tracks/search");
+      endpoint.searchParams.set("query", clean);
+      endpoint.searchParams.set("limit", "12");
+      endpoint.searchParams.set("sort_method", "relevant");
+      endpoint.searchParams.set("app_name", "GEOZEN");
+      const headers = { accept: "application/json" };
+      if (process.env.AUDIOUS_API_KEY) headers["x-api-key"] = process.env.AUDIOUS_API_KEY;
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error(`Audius search failed (${response.status}).`);
+      const result = await response.json();
+      const tracks = (Array.isArray(result.data) ? result.data : [])
+        .filter(track => track.id && track.is_streamable !== false &&
+          Number(track.duration || 0) > 0 && Number(track.duration || 0) <= MAX_TRACK_SECONDS)
+        .map(track => normalizeTrack(track, requester, clean, apiBase))
+        .filter(track => track.streamUrl);
+      if (tracks.length) return tracks;
+    } catch (error) {
+      lastError = error;
+      process.stderr.write("GEOZEN Audius provider failed: " + (error?.message || "network error") + "\n");
+    }
+  }
+  if (lastError) throw lastError;
+  return [];
 }
 
 app.get("/health", (_req, res) => res.json({

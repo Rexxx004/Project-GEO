@@ -14,10 +14,13 @@ import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Environment
 import android.provider.MediaStore
 import android.os.IBinder
@@ -26,7 +29,7 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
-import com.pedro.encoder.input.gl.render.filters.AndroidViewFilterRender
+import com.pedro.encoder.input.gl.render.filters.ViewFilterRender
 import com.pedro.library.generic.GenericStream
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.utils.CodecUtil
@@ -80,8 +83,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
 
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
+    private var thermalPowerManager: PowerManager? = null
+    private var thermalStatusListener: Any? = null
+    private var requestedLiveBitrate = DEFAULT_VIDEO_BITRATE
     private var overlayCanvas: OverlayCanvasRenderer? = null
-    private var overlayFilter: AndroidViewFilterRender? = null
+    private var overlayFilter: ViewFilterRender? = null
     private var captureFrameFilter: ScreenCaptureFrameFilterRender? = null
     private var outputPresetJson: String = ""
     private var outputVideoWidth: Int = DEFAULT_WIDTH
@@ -166,7 +172,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     return START_STICKY
                 }
                 overlayCanvas = replacementCanvas
-                runCatching { activeFilter.setView(replacementCanvas) }
+                runCatching { activeFilter.view = replacementCanvas }
                     .onSuccess {
                         previousCanvas?.release()
                         android.util.Log.i("LiveBroadcastService", "Live overlay preset updated: ${replacementCanvas.childCount} layer(s).")
@@ -214,10 +220,24 @@ class LiveBroadcastService : Service(), ConnectChecker {
         outputPresetJson = intent?.getStringExtra(EXTRA_OUTPUT_PRESET_JSON).orEmpty()
         val requestedWidth = intent?.getIntExtra(EXTRA_WIDTH, DEFAULT_WIDTH) ?: DEFAULT_WIDTH
         val requestedHeight = intent?.getIntExtra(EXTRA_HEIGHT, DEFAULT_HEIGHT) ?: DEFAULT_HEIGHT
-        // Preserve the selected canvas aspect ratio while fitting supported encoder bounds.
+        // Prefer a cooler encoder profile when Android reports elevated device heat.
+        // The canvas aspect ratio is preserved, so normalized overlay positions remain valid.
+        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                (getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
+            }.getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+        } else PowerManager.THERMAL_STATUS_NONE
+        val thermalConstrained = thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+        val thermalSevere = thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        val initialOverlayFps = when {
+            thermalSevere -> 8
+            thermalConstrained -> 12
+            else -> 15
+        }
+        val maxOutputDimension = if (thermalSevere) 1280f else 1920f
         val dimensionScale = minOf(
             1f,
-            1920f / maxOf(requestedWidth, requestedHeight, 1).toFloat()
+            maxOutputDimension / maxOf(requestedWidth, requestedHeight, 1).toFloat()
         )
         val scaledWidth = (requestedWidth * dimensionScale).toInt().coerceAtLeast(240)
         val scaledHeight = (requestedHeight * dimensionScale).toInt().coerceAtLeast(240)
@@ -225,8 +245,20 @@ class LiveBroadcastService : Service(), ConnectChecker {
         val videoHeight = if (scaledHeight % 2 == 0) scaledHeight else scaledHeight - 1
         outputVideoWidth = videoWidth
         outputVideoHeight = videoHeight
-        val videoBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
-        val targetFps = intent?.getIntExtra(EXTRA_FPS, DEFAULT_FPS) ?: DEFAULT_FPS
+        val requestedBitrate = intent?.getIntExtra(EXTRA_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE) ?: DEFAULT_VIDEO_BITRATE
+        val videoBitrate = when {
+            thermalSevere -> minOf(requestedBitrate, 2_500_000)
+            thermalConstrained -> minOf(requestedBitrate, 3_500_000)
+            else -> requestedBitrate
+        }
+        val requestedFps = intent?.getIntExtra(EXTRA_FPS, DEFAULT_FPS) ?: DEFAULT_FPS
+        val targetFps = if (thermalConstrained) minOf(requestedFps, 30) else requestedFps
+        val thermalNote = when {
+            thermalSevere -> "Suhu perangkat tinggi: output otomatis dibatasi maksimal 720p/30 FPS."
+            thermalConstrained && requestedFps > 30 -> "Suhu perangkat meningkat: FPS output dibatasi ke 30."
+            thermalConstrained && requestedBitrate > videoBitrate -> "Suhu perangkat meningkat: bitrate output diturunkan."
+            else -> ""
+        }
         val requestedCodec = intent?.getStringExtra(EXTRA_VIDEO_CODEC).orEmpty().ifBlank { "H.264" }
         val requestedEncoder = intent?.getStringExtra(EXTRA_ENCODER_TYPE).orEmpty().ifBlank { "Auto" }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
@@ -316,14 +348,25 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val codecType = when (requestedEncoder) {
                 "Hardware" -> CodecUtil.CodecType.HARDWARE
                 "Software" -> CodecUtil.CodecType.SOFTWARE
-                else -> CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND
+                // Auto prefers hardware to reduce CPU load and heat, with fallback.
+                else -> CodecUtil.CodecType.HARDWARE
             }
             candidate.forceCodecType(codecType, CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND)
 
             // Skip duplicate hardware AEC/NS when game mic compatibility is enabled so Android's
             // audio HAL is less likely to silence the broadcast mic when MLBB/PUBGM opens voice chat.
-            val useEchoCanceler = if (gameMicCompat) false else prefs.getBoolean(KEY_ECHO_CANCELLATION, false)
-            val useNoiseSuppressor = if (gameMicCompat) false else prefs.getBoolean(KEY_NOISE_SUPPRESSION, false)
+            val echoRequested = !gameMicCompat && prefs.getBoolean(KEY_ECHO_CANCELLATION, false)
+            val noiseRequested = !gameMicCompat && prefs.getBoolean(KEY_NOISE_SUPPRESSION, false)
+            val echoAvailable = AcousticEchoCanceler.isAvailable()
+            val noiseAvailable = NoiseSuppressor.isAvailable()
+            val useEchoCanceler = echoRequested && echoAvailable
+            val useNoiseSuppressor = noiseRequested && noiseAvailable
+            if (echoRequested && !echoAvailable) {
+                android.util.Log.w("LiveBroadcastService", "Echo Cancellation requested but unavailable on this device.")
+            }
+            if (noiseRequested && !noiseAvailable) {
+                android.util.Log.w("LiveBroadcastService", "Noise Suppression requested but unavailable on this device.")
+            }
 
             val prepared = candidate.prepareVideo(
                 width = videoWidth,
@@ -359,8 +402,8 @@ class LiveBroadcastService : Service(), ConnectChecker {
             // Keep the candidate reachable by stopBroadcast before configuring overlays.
             stream = candidate
 
-            // Composite overlays transparently on top of ScreenSource using AndroidViewFilterRender.
-            // This avoids RootEncoder 2.7.0's ViewSurfaceFilterRender VirtualDisplay/Presentation
+            // Composite overlays transparently on top of ScreenSource using ViewFilterRender.
+            // This avoids RootEncoder ViewSurfaceFilterRender VirtualDisplay/Presentation
             // black-screen bug and avoids creating a second VirtualDisplay on the same MediaProjection.
             val outputCanvas = OverlayCanvasRenderer(
                 applicationContext,
@@ -371,8 +414,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 reusableCaptureView = null,
                 externalScreenCapture = true
             ).also { it.measureAndLayout() }
-            val canvasFilter = AndroidViewFilterRender().apply {
-                setView(outputCanvas)
+            val canvasFilter = ViewFilterRender().apply {
+                view = outputCanvas
+                // The game capture remains at the selected stream FPS; the UI overlay
+                // only needs 15 FPS and this avoids a busy render loop on the UI filter.
+                this.targetFps = initialOverlayFps
             }
             overlayCanvas = outputCanvas
             overlayFilter = canvasFilter
@@ -381,16 +427,17 @@ class LiveBroadcastService : Service(), ConnectChecker {
             startMicStateMonitoring()
             android.util.Log.i(
                 "LiveBroadcastService",
-                "ScreenSource frame crop + AndroidViewFilterRender ready: ${outputCanvas.childCount} overlay layer(s), ${videoWidth}x${videoHeight} @ ${targetFps}fps, gameMicCompat=$gameMicCompat, echoCanceler=$useEchoCanceler, noiseSuppressor=$useNoiseSuppressor."
+                "ScreenSource frame crop + ViewFilterRender ready: ${outputCanvas.childCount} overlay layer(s), ${videoWidth}x${videoHeight} @ ${targetFps}fps, gameMicCompat=$gameMicCompat, echoCanceler=$useEchoCanceler, noiseSuppressor=$useNoiseSuppressor."
             )
 
             if (recordOnlySession) {
-                setStatus("recording", "Menyiapkan rekaman layar dan overlay…")
+                setStatus("recording", listOf("Menyiapkan rekaman layar dan overlay…", thermalNote).filter { it.isNotBlank() }.joinToString(" "))
                 startRecording()
             } else {
-                setStatus("connecting", "Menghubungkan video layar dan overlay ke server siaran…")
+                setStatus("connecting", listOf("Menghubungkan video layar dan overlay ke server siaran…", thermalNote).filter { it.isNotBlank() }.joinToString(" "))
                 candidate.startStream(endpoint)
             }
+            startThermalMonitoring(requestedBitrate)
             START_STICKY
         } catch (error: Exception) {
             android.util.Log.e("LiveBroadcastService", "Failed to initialize broadcast", error)
@@ -527,6 +574,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         // invoke onDisconnect(), and the callback must not recursively stop the same stream.
         overlayAttachTask?.let(overlayMainHandler::removeCallbacks)
         overlayAttachTask = null
+        stopThermalMonitoring()
         val activeStream = stream
         val activeCanvas = overlayCanvas
         val activeProjection = projection
@@ -563,6 +611,59 @@ class LiveBroadcastService : Service(), ConnectChecker {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+    }
+
+    private fun startThermalMonitoring(requestedBitrate: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        stopThermalMonitoring()
+        val manager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        requestedLiveBitrate = requestedBitrate
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            val activeStream = stream ?: return@OnThermalStatusChangedListener
+            val severe = status >= PowerManager.THERMAL_STATUS_SEVERE
+            val constrained = status >= PowerManager.THERMAL_STATUS_MODERATE
+            val bitrateLimit = when {
+                severe -> 2_500_000
+                constrained -> 3_500_000
+                else -> requestedLiveBitrate
+            }
+            val nextBitrate = minOf(requestedLiveBitrate, bitrateLimit)
+            runCatching { activeStream.setVideoBitrateOnFly(nextBitrate) }
+                .onFailure { android.util.Log.w("LiveBroadcastService", "Thermal bitrate adaptation failed.", it) }
+            overlayFilter?.targetFps = when {
+                severe -> 8
+                constrained -> 12
+                else -> 15
+            }
+            if (constrained) {
+                android.util.Log.w(
+                    "LiveBroadcastService",
+                    "Thermal status=$status; limiting output bitrate to $nextBitrate and overlay refresh to ${overlayFilter?.targetFps ?: 0} FPS."
+                )
+            } else {
+                android.util.Log.i("LiveBroadcastService", "Thermal status recovered; output bitrate restored to $nextBitrate.")
+            }
+        }
+        thermalPowerManager = manager
+        thermalStatusListener = listener
+        runCatching { manager.addThermalStatusListener(mainExecutor, listener) }
+            .onFailure {
+                thermalPowerManager = null
+                thermalStatusListener = null
+                android.util.Log.w("LiveBroadcastService", "Thermal status listener unavailable.", it)
+            }
+    }
+
+    private fun stopThermalMonitoring() {
+        val manager = thermalPowerManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val listener = thermalStatusListener as? PowerManager.OnThermalStatusChangedListener
+            if (manager != null && listener != null) {
+                runCatching { manager.removeThermalStatusListener(listener) }
+            }
+        }
+        thermalPowerManager = null
+        thermalStatusListener = null
     }
 
     private fun startMicStateMonitoring() {

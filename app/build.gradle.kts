@@ -103,7 +103,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     // TikTokLiveJava runs in the backend JVM worker; Android only consumes relay status/events.
     // RootEncoder remains the single screen/audio encoding and RTMP transport engine.
-    implementation("com.github.pedroSG94.RootEncoder:library:2.7.0")
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.1")
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
