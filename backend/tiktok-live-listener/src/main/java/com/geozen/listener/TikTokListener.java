@@ -38,6 +38,9 @@ public final class TikTokListener {
   private static final String RELAY = env("GEOZEN_LIVE_RELAY_URL", "").replaceAll("/+$", "");
   private static final String TOKEN = env("GEOZEN_SONG_REQUEST_TOKEN", "");
   private static final String EULER_API_KEY = env("EULER_API_KEY", "");
+  // TikTokLiveJava chat publishing requires TikTok web session cookies; OAuth access tokens are not interchangeable.
+  private static final String TIKTOK_SESSION_ID = env("GEOZEN_TIKTOK_SESSION_ID", "");
+  private static final String TIKTOK_TARGET_IDC = env("GEOZEN_TIKTOK_TARGET_IDC", "");
   private static final int CONTROL_PORT = Integer.parseInt(env("GEOZEN_LISTENER_CONTROL_PORT", "8788"));
   private static final Object LOCK = new Object();
   private static final ConcurrentHashMap<String, ListenerSession> ACTIVE = new ConcurrentHashMap<>();
@@ -271,6 +274,8 @@ public final class TikTokListener {
             settings.setLogLevel(Level.WARNING);
             settings.setUseEulerstreamWebsocket(true);
             settings.setApiKey(EULER_API_KEY);
+            if (!TIKTOK_SESSION_ID.isBlank()) settings.setSessionId(TIKTOK_SESSION_ID);
+            if (!TIKTOK_TARGET_IDC.isBlank()) settings.setTtTargetIdc(TIKTOK_TARGET_IDC);
           })
           .onEvent(TikTokEvent.class, (client, event) -> handle(session, event))
           .onConnected((client, event) -> {
