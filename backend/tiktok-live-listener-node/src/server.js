@@ -7,6 +7,7 @@ const PORT = Number(process.env.GEOZEN_LISTENER_CONTROL_PORT || 8788);
 const RELAY = String(process.env.GEOZEN_LIVE_RELAY_URL || "").replace(/\/+$/, "");
 const TOKEN = String(process.env.GEOZEN_SONG_REQUEST_TOKEN || "");
 const ACTIVE = new Map();
+const MAX_ACTIVE = Math.max(1, Math.min(100, Number(process.env.GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS || 1)));
 
 if (!RELAY) throw new Error("GEOZEN_LIVE_RELAY_URL is required.");
 if (TOKEN.length < 32) throw new Error("GEOZEN_SONG_REQUEST_TOKEN must contain at least 32 characters.");
@@ -142,10 +143,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && path === "/health") {
     return json(res, 200, {
       ok: true, engine: "ttl-live / self-hosted QuickJS WebAssembly signer",
-      configured: true, connections: ACTIVE.size
+      configured: true, connections: ACTIVE.size, capacity: MAX_ACTIVE
     });
   }
-  if (!["/internal/connect", "/internal/disconnect", "/internal/heartbeat"].includes(path)) {
+  if (!["/internal/connect", "/internal/disconnect", "/internal/heartbeat", "/internal/send-chat"].includes(path)) {
     return json(res, 404, { error: "not_found" });
   }
   if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
@@ -158,6 +159,13 @@ const server = http.createServer(async (req, res) => {
   const openId = String(body.openId || "");
   if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId)) return json(res, 400, { error: "invalid_account" });
   const existing = ACTIVE.get(openId);
+
+  if (path === "/internal/send-chat") {
+    return json(res, 501, {
+      error: "host_chat_publishing_not_implemented",
+      message: "ttl-live replaces inbound LIVE signing/events only; outbound host chat uses a separate integration."
+    });
+  }
 
   if (path === "/internal/heartbeat") {
     if (!existing) return json(res, 404, { error: "listener_not_active" });
@@ -179,6 +187,8 @@ const server = http.createServer(async (req, res) => {
     existing.lastHeartbeatAt = Date.now();
     return json(res, 200, { state: existing.state, username, alreadyConnected: true });
   }
+
+  if (ACTIVE.size >= MAX_ACTIVE) return json(res, 429, { error: "listener_capacity_reached", connections: ACTIVE.size, capacity: MAX_ACTIVE });
 
   const session = { openId, username, state: "connecting", lastHeartbeatAt: Date.now(), stopping: false, client: null };
   const client = new TikTokLive("@" + username, {
