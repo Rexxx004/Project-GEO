@@ -123,6 +123,7 @@ internal fun studioAccentForType(type: String, fallback: Color): Color = when (t
     "Running Text" -> Color(0xFFFB923C)
     "LIVE Alert" -> Color(0xFFFE2C55)
     "Music Widget" -> Color(0xFFC084FC)
+    "Song Request" -> Color(0xFFE0B15A)
     "Shape / Panel" -> Color(0xFF38BDF8)
     else -> fallback
 }
@@ -134,7 +135,7 @@ internal fun studioIconForType(type: String): ImageVector = when (type) {
     "Image / Logo" -> Icons.Default.Image
     "Text", "Running Text" -> Icons.Default.TextFields
     "LIVE Alert" -> Icons.Default.Notifications
-    "Music Widget" -> Icons.Default.MusicNote
+    "Music Widget", "Song Request" -> Icons.Default.MusicNote
     "Shape / Panel" -> Icons.Default.CropSquare
     else -> Icons.Default.Layers
 }
@@ -528,7 +529,7 @@ internal fun StudioElementPickerDialog(
     val groups = listOf(
         (if (english) "Core Sources" else "Sumber Utama") to listOf("Screen Capture", "Camera", "Browser Source"),
         (if (english) "Visual & Text" else "Visual & Teks") to listOf("Text", "Running Text", "Image / Logo", "Shape / Panel"),
-        (if (english) "Interactive LIVE" else "Interaktif LIVE") to listOf("LIVE Alert", "Music Widget")
+        (if (english) "Interactive LIVE" else "Interaktif LIVE") to listOf("LIVE Alert", "Music Widget", "Song Request")
     )
     Dialog(onDismissRequest = onDismiss) {
         Surface(

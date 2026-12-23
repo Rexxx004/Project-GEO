@@ -557,8 +557,10 @@ internal class OverlayCanvasRenderer(
             "Minimal" -> 6f
             else -> rawRadiusDp.coerceIn(0f, 48f)
         }
-        val radiusPx = dp(resolvedRadiusDp).toFloat()
+        val radiusPx = widgetDp(resolvedRadiusDp).toFloat()
         val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
+        fun widgetDp(value: Number): Int = dp(value.toFloat() * scale)
+        fun widgetTextSize(value: Float): Float = canvasTextSize(value * scale)
         val availableWidthDp = outputWidth * layer.optDouble("width", 0.42).toFloat().coerceIn(0.01f, 1f) * scale / resources.displayMetrics.density
         val availableHeightDp = outputHeight * layer.optDouble("height", 0.12).toFloat().coerceIn(0.01f, 1f) * scale / resources.displayMetrics.density
         val compact = style == "Compact" || availableWidthDp < 140f || availableHeightDp < 64f
@@ -592,19 +594,19 @@ internal class OverlayCanvasRenderer(
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(accent)
-                    setStroke(dp(1), Color.BLACK)
+                    setStroke(widgetDp(1), Color.BLACK)
                 }
             }
-            container.addView(liveDot, LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(6)
-                marginEnd = dp(6)
+            container.addView(liveDot, LayoutParams(widgetDp(9), widgetDp(9), Gravity.TOP or Gravity.END).apply {
+                topMargin = widgetDp(6)
+                marginEnd = widgetDp(6)
             })
             val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000
                 progressTintList = android.content.res.ColorStateList.valueOf(accent)
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(120, 0, 0, 0))
             }
-            container.addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM))
+            container.addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, widgetDp(3), Gravity.BOTTOM))
             musicViews.add(
                 MusicBinding(
                     container = container, artFrame = artFrame, cover = cover,
@@ -632,11 +634,11 @@ internal class OverlayCanvasRenderer(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(4), dp(10), dp(4))
+                setPadding(widgetDp(10), widgetDp(4), widgetDp(10), widgetDp(4))
             }
             val badgeCircle = TextView(context).apply {
                 text = "♪"
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(13f))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, widgetTextSize(13f))
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(14, 16, 23))
                 typeface = Typeface.DEFAULT_BOLD
@@ -645,9 +647,9 @@ internal class OverlayCanvasRenderer(
                     setColor(accent)
                 }
             }
-            row.addView(badgeCircle, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
+            row.addView(badgeCircle, LinearLayout.LayoutParams(widgetDp(26), widgetDp(26)).apply { marginEnd = widgetDp(8) })
             val stripLabel = TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(11f))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, widgetTextSize(11f))
                 setTextColor(Color.WHITE)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 maxLines = 1
@@ -656,7 +658,7 @@ internal class OverlayCanvasRenderer(
             }
             row.addView(stripLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val eqView = EqualizerOverlayView(context, accent, 4).also { animatables.add(it) }
-            row.addView(eqView, LinearLayout.LayoutParams(dp(22), dp(14)).apply { marginStart = dp(8) })
+            row.addView(eqView, LinearLayout.LayoutParams(widgetDp(22), widgetDp(14)).apply { marginStart = widgetDp(8) })
             container.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             musicViews.add(
                 MusicBinding(
@@ -676,7 +678,7 @@ internal class OverlayCanvasRenderer(
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(if (compact) 7 else 11), dp(if (compact) 5 else 8), dp(if (compact) 7 else 11), dp(if (compact) 5 else 8))
+            setPadding(widgetDp(if (compact) 7 else 11), widgetDp(if (compact) 5 else 8), widgetDp(if (compact) 7 else 11), widgetDp(if (compact) 5 else 8))
             clipChildren = true
             clipToPadding = true
         }
@@ -691,14 +693,14 @@ internal class OverlayCanvasRenderer(
             "Minimal" -> {
                 val bar = View(context).apply {
                     background = GradientDrawable().apply {
-                        cornerRadius = dp(4).toFloat()
+                        cornerRadius = widgetDp(4).toFloat()
                         setColor(accent)
                     }
                 }
-                root.addView(bar, LinearLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                    topMargin = dp(6)
-                    bottomMargin = dp(6)
-                    marginEnd = dp(10)
+                root.addView(bar, LinearLayout.LayoutParams(widgetDp(4), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    topMargin = widgetDp(6)
+                    bottomMargin = widgetDp(6)
+                    marginEnd = widgetDp(10)
                 })
             }
             "Vinyl" -> {
@@ -706,21 +708,21 @@ internal class OverlayCanvasRenderer(
                     vinylMain = it
                     animatables.add(it)
                 }
-                root.addView(vinyl, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(11) })
+                root.addView(vinyl, LinearLayout.LayoutParams(widgetDp(64), widgetDp(64)).apply { marginEnd = widgetDp(11) })
             }
             "Retro Cassette" -> {
                 val cassette = CassetteReelOverlayView(context, accent).also {
                     cassetteMain = it
                     animatables.add(it)
                 }
-                root.addView(cassette, LinearLayout.LayoutParams(dp(74), dp(50)).apply { marginEnd = dp(11) })
+                root.addView(cassette, LinearLayout.LayoutParams(widgetDp(74), widgetDp(50)).apply { marginEnd = widgetDp(11) })
             }
             else -> {
                 val isCircleArt = style == "Island" || style == "TikTok LIVE"
                 val artCorner = when {
-                    isCircleArt -> dp(999).toFloat()
-                    style == "Cyberpunk" -> dp(5).toFloat()
-                    else -> dp(10).toFloat()
+                    isCircleArt -> widgetDp(999).toFloat()
+                    style == "Cyberpunk" -> widgetDp(5).toFloat()
+                    else -> widgetDp(10).toFloat()
                 }
                 val frame = FrameLayout(context).apply {
                     background = GradientDrawable(
@@ -733,7 +735,7 @@ internal class OverlayCanvasRenderer(
                     ).apply {
                         cornerRadius = artCorner
                         if (style == "TikTok LIVE" || style == "Neon") {
-                            setStroke(dp(1), applyMusicAlpha(Color.WHITE, 0.45f))
+                            setStroke(widgetDp(1), applyMusicAlpha(Color.WHITE, 0.45f))
                         }
                     }
                     clipToOutline = true
@@ -746,9 +748,9 @@ internal class OverlayCanvasRenderer(
                 artFrame = frame
                 cover = img
                 root.addView(frame, LinearLayout.LayoutParams(
-                    dp(if (compact) 42 else 68),
-                    dp(if (compact) 42 else 68)
-                ).apply { marginEnd = dp(if (compact) 7 else 11) })
+                    widgetDp(if (compact) 42 else 68),
+                    widgetDp(if (compact) 42 else 68)
+                ).apply { marginEnd = widgetDp(if (compact) 7 else 11) })
             }
         }
 
@@ -769,7 +771,7 @@ internal class OverlayCanvasRenderer(
             }
         }
         val header = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(if (compact) 7f else 8f))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, widgetTextSize(if (compact) 7f else 8f))
             includeFontPadding = false
             letterSpacing = 0.08f
             typeface = Typeface.create(
@@ -785,11 +787,11 @@ internal class OverlayCanvasRenderer(
             )
             maxLines = 1
         }
-        badgeRow.addView(badgeDot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { marginEnd = dp(5) })
+        badgeRow.addView(badgeDot, LinearLayout.LayoutParams(widgetDp(5), widgetDp(5)).apply { marginEnd = widgetDp(5) })
         badgeRow.addView(header)
 
         fun textLine(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(size))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, widgetTextSize(size))
             includeFontPadding = false
             setTextColor(color)
             maxLines = 1
@@ -832,13 +834,13 @@ internal class OverlayCanvasRenderer(
             visibility = View.GONE
         }
         val elapsedLabel = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(7.5f))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, widgetTextSize(7.5f))
             typeface = Typeface.MONOSPACE
             setTextColor(applyMusicAlpha(Color.WHITE, 0.65f))
             includeFontPadding = false
         }
         val durationLabel = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(7.5f))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, widgetTextSize(7.5f))
             typeface = Typeface.MONOSPACE
             setTextColor(applyMusicAlpha(Color.WHITE, 0.65f))
             includeFontPadding = false
@@ -848,16 +850,16 @@ internal class OverlayCanvasRenderer(
         timeRow.addView(durationLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val queue = textLine(8.5f, Color.rgb(166, 177, 193))
 
-        body.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
+        body.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = widgetDp(3) })
         body.addView(title)
-        body.addView(artist, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
-        body.addView(requester, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        body.addView(artist, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = widgetDp(2) })
+        body.addView(requester, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = widgetDp(2) })
         val progressView = segmentedProgress ?: progress
         if (progressView != null) {
-            body.addView(progressView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3.5f)).apply { topMargin = dp(5) })
+            body.addView(progressView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, widgetDp(3.5f)).apply { topMargin = widgetDp(5) })
         }
-        body.addView(timeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
-        body.addView(queue, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+        body.addView(timeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = widgetDp(2) })
+        body.addView(queue, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = widgetDp(3) })
 
         root.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -867,7 +869,7 @@ internal class OverlayCanvasRenderer(
         if (style == "TikTok LIVE") {
             val disc = VinylDiscOverlayView(context, rose).also { animatables.add(it) }
             tiktokDiscView = disc
-            root.addView(disc, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) })
+            root.addView(disc, LinearLayout.LayoutParams(widgetDp(42), widgetDp(42)).apply { marginStart = widgetDp(8) })
         } else if (style in listOf("Waveform", "Island", "Neon", "Cyberpunk", "Spotify", "Apple Glow", "Aurora")) {
             val eqColor = when (style) {
                 "Aurora" -> Color.WHITE
@@ -876,7 +878,7 @@ internal class OverlayCanvasRenderer(
             }
             val eq = EqualizerOverlayView(context, eqColor, if (style == "Waveform") 5 else 4).also { animatables.add(it) }
             eqView = eq
-            root.addView(eq, LinearLayout.LayoutParams(dp(24), dp(22)).apply { marginStart = dp(8) })
+            root.addView(eq, LinearLayout.LayoutParams(widgetDp(24), widgetDp(22)).apply { marginStart = widgetDp(8) })
         }
 
         // Responsive artwork & disc sizing on layout changes
@@ -885,9 +887,9 @@ internal class OverlayCanvasRenderer(
             val h = (bottom - top).coerceAtLeast(0)
             if (w <= 0 || h <= 0) return@addOnLayoutChangeListener
             val baseSize = minOf(
-                dp(if (compact) 52 else 92),
-                (h - dp(if (compact) 10 else 16)).coerceAtLeast(dp(24)),
-                (w * if (compact) 0.26f else 0.30f).roundToInt().coerceAtLeast(dp(24))
+                widgetDp(if (compact) 52 else 92),
+                (h - widgetDp(if (compact) 10 else 16)).coerceAtLeast(widgetDp(24)),
+                (w * if (compact) 0.26f else 0.30f).roundToInt().coerceAtLeast(widgetDp(24))
             )
             artFrame?.let { af ->
                 val p = af.layoutParams as? LinearLayout.LayoutParams
@@ -916,7 +918,7 @@ internal class OverlayCanvasRenderer(
                 }
             }
             tiktokDiscView?.let { td ->
-                val ds = (baseSize * 0.64f).roundToInt().coerceAtLeast(dp(22))
+                val ds = (baseSize * 0.64f).roundToInt().coerceAtLeast(widgetDp(22))
                 val p = td.layoutParams as? LinearLayout.LayoutParams
                 if (p != null && (p.width != ds || p.height != ds)) {
                     p.width = ds

@@ -281,7 +281,7 @@ fun GeozenScenePreview(
                         }
                     }
 
-                    "Music Widget" -> {
+                    "Music Widget", "Song Request" -> {
                         GeozenMusicWidgetPreview(
                             title = liveMusicTitle.ifBlank { layer.detail },
                             artist = liveMusicArtist,
