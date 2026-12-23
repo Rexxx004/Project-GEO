@@ -3248,11 +3248,11 @@ private fun FloatingMonitorSettingsCard() {
                                         modifier = Modifier.size(bubbleSize.dp).clip(CircleShape)
                                     )
                                 } else {
-                                    Image(
-                                        painter = painterResource(R.mipmap.ic_launcher),
+                                    Icon(
+                                        imageVector = Icons.Default.Videocam,
                                         contentDescription = "LIVE bubble preview",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(bubbleSize.dp).clip(CircleShape)
+                                        tint = Color.White,
+                                        modifier = Modifier.size(bubbleSize.dp)
                                     )
                                 }
                             }
