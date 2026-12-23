@@ -2681,6 +2681,11 @@ class FloatingMonitorService : Service() {
                 .onFailure { eventPopup = null; eventPopupParams = null }
         } else {
             current.text = text
+            current.textSize = popupTextSize
+            eventPopupParams?.width = dp(popupWidth)
+            eventPopupParams?.let { layout ->
+                if (current.parent != null) runCatching { windowManager.updateViewLayout(current, layout) }
+            }
             current.background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
@@ -2717,7 +2722,8 @@ class FloatingMonitorService : Service() {
         val view = eventPopup ?: return
         val layout = eventPopupParams ?: return
         val anchor = bubbleParams
-        val width = layout.width.takeIf { it > 0 } ?: dp(uiPrefs.getInt("popup_width_dp", 230).coerceIn(160, 340))
+        val width = dp(uiPrefs.getInt("popup_width_dp", 230).coerceIn(160, 340))
+        layout.width = width
         val screenWidth = resources.displayMetrics.widthPixels
         layout.x = ((anchor?.x ?: dp(18)) + dp(60)).coerceAtMost(
             (screenWidth - width - dp(10)).coerceAtLeast(0)
