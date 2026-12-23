@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+import http from "node:http";
+import crypto from "node:crypto";
+import { TikTokLive, classifySocialAction } from "../../../vendor/tiktok-signer/packages/tiktok-live/dist/index.js";
+
+const PORT = Number(process.env.GEOZEN_LISTENER_CONTROL_PORT || 8788);
+const RELAY = String(process.env.GEOZEN_LIVE_RELAY_URL || "").replace(/\/+$/, "");
+const TOKEN = String(process.env.GEOZEN_SONG_REQUEST_TOKEN || "");
+const ACTIVE = new Map();
+
+if (!RELAY) throw new Error("GEOZEN_LIVE_RELAY_URL is required.");
+if (TOKEN.length < 32) throw new Error("GEOZEN_SONG_REQUEST_TOKEN must contain at least 32 characters.");
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function json(res, status, body) {
+  const data = Buffer.from(JSON.stringify(body));
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(data);
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 16 * 1024) throw new Error("body_too_large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+}
+
+function authorized(req) {
+  return safeEqual("Bearer " + TOKEN, req.headers.authorization || "");
+}
+
+async function relay(path, body) {
+  const response = await fetch(RELAY + path, {
+    method: "POST",
+    headers: { authorization: "Bearer " + TOKEN, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!response.ok) throw new Error("GEOZEN relay rejected " + path + " (HTTP " + response.status + ")");
+}
+
+function sendStatus(session, state, message = "") {
+  session.state = state;
+  void relay("/internal/native-status", {
+    openId: session.openId, hostUsername: session.username, state, message
+  }).catch(error => process.stderr.write("[ttl-live] status relay failed: " + error.message + "\n"));
+}
+
+function userFields(user = {}) {
+  const username = String(user.uniqueId || user.displayId || user.nickname || "unknown").replace(/^@/, "");
+  return { username, nickname: String(user.nickname || username || "Penonton") };
+}
+
+function forward(session, type, event, extra = {}) {
+  const user = userFields(event?.user);
+  const body = {
+    type,
+    openId: session.openId,
+    hostUsername: session.username,
+    username: user.username,
+    nickname: user.nickname,
+    text: "",
+    giftName: "",
+    giftCount: 0,
+    diamondCount: 0,
+    likeCount: 0,
+    likeTotal: null,
+    viewerCount: null,
+    ...extra
+  };
+  void relay("/internal/native-event", body).catch(error => {
+    process.stderr.write("[ttl-live] event relay failed: " + error.message + "\n");
+  });
+}
+
+function attachEvents(session, client) {
+  client.on("connected", state => sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler."));
+  client.on("reconnecting", info => sendStatus(session, "reconnecting",
+    "Koneksi TikTok LIVE terputus; mencoba kembali (" + info.attempt + ")."));
+  client.on("disconnected", info => {
+    if (ACTIVE.get(session.openId) === session && !session.stopping) {
+      sendStatus(session, "reconnecting", "WebSocket terputus (" + info.code + "); menunggu koneksi ulang.");
+    }
+  });
+  client.on("error", error => {
+    if (ACTIVE.get(session.openId) === session) {
+      sendStatus(session, "error", String(error?.message || error).slice(0, 500));
+    }
+  });
+  client.on("chat", event => {
+    forward(session, "comment", event, { text: String(event.comment || "").slice(0, 2000) });
+  });
+  client.on("gift", event => {
+    if (event.streakable && !event.repeatEnd) return;
+    forward(session, event.streakable ? "gift_combo" : "gift", event, {
+      giftName: String(event.giftName || "Gift"),
+      giftCount: Number(event.repeatCount || 1),
+      diamondCount: Number(event.diamondCount || 0)
+    });
+  });
+  client.on("like", event => {
+    forward(session, "like", event, {
+      likeCount: Number(event.count || 0),
+      likeTotal: Number(event.total || 0)
+    });
+  });
+  client.on("member", event => {
+    forward(session, "join", event, { text: "joined LIVE" });
+  });
+  client.on("social", event => {
+    const classification = classifySocialAction(Number(event.action || 0));
+    if (classification.kind !== "follow" && classification.kind !== "share") return;
+    forward(session, classification.kind, event);
+  });
+  client.on("roomUser", event => {
+    forward(session, "viewer", event, { viewerCount: Number(event.viewers || 0) });
+  });
+  client.on("emoteChat", event => {
+    forward(session, "emote", event, { text: "[emote]" });
+  });
+}
+
+function stopSession(session, message = "Pemantauan LIVE dihentikan.") {
+  if (ACTIVE.get(session.openId) !== session) return;
+  session.stopping = true;
+  ACTIVE.delete(session.openId);
+  try { session.client.disconnect(); } catch {}
+  sendStatus(session, "stopped", message);
+}
+
+const server = http.createServer(async (req, res) => {
+  const path = new URL(req.url || "/", "http://127.0.0.1").pathname;
+  if (req.method === "GET" && path === "/health") {
+    return json(res, 200, {
+      ok: true, engine: "ttl-live / self-hosted QuickJS WebAssembly signer",
+      configured: true, connections: ACTIVE.size
+    });
+  }
+  if (!["/internal/connect", "/internal/disconnect", "/internal/heartbeat"].includes(path)) {
+    return json(res, 404, { error: "not_found" });
+  }
+  if (req.method !== "POST") return json(res, 405, { error: "method_not_allowed" });
+  if (!authorized(req)) return json(res, 401, { error: "unauthorized" });
+
+  let body;
+  try { body = await readBody(req); }
+  catch { return json(res, 400, { error: "invalid_body" }); }
+
+  const openId = String(body.openId || "");
+  if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId)) return json(res, 400, { error: "invalid_account" });
+  const existing = ACTIVE.get(openId);
+
+  if (path === "/internal/heartbeat") {
+    if (!existing) return json(res, 404, { error: "listener_not_active" });
+    existing.lastHeartbeatAt = Date.now();
+    return json(res, 200, { ok: true });
+  }
+
+  if (path === "/internal/disconnect") {
+    if (existing) stopSession(existing);
+    return json(res, 200, { state: "stopped", connections: ACTIVE.size });
+  }
+
+  const username = String(body.username || "").trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) return json(res, 400, { error: "invalid_username" });
+  if (existing) {
+    if (existing.username.toLowerCase() !== username.toLowerCase()) {
+      return json(res, 409, { error: "listener_account_conflict" });
+    }
+    existing.lastHeartbeatAt = Date.now();
+    return json(res, 200, { state: existing.state, username, alreadyConnected: true });
+  }
+
+  const session = { openId, username, state: "connecting", lastHeartbeatAt: Date.now(), stopping: false, client: null };
+  const client = new TikTokLive("@" + username, {
+    fetchGifts: true,
+    fetchRoomInfo: true,
+    reconnect: { attempts: 100, initialMs: 2000, maxMs: 60000 },
+    reconnectJitter: 0.2
+  });
+  session.client = client;
+  ACTIVE.set(openId, session);
+  attachEvents(session, client);
+  sendStatus(session, "connecting", "Menghubungkan ke @" + username + " memakai signing mandiri.");
+  void client.connect().then(() => {
+    if (ACTIVE.get(openId) === session) sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler.");
+  }).catch(error => {
+    if (ACTIVE.get(openId) === session) sendStatus(session, "error", String(error?.message || error).slice(0, 500));
+  });
+  return json(res, 202, { state: "connecting", username, engine: "ttl-live" });
+});
+
+setInterval(() => {
+  const now = Date.now();
+  for (const session of ACTIVE.values()) {
+    if (now - session.lastHeartbeatAt > 90_000) stopSession(session, "Monitor GEOZEN tidak mengirim heartbeat; listener dihentikan.");
+  }
+}, 30_000).unref();
+
+server.listen(PORT, "0.0.0.0", () => {
+  process.stdout.write("GEOZEN self-hosted TikTok LIVE listener listening on :" + PORT + " (ttl-live; no Euler API key).\n");
+});
+
+async function shutdown() {
+  for (const session of [...ACTIVE.values()]) stopSession(session, "Backend GEOZEN sedang dimatikan.");
+  server.close(() => process.exit(0));
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
