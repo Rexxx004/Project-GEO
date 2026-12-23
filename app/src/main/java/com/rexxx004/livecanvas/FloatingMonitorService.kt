@@ -520,6 +520,7 @@ class FloatingMonitorService : Service() {
             runCatching { windowManager.removeView(view) }
         }
         eventPopup = null
+        eventPopupParams = null
     }
 
     /**

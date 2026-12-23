@@ -578,7 +578,7 @@ internal class OverlayCanvasRenderer(
         val container = FrameLayout(context).apply {
             clipChildren = true
             clipToPadding = false
-            background = MusicWidgetStyleDrawable(style, accent, bgOpacity, radiusPx, canvasScale)
+            background = MusicWidgetStyleDrawable(style, accent, bgOpacity, radiusPx, canvasScale * scale)
         }
 
         // Cover Only full-bleed layout
