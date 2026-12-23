@@ -58,6 +58,40 @@ async function exchangeCode(env, code, codeVerifier, redirectUri = env.TIKTOK_RE
   }
   return { token: data };
 }
+async function exchangeEulerCode(env, code, redirectUri) {
+  const response = await fetch("https://tiktok.eulerstream.com/tiktok/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cache-control": "no-cache" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+      client_id: env.EULER_OAUTH_CLIENT_ID,
+      client_secret: env.EULER_OAUTH_CLIENT_SECRET
+    })
+  });
+  const result = await response.json();
+  if (!response.ok || Number(result.code) !== 200 || !result.data?.access_token || !result.data?.refresh_token) {
+    throw new Error("euler_token_exchange_failed");
+  }
+  return result.data;
+}
+async function ensureEulerOAuthTables(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS euler_oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    session_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS euler_oauth_tokens (
+    session_hash TEXT PRIMARY KEY,
+    encrypted_tokens TEXT NOT NULL,
+    access_expires_at INTEGER NOT NULL,
+    refresh_expires_at INTEGER NOT NULL,
+    scopes_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`).run();
+}
 function hasScope(tokens, scope) {
   return String(tokens.scope || "").split(/[,\s]+/).includes(scope);
 }
@@ -278,6 +312,87 @@ export default {
         relation: ["delegate_permission/common.handle_all_urls"],
         target: { namespace: "android_app", package_name: env.ANDROID_PACKAGE_NAME, sha256_cert_fingerprints: fingerprints }
       }]);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/euler/oauth/start") {
+      try {
+        if (!env.DB || !env.TOKEN_ENCRYPTION_KEY || !env.EULER_OAUTH_CLIENT_ID || !env.EULER_OAUTH_CLIENT_SECRET) {
+          return json({ error: "euler_oauth_not_configured" }, 503);
+        }
+        const session = await requireSession(request, env);
+        if (!session?.tokens?.open_id) return json({ error: "session_invalid" }, 401);
+        const redirectUri = String(env.EULER_OAUTH_REDIRECT_URI || new URL("/oauth/euler/callback", url.origin).toString()).trim();
+        if (!redirectUri.startsWith("https://")) return json({ error: "euler_redirect_uri_must_be_https" }, 503);
+        await ensureEulerOAuthTables(env);
+        const state = randomToken();
+        const now = Date.now();
+        await env.DB.prepare("INSERT INTO euler_oauth_states (state_hash, session_hash, expires_at) VALUES (?, ?, ?)")
+          .bind(await sha256(state), session.hash, now + 10 * 60 * 1000).run();
+        const authorize = new URL("https://www.eulerstream.com/tiktok/oauth/authorize");
+        authorize.search = new URLSearchParams({
+          client_id: env.EULER_OAUTH_CLIENT_ID,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          scope: "webcast:chat",
+          state
+        }).toString();
+        return json({ authorizationUrl: authorize.toString(), redirectUri, expiresIn: 600 });
+      } catch (error) {
+        return json({ error: "euler_oauth_start_failed", detail: error instanceof Error ? error.message : "Unexpected error" }, 500);
+      }
+    }
+    if (request.method === "GET" && url.pathname === "/oauth/euler/callback") {
+      const state = String(url.searchParams.get("state") || "");
+      const code = String(url.searchParams.get("code") || "");
+      const error = String(url.searchParams.get("error_description") || url.searchParams.get("error") || "");
+      const redirectUri = String(env.EULER_OAUTH_REDIRECT_URI || new URL("/oauth/euler/callback", url.origin).toString()).trim();
+      if (error) return htmlResult("Euler authorization cancelled", "Authorization was not completed. Return to GEOZEN and try again.");
+      if (!state || state.length > 256 || !code || code.length > 4096) {
+        return new Response(htmlResult("Euler authorization failed", "The authorization response is invalid or expired. Return to GEOZEN and try again.").body, { status: 400, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      }
+      try {
+        if (!env.DB || !env.TOKEN_ENCRYPTION_KEY || !env.EULER_OAUTH_CLIENT_ID || !env.EULER_OAUTH_CLIENT_SECRET) {
+          return htmlResult("GEOZEN Euler OAuth is not configured", "Backend configuration is incomplete. Return to GEOZEN.");
+        }
+        await ensureEulerOAuthTables(env);
+        const stateHash = await sha256(state);
+        const stateRow = await env.DB.prepare("SELECT session_hash, expires_at FROM euler_oauth_states WHERE state_hash = ?").bind(stateHash).first();
+        await env.DB.prepare("DELETE FROM euler_oauth_states WHERE state_hash = ?").bind(stateHash).run();
+        if (!stateRow || Number(stateRow.expires_at) < Date.now()) {
+          return new Response(htmlResult("Euler authorization expired", "The authorization request expired or was already used. Return to GEOZEN and start again.").body, { status: 400, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+        }
+        const tokens = await exchangeEulerCode(env, code, redirectUri);
+        const scopes = Array.isArray(tokens.scopes) ? tokens.scopes.map(String) : String(tokens.scopes || "").split(/[\s,]+/).filter(Boolean);
+        if (!scopes.includes("webcast:chat")) {
+          return new Response(htmlResult("Chat permission missing", "Euler did not grant webcast:chat. Return to GEOZEN and authorize again with the chat permission.").body, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+        }
+        const now = Date.now();
+        await env.DB.prepare(`INSERT INTO euler_oauth_tokens (session_hash, encrypted_tokens, access_expires_at, refresh_expires_at, scopes_json, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(session_hash) DO UPDATE SET encrypted_tokens=excluded.encrypted_tokens, access_expires_at=excluded.access_expires_at, refresh_expires_at=excluded.refresh_expires_at, scopes_json=excluded.scopes_json, updated_at=excluded.updated_at`)
+          .bind(stateRow.session_hash, await encrypt(tokens, env.TOKEN_ENCRYPTION_KEY), now + Number(tokens.expires_in) * 1000, now + Number(tokens.refresh_expires_in) * 1000, JSON.stringify(scopes), now, now).run();
+        return htmlResult("Euler connected to GEOZEN", "The chat permission was saved securely. Return to GEOZEN to continue.");
+      } catch {
+        return new Response(htmlResult("Euler authorization failed", "GEOZEN could not complete the secure token exchange. Return to GEOZEN and try again.").body, { status: 502, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      }
+    }
+    if (request.method === "GET" && url.pathname === "/v1/euler/oauth/status") {
+      try {
+        if (!env.DB || !env.TOKEN_ENCRYPTION_KEY) return json({ error: "server_not_configured" }, 503);
+        const session = await requireSession(request, env);
+        if (!session) return json({ error: "session_invalid" }, 401);
+        await ensureEulerOAuthTables(env);
+        const row = await env.DB.prepare("SELECT access_expires_at, refresh_expires_at, scopes_json FROM euler_oauth_tokens WHERE session_hash = ?").bind(session.hash).first();
+        if (!row) return json({ connected: false, requiredScope: "webcast:chat" });
+        return json({
+          connected: true,
+          hasChatScope: JSON.parse(row.scopes_json || "[]").includes("webcast:chat"),
+          accessExpiresAt: Number(row.access_expires_at),
+          refreshExpiresAt: Number(row.refresh_expires_at),
+          scopes: JSON.parse(row.scopes_json || "[]")
+        });
+      } catch {
+        return json({ error: "euler_oauth_status_failed" }, 500);
+      }
     }
     if (request.method === "GET" && url.pathname === "/oauth/tiktok/start") {
       if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET || !webRedirectUri(env)) return htmlResult("GEOZEN Login belum siap", "Konfigurasi Login Kit Web di backend belum lengkap.");

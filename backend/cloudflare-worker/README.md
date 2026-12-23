@@ -126,3 +126,19 @@ EulerStream's terms distinguish a product-integrated feature from exposing a raw
 The legacy `/v1/live/euler-token` endpoint has been removed. Upstream Euler credentials and connections are handled by the private backend listener only.
 
 <!-- Trigger Cloudflare deployment -->
+
+## Euler OAuth for host chat
+
+The existing TikTok Login Kit session remains the GEOZEN identity session. Euler OAuth is a separate, additional authorization used only for host chat publishing; it does not replace TikTok Login Kit or the existing Euler API-key listener.
+
+Configure these Cloudflare Worker secrets/variables:
+
+- `EULER_OAUTH_CLIENT_ID` — public OAuth client ID from Euler Dashboard → OAuth.
+- `EULER_OAUTH_CLIENT_SECRET` — secret from that same Euler OAuth client; store as a Worker secret.
+- `EULER_OAUTH_REDIRECT_URI` — exact HTTPS callback registered in Euler, ending in `/oauth/euler/callback`.
+
+The callback URL is the Worker origin plus `/oauth/euler/callback`. Register the exact URL in the existing Euler OAuth client before starting authorization.
+
+Authenticated GEOZEN sessions can start authorization with `POST /v1/euler/oauth/start`; the response contains an `authorizationUrl` for the Android app to open in the system browser. Euler returns to `GET /oauth/euler/callback`. GEOZEN verifies a one-time state stored against the current GEOZEN session, exchanges the code server-side, requires the `webcast:chat` scope, and stores Euler tokens encrypted in D1. The app can check `GET /v1/euler/oauth/status` using its existing GEOZEN bearer session. Tokens and client secrets are never returned to Android.
+
+This adds the authorization and encrypted token-storage foundation only. The Node host-chat publisher must subsequently retrieve/use the authorized token through a private backend path and call Euler's documented room-chat route; do not expose OAuth tokens to the Android app. The existing listener/API-key configuration is unchanged.
