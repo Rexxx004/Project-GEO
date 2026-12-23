@@ -83,6 +83,7 @@ class FloatingMonitorService : Service() {
     private var panel: View? = null
     private var panelContent: LinearLayout? = null
     private var eventPopup: TextView? = null
+    private var eventPopupParams: WindowManager.LayoutParams? = null
     private var popupDismissTask: Runnable? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panelParams: WindowManager.LayoutParams? = null
@@ -333,6 +334,7 @@ class FloatingMonitorService : Service() {
                         if (abs(dx) + abs(dy) > dp(5)) dragged = true
                         bp.x = (startX + dx).coerceAtLeast(0); bp.y = (startY + dy).coerceAtLeast(0)
                         runCatching { windowManager.updateViewLayout(container, bp) }
+                        updateEventPopupPosition()
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -353,6 +355,7 @@ class FloatingMonitorService : Service() {
                                 addUpdateListener { animator ->
                                     bp.x = animator.animatedValue as Int
                                     if (bubbleAttached) runCatching { windowManager.updateViewLayout(container, bp) }
+                                    updateEventPopupPosition()
                                 }
                                 start()
                             }
@@ -378,6 +381,7 @@ class FloatingMonitorService : Service() {
                 lp.x = lp.x.coerceIn(dp(8), (resources.displayMetrics.widthPixels - bubbleSize - dp(8)).coerceAtLeast(dp(8)))
                 lp.y = lp.y.coerceIn(dp(12), (resources.displayMetrics.heightPixels - bubbleSize - dp(12)).coerceAtLeast(dp(12)))
                 bubble?.let { view -> if (bubbleAttached) runCatching { windowManager.updateViewLayout(view, lp) } }
+                updateEventPopupPosition()
             }
         }
         if (expanded) {
@@ -466,6 +470,11 @@ class FloatingMonitorService : Service() {
         bubble?.let { if (bubbleAttached) runCatching { windowManager.removeView(it) } }
         bubbleAttached = false
         mainHandler.removeCallbacks(bubbleIdleTask)
+        popupDismissTask?.let(mainHandler::removeCallbacks)
+        popupDismissTask = null
+        eventPopup?.let { runCatching { windowManager.removeView(it) } }
+        eventPopup = null
+        eventPopupParams = null
     }
 
     private fun showBubbleAgain() {
@@ -2664,15 +2673,12 @@ class FloatingMonitorService : Service() {
                 translationX = dp(16).toFloat()
             }
             val anchor = bubbleParams
-            val popupParams = params(dp(popupWidth), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                x = ((anchor?.x ?: dp(18)) + dp(60)).coerceAtMost(
-                    (resources.displayMetrics.widthPixels - dp(popupWidth + 10)).coerceAtLeast(0)
-                )
-                y = (anchor?.y ?: dp(260)) + dp(4)
-            }
+            val popupParams = params(dp(popupWidth), WindowManager.LayoutParams.WRAP_CONTENT)
             eventPopup = view
+            eventPopupParams = popupParams
+            updateEventPopupPosition()
             runCatching { windowManager.addView(view, popupParams) }
-                .onFailure { eventPopup = null }
+                .onFailure { eventPopup = null; eventPopupParams = null }
         } else {
             current.text = text
             current.background = GradientDrawable(
@@ -2691,6 +2697,7 @@ class FloatingMonitorService : Service() {
             current.scaleX = 0.985f
             current.scaleY = 0.985f
         }
+        updateEventPopupPosition()
         eventPopup?.animate()?.alpha(popupOpacity)?.translationX(0f)
             ?.scaleX(1f)?.scaleY(1f)?.setDuration(190)
             ?.setInterpolator(android.view.animation.DecelerateInterpolator())?.start()
@@ -2701,8 +2708,22 @@ class FloatingMonitorService : Service() {
                     .withEndAction { runCatching { windowManager.removeView(view) } }.start()
             }
             eventPopup = null
+            eventPopupParams = null
             popupDismissTask = null
         }.also { mainHandler.postDelayed(it, uiPrefs.getInt("popup_duration_sec", 4).coerceIn(1, 12) * 1000L) }
+    }
+
+    private fun updateEventPopupPosition() {
+        val view = eventPopup ?: return
+        val layout = eventPopupParams ?: return
+        val anchor = bubbleParams
+        val width = layout.width.takeIf { it > 0 } ?: dp(uiPrefs.getInt("popup_width_dp", 230).coerceIn(160, 340))
+        val screenWidth = resources.displayMetrics.widthPixels
+        layout.x = ((anchor?.x ?: dp(18)) + dp(60)).coerceAtMost(
+            (screenWidth - width - dp(10)).coerceAtLeast(0)
+        )
+        layout.y = (anchor?.y ?: dp(260)) + dp(4)
+        if (view.parent != null) runCatching { windowManager.updateViewLayout(view, layout) }
     }
 
     private fun hideMonitorUi() {
@@ -2716,6 +2737,7 @@ class FloatingMonitorService : Service() {
         monitorRefreshTask = null
         eventPopup?.let { runCatching { windowManager.removeView(it) } }
         eventPopup = null
+        eventPopupParams = null
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
         panelAttached = false
