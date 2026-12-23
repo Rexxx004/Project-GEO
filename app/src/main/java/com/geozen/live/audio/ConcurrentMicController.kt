@@ -28,7 +28,6 @@ class ConcurrentMicController(
     companion object {
         private const val SAMPLE_RATE = 44_100
         private const val RMS_SILENCE_THRESHOLD = 120.0
-        private const val SILENCE_WINDOW_MS = 400L
         private const val COOLDOWN_MS = 30_000L
         private val RETRY_DELAYS = longArrayOf(600L, 1_200L, 2_400L)
     }
@@ -145,24 +144,18 @@ class ConcurrentMicController(
                     val rms = calculateRms(buffer, count)
                     ringBuffer?.write(buffer, 0, count)
                     val configs = synchronized(stateLock) { activeConfigs.toList() }
-                    val multiClient = configs.size >= 3
                     val ownConfig = configs.firstOrNull { it.clientAudioSessionId == probeSessionId }
                     val ownSilenced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ownConfig?.isClientSilenced == true
-                    val anySystemSilenced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && configs.any { it.isClientSilenced }
-                    if (ownSilenced || anySystemSilenced || (multiClient && rms < RMS_SILENCE_THRESHOLD)) {
-                        if (lowSince == 0L) lowSince = System.currentTimeMillis()
-                        if (ownSilenced || anySystemSilenced || System.currentTimeMillis() - lowSince >= SILENCE_WINDOW_MS) {
-                            val detail = if (ownSilenced) "Android marked the probe client silenced." else if (anySystemSilenced) "Android marked an active recording client silenced." else "Probe input stayed near-silent for 400 ms with an additional capture client."
-                            publish(ConcurrentMicStatus.SILENCED_BY_SYSTEM, detail)
-                            telemetry.log("SILENCED_BY_SYSTEM", "multi-client system silence; clients=${configs.size}; ownSilenced=$ownSilenced", rms, source)
-                            retryRequested = true
-                        }
+                    // Other apps' silenced states and a quiet room do not prove that this
+                    // probe was muted. Only Android's flag for our own AudioRecord is reliable.
+                    if (ownSilenced) {
+                        publish(ConcurrentMicStatus.SILENCED_BY_SYSTEM, "Android marked the probe microphone client as silenced.")
+                        telemetry.log("SILENCED_BY_SYSTEM", "probe client silenced; clients=${configs.size}", rms, source)
+                        retryRequested = true
                     } else if (rms >= RMS_SILENCE_THRESHOLD) {
-                        lowSince = 0L
                         publish(ConcurrentMicStatus.MIXED_ACTIVE, "Concurrent capture probe has non-silent input; clients=${configs.size}.")
                         telemetry.log("MIXED_ACTIVE", "non-silent probe; clients=${configs.size}", rms, source)
                     } else {
-                        lowSince = 0L
                         publish(ConcurrentMicStatus.PROBING, "Low microphone level; waiting for voice or a reliable system-silence signal.")
                     }
                 }
