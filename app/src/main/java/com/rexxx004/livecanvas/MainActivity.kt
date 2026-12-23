@@ -4565,6 +4565,13 @@ private fun Editor(
     var showHorizontalCenterGuide by remember { mutableStateOf(false) }
     var showSafeGuides by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
+    LaunchedEffect(saveStatus) {
+        if (saveStatus.isNotBlank()) {
+            val shownStatus = saveStatus
+            delay(2_200L)
+            if (saveStatus == shownStatus) saveStatus = ""
+        }
+    }
     var addDialog by remember { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
     var browserUrl by remember { mutableStateOf("https://") }
