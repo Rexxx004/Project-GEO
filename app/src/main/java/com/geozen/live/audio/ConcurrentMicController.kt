@@ -128,7 +128,6 @@ class ConcurrentMicController(
             }
             activeRecord = record
             probeSessionId = record.audioSessionId
-            var lowSince = 0L
             var retryRequested = false
             val buffer = ShortArray(1024)
             try {
@@ -148,7 +147,7 @@ class ConcurrentMicController(
                     val ownSilenced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ownConfig?.isClientSilenced == true
                     // Other apps' silenced states and a quiet room do not prove that this
                     // probe was muted. Only Android's flag for our own AudioRecord is reliable.
-                    if (ownSilenced) {
+                    if (ConcurrentMicSilencePolicy.shouldFallback(ownSilenced)) {
                         publish(ConcurrentMicStatus.SILENCED_BY_SYSTEM, "Android marked the probe microphone client as silenced.")
                         telemetry.log("SILENCED_BY_SYSTEM", "probe client silenced; clients=${configs.size}", rms, source)
                         retryRequested = true
