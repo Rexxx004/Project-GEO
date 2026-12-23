@@ -40,7 +40,9 @@ fi
 echo "GEOZEN build: preparing pinned self-hosted TikTok signer ($SIGNER_COMMIT)..."
 if [[ ! -d "$SIGNER_DIR/.git" ]]; then
   mkdir -p "$(dirname "$SIGNER_DIR")"
-  git clone --filter=blob:none https://github.com/RemakeLive/tiktok-signer.git "$SIGNER_DIR" || fail "Could not clone the self-hosted TikTok signer."
+  git clone --filter=blob:none --no-checkout https://github.com/RemakeLive/tiktok-signer.git "$SIGNER_DIR" || fail "Could not clone the self-hosted TikTok signer."
+  git -C "$SIGNER_DIR" sparse-checkout init --cone || fail "Could not configure sparse checkout for the signer."
+  git -C "$SIGNER_DIR" sparse-checkout set packages/tiktok-live || fail "Could not select ttl-live package files."
 fi
 git -C "$SIGNER_DIR" fetch --depth 1 origin "$SIGNER_COMMIT" || fail "Could not fetch pinned signer revision."
 git -C "$SIGNER_DIR" checkout --detach "$SIGNER_COMMIT" || fail "Could not select pinned signer revision."
