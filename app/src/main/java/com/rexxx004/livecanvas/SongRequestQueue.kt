@@ -152,3 +152,14 @@ class SongRequestQueue(
     private fun allRequests(): List<SongRequestEntry> =
         listOfNotNull(state.current) + state.upcoming
 }
+
+/** Read the latest viewer request queue snapshot used by overlay previews. */
+internal fun readSongRequestPreviewTitles(context: android.content.Context, limit: Int = 3): List<String> =
+    runCatching {
+        val raw = context.getSharedPreferences("geozen_remote_queue", android.content.Context.MODE_PRIVATE)
+            .getString("snapshot", "{}").orEmpty()
+        val queue = org.json.JSONObject(raw).optJSONArray("queue") ?: org.json.JSONArray()
+        (0 until minOf(queue.length(), limit.coerceAtLeast(0))).mapNotNull { index ->
+            queue.optJSONObject(index)?.optString("title")?.trim()?.takeIf { it.isNotBlank() }
+        }
+    }.getOrDefault(emptyList())

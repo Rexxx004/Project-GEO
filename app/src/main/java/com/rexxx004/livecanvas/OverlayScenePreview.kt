@@ -91,6 +91,7 @@ fun GeozenScenePreview(
     liveMusicPlaying: Boolean = false,
     liveMusicPositionMs: Long = 0L,
     liveMusicDurationMs: Long = 0L,
+    liveMusicQueueTitles: List<String> = emptyList(),
     compact: Boolean = false,
     showEmptyLabel: Boolean = false,
     modifier: Modifier = Modifier
@@ -300,6 +301,8 @@ fun GeozenScenePreview(
                             isPlaying = liveMusicPlaying,
                             positionMs = if (liveMusicDurationMs > 0L) liveMusicPositionMs else 84_000L,
                             durationMs = if (liveMusicDurationMs > 0L) liveMusicDurationMs else 225_000L,
+                            queueTitles = liveMusicQueueTitles,
+                            showQueuePreview = layer.type == "Song Request",
                             english = english,
                             compactMini = compact,
                             adaptiveCompact = !compact && (lh < 64.dp || lw < 140.dp)

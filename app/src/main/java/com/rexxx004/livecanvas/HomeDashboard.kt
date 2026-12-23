@@ -102,7 +102,8 @@ private fun HomeOutputPreview(
     liveMusicArtist: String,
     liveMusicPlaying: Boolean,
     liveMusicPositionMs: Long,
-    liveMusicDurationMs: Long
+    liveMusicDurationMs: Long,
+    liveMusicQueueTitles: List<String>
 ) {
     val palette = LocalGeozenPalette.current
     val isEnglish = language == "en"
@@ -121,6 +122,7 @@ private fun HomeOutputPreview(
             liveMusicPlaying = liveMusicPlaying,
             liveMusicPositionMs = liveMusicPositionMs,
             liveMusicDurationMs = liveMusicDurationMs,
+            liveMusicQueueTitles = liveMusicQueueTitles,
             compact = false,
             showEmptyLabel = true
         )
@@ -310,6 +312,19 @@ private fun HomeDashboardContent(
     var liveMusicPlaying by remember { mutableStateOf(musicPlaybackPrefs.getBoolean("playing", false)) }
     var liveMusicPositionMs by remember { mutableStateOf(musicPlaybackPrefs.getLong("position_ms", 0L)) }
     var liveMusicDurationMs by remember { mutableStateOf(musicPlaybackPrefs.getLong("duration_ms", 0L)) }
+    val remoteQueuePrefs = remember(context) {
+        context.getSharedPreferences("geozen_remote_queue", Context.MODE_PRIVATE)
+    }
+    var liveMusicQueueTitles by remember(remoteQueuePrefs) {
+        mutableStateOf(readSongRequestPreviewTitles(context))
+    }
+    DisposableEffect(remoteQueuePrefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "snapshot") liveMusicQueueTitles = readSongRequestPreviewTitles(context)
+        }
+        remoteQueuePrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { remoteQueuePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     DisposableEffect(musicPlaybackPrefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
             liveMusicTitle = p.getString("title", "").orEmpty()
@@ -430,7 +445,8 @@ private fun HomeDashboardContent(
                         liveMusicArtist = liveMusicArtist,
                         liveMusicPlaying = liveMusicPlaying,
                         liveMusicPositionMs = liveMusicPositionMs,
-                        liveMusicDurationMs = liveMusicDurationMs
+                        liveMusicDurationMs = liveMusicDurationMs,
+                        liveMusicQueueTitles = liveMusicQueueTitles
                     )
                 }
                 IconButton(

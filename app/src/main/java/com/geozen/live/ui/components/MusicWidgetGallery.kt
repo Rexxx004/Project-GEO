@@ -279,6 +279,8 @@ fun GeozenMusicWidgetPreview(
     isPlaying: Boolean = false,
     positionMs: Long = 84_000L,
     durationMs: Long = 225_000L,
+    queueTitles: List<String> = emptyList(),
+    showQueuePreview: Boolean = false,
     english: Boolean = false,
     compactMini: Boolean = false,
     adaptiveCompact: Boolean = false
@@ -664,6 +666,17 @@ fun GeozenMusicWidgetPreview(
                             color = if (style == "Aurora") Color.White.copy(alpha = 0.92f) else accent.copy(alpha = 0.95f),
                             fontSize = 7.5.sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val requestQueueSummary = queueTitles.filter { it.isNotBlank() }.take(3).joinToString("  •  ")
+                    if (showQueuePreview && !compactMini && requestQueueSummary.isNotBlank()) {
+                        Text(
+                            (if (english) "NEXT" else "BERIKUT") + " · " + requestQueueSummary,
+                            color = if (style == "Aurora") Color.White.copy(alpha = 0.82f) else accent.copy(alpha = 0.92f),
+                            fontSize = if (compactLayout) 5.5.sp else 7.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

@@ -4564,6 +4564,19 @@ private fun Editor(
     var liveMusicPlaying by remember { mutableStateOf(musicPlaybackPrefs.getBoolean("playing", false)) }
     var liveMusicPositionMs by remember { mutableStateOf(musicPlaybackPrefs.getLong("position_ms", 0L)) }
     var liveMusicDurationMs by remember { mutableStateOf(musicPlaybackPrefs.getLong("duration_ms", 0L)) }
+    val remoteQueuePrefs = remember(context) {
+        context.getSharedPreferences("geozen_remote_queue", android.content.Context.MODE_PRIVATE)
+    }
+    var liveMusicQueueTitles by remember(remoteQueuePrefs) {
+        mutableStateOf(readSongRequestPreviewTitles(context))
+    }
+    DisposableEffect(remoteQueuePrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "snapshot") liveMusicQueueTitles = readSongRequestPreviewTitles(context)
+        }
+        remoteQueuePrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { remoteQueuePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     DisposableEffect(musicPlaybackPrefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
             liveMusicTitle = p.getString("title", "").orEmpty()
@@ -4729,6 +4742,7 @@ private fun Editor(
                                                 liveMusicPlaying = liveMusicPlaying,
                                                 liveMusicPositionMs = liveMusicPositionMs,
                                                 liveMusicDurationMs = liveMusicDurationMs,
+                                                liveMusicQueueTitles = liveMusicQueueTitles,
                                                 compact = true,
                                                 showEmptyLabel = true
                                             )
@@ -5008,6 +5022,8 @@ private fun Editor(
                                     isPlaying = liveMusicPlaying,
                                     positionMs = if (liveMusicDurationMs > 0L) liveMusicPositionMs else 84_000L,
                                     durationMs = if (liveMusicDurationMs > 0L) liveMusicDurationMs else 225_000L,
+                                    queueTitles = liveMusicQueueTitles,
+                                    showQueuePreview = layer.type == "Song Request",
                                     english = en,
                                     adaptiveCompact = maxHeight < 64.dp || maxWidth < 140.dp
                                     )
