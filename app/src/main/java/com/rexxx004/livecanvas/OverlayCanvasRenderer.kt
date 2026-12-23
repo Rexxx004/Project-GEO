@@ -551,6 +551,9 @@ internal class OverlayCanvasRenderer(
         val style = layer.optString("musicStyle", "Compact")
         val bgOpacity = layer.optDouble("musicBgOpacity", 0.92).toFloat().coerceIn(0f, 1f)
         val rawRadiusDp = layer.optDouble("musicCornerRadius", 16.0).toFloat()
+        val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
+        fun widgetDp(value: Number): Int = dp(value.toFloat() * scale)
+        fun widgetTextSize(value: Float): Float = canvasTextSize(value * scale)
         val resolvedRadiusDp = when (style) {
             "Island" -> 48f
             "Cyberpunk" -> rawRadiusDp.coerceIn(2f, 10f)
@@ -558,9 +561,6 @@ internal class OverlayCanvasRenderer(
             else -> rawRadiusDp.coerceIn(0f, 48f)
         }
         val radiusPx = widgetDp(resolvedRadiusDp).toFloat()
-        val scale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
-        fun widgetDp(value: Number): Int = dp(value.toFloat() * scale)
-        fun widgetTextSize(value: Float): Float = canvasTextSize(value * scale)
         val availableWidthDp = outputWidth * layer.optDouble("width", 0.42).toFloat().coerceIn(0.01f, 1f) * scale / resources.displayMetrics.density
         val availableHeightDp = outputHeight * layer.optDouble("height", 0.12).toFloat().coerceIn(0.01f, 1f) * scale / resources.displayMetrics.density
         val compact = style == "Compact" || availableWidthDp < 140f || availableHeightDp < 64f
