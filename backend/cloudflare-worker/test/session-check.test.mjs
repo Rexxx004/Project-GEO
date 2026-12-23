@@ -136,6 +136,27 @@ test("health reports non-secret integration configuration flags", async () => {
   assert.equal(body.assetLinksConfigured, true);
   assert.equal(body.oauthConfigured, false);
   assert.equal(body.liveRelayConfigured, false);
+  assert.equal(body.eulerOauthConfigured, false);
+  assert.equal(body.eulerOauthRedirectConfigured, false);
 });
 
 
+
+test("Euler OAuth start requires an authenticated GEOZEN session", async () => {
+  const response = await worker.fetch(new Request("https://geozen.example/v1/euler/oauth/start", {
+    method: "POST",
+    headers: { authorization: `Bearer ${"s".repeat(40)}` }
+  }), {
+    DB: { prepare() { return { bind() { return { first: async () => null }; } }; } },
+    TOKEN_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    EULER_OAUTH_CLIENT_ID: "public-client",
+    EULER_OAUTH_CLIENT_SECRET: "server-secret"
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "session_invalid");
+});
+
+test("Euler callback does not accept missing state or code", async () => {
+  const response = await worker.fetch(new Request("https://geozen.example/oauth/euler/callback"), {});
+  assert.equal(response.status, 400);
+});

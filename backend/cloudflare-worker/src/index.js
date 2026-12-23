@@ -525,6 +525,8 @@ export default {
       assetLinksConfigured: Boolean(env.ANDROID_PACKAGE_NAME && String(env.ANDROID_SHA256_CERT_FINGERPRINTS || "").trim()),
       liveRelayConfigured: Boolean(env.LIVE_ROOMS && env.RELAY_INGEST_SECRET),
       nodeControlConfigured: Boolean(String(env.NODE_CONTROL_URL || "").trim()),
+      eulerOauthConfigured: Boolean(env.EULER_OAUTH_CLIENT_ID && env.EULER_OAUTH_CLIENT_SECRET && env.TOKEN_ENCRYPTION_KEY && env.DB),
+      eulerOauthRedirectConfigured: Boolean(env.EULER_OAUTH_REDIRECT_URI),
     });
     if (request.method === "POST" && url.pathname === "/v1/tiktok/oauth/exchange") {
       try {
