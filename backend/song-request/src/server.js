@@ -208,7 +208,7 @@ function snapshot(openId) {
   const state = stateFor(openId);
   return { current: state.current, queue: state.queue, events: state.liveEvents,
     stats: { viewerCount: state.viewerCount, likeTotal: state.likeTotal, topLikers: topLikers(state) },
-    listener: { state: state.listenerState, engine: "Euler Stream WebSocket", username: state.username || null, error: state.lastError || null } };
+    listener: { state: state.listenerState, engine: "ttl-live self-hosted signer", username: state.username || null, error: state.lastError || null } };
 }
 function broadcast(openId) { emitAccount(openId, "queue_update", snapshot(openId)); }
 function normalizeTrack(track, requester, query, apiBase) {
@@ -267,8 +267,8 @@ async function searchTrack(query, requester) {
 }
 
 app.get("/health", (_req, res) => res.json({
-  ok: true, listenerEngine: "Euler Stream WebSocket", activeListeners: activeListeners.size,
-  listenerCapacity: Number(process.env.GEOZEN_EULER_MAX_CONCURRENT_LISTENERS || 1),
+  ok: true, listenerEngine: "ttl-live self-hosted signer", activeListeners: activeListeners.size,
+  listenerCapacity: Number(process.env.GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS || 1),
   relayConfigured: Boolean(CLOUDFLARE_RELAY_URL && CLOUDFLARE_RELAY_SECRET.length >= 32)
 }));
 app.post("/api/session/attach", async (req, res) => {
@@ -644,7 +644,7 @@ server.listen(PORT, "0.0.0.0", () => {
     oauthConfigured: Boolean(String(process.env.GEOZEN_OAUTH_BASE_URL || "").trim()),
     cloudflareRelayConfigured: Boolean(CLOUDFLARE_RELAY_URL && CLOUDFLARE_RELAY_SECRET.length >= 32),
     listenerControlConfigured: Boolean(LISTENER_CONTROL_URL),
-    listenerCapacity: Number(process.env.GEOZEN_EULER_MAX_CONCURRENT_LISTENERS || 1)
+    listenerCapacity: Number(process.env.GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS || 1)
   }) + "\n");
 });
 async function shutdown() {
