@@ -451,8 +451,12 @@ internal class OverlayCanvasRenderer(
                 Gravity.CENTER_VERTICAL
             )
         )
-        mainHandler.post {
-            if (viewport.width <= 0 || viewport.height <= 0) return@post
+        var animationStarted = false
+        lateinit var layoutListener: View.OnLayoutChangeListener
+        fun startAnimationWhenReady() {
+            if (animationStarted || viewport.width <= 0 || viewport.height <= 0) return
+            animationStarted = true
+            viewport.removeOnLayoutChangeListener(layoutListener)
             label.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.AT_MOST)
@@ -460,17 +464,15 @@ internal class OverlayCanvasRenderer(
             val contentWidth = label.measuredWidth.coerceAtLeast(1)
             val contentHeight = label.measuredHeight.coerceAtLeast(1)
             val direction = layer.optString("scrollDirection", "Kanan ke kiri")
+            val vertical = direction.contains("atas", true) || direction.contains("bawah", true)
             label.layoutParams = FrameLayout.LayoutParams(
-                if (direction.contains("atas", true) || direction.contains("bawah", true)) {
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                } else contentWidth,
+                if (vertical) ViewGroup.LayoutParams.MATCH_PARENT else contentWidth,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER_VERTICAL
             )
-            if (direction.equals("Diam", true)) return@post
-            val vertical = direction.contains("atas", true) || direction.contains("bawah", true)
+            if (direction.equals("Diam", true)) return
             val travel = if (vertical) contentHeight + viewport.height else contentWidth + viewport.width
-            if (travel <= 0) return@post
+            if (travel <= 0) return
             val speed = layer.optDouble("scrollSpeed", 35.0).toFloat().coerceIn(1f, 100f)
             val duration = ((travel / (speed * dp(1).coerceAtLeast(1))) * 1000f)
                 .toLong().coerceIn(1800L, 60000L)
@@ -498,6 +500,11 @@ internal class OverlayCanvasRenderer(
             runningTextAnimators.add(animator)
             animator.start()
         }
+        layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            startAnimationWhenReady()
+        }
+        viewport.addOnLayoutChangeListener(layoutListener)
+        viewport.post { startAnimationWhenReady() }
         return viewport
     }
 
