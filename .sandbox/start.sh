@@ -31,6 +31,18 @@ fi
 command -v npm >/dev/null 2>&1 || fail "npm is not installed."
 command -v mvn >/dev/null 2>&1 || fail "Maven is not installed."
 
+# The listener targets Java 17. Prefer the installed JDK 17 on Altare
+# instead of the container's default Java (which may be Java 21).
+JAVA17_HOME="${JAVA17_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+if [[ ! -x "$JAVA17_HOME/bin/java" || ! -x "$JAVA17_HOME/bin/javac" ]]; then
+  fail "JDK 17 not found at $JAVA17_HOME. Install JDK 17 or set JAVA17_HOME."
+fi
+export JAVA_HOME="$JAVA17_HOME"
+export PATH="$JAVA_HOME/bin:$PATH"
+echo "GEOZEN build Java:"
+java -version
+mvn -version
+
 echo "GEOZEN build: installing Node production dependencies..."
 npm --prefix "$ROOT/backend/song-request" install --omit=dev --no-audit --no-fund --no-package-lock || fail "Node dependency installation failed."
 
