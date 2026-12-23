@@ -2,6 +2,7 @@ package com.geozen.live
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,6 +102,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -978,6 +980,7 @@ internal fun StudioDockHeader(
     accentColor: Color,
     onSwitchMode: (String) -> Unit,
     onToggleExpand: () -> Unit,
+    onDragResize: (Float) -> Unit,
     onClose: () -> Unit
 ) {
     Column(
@@ -987,13 +990,26 @@ internal fun StudioDockHeader(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier
-                .width(38.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(textColor.copy(alpha = 0.22f))
-                .clickable(onClick = onToggleExpand)
-        )
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(24.dp)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDragResize(dragAmount.y)
+                    }
+                }
+                .clickable(onClick = onToggleExpand),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(textColor.copy(alpha = 0.22f))
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

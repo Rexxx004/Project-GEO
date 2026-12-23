@@ -4772,7 +4772,10 @@ private fun Editor(
         }
     } else {
         val selectedLayerOnCanvas = layers.firstOrNull { it.id == selected }
-        val dockHeightDp = if (layerPanelExpanded) (panelScreenHeight * 0.62f).coerceIn(280f, 560f) else (panelScreenHeight * 0.42f).coerceIn(230f, 380f)
+        var dockHeightDp by remember(panelScreenHeight) {
+            mutableFloatStateOf((panelScreenHeight * 0.42f).coerceIn(230f, 380f))
+        }
+        val maxDockHeightDp = (panelScreenHeight * 0.84f).coerceIn(320f, 620f)
         val canvasBottomInset by androidx.compose.animation.core.animateDpAsState(
             targetValue = if (editorTab != "Canvas") (dockHeightDp + 76f).dp else 82.dp,
             animationSpec = androidx.compose.animation.core.tween(240),
@@ -5183,7 +5186,19 @@ private fun Editor(
                             mutedColor = Muted,
                             accentColor = Accent,
                             onSwitchMode = { editorTab = it },
-                            onToggleExpand = { layerPanelExpanded = !layerPanelExpanded },
+                            onToggleExpand = {
+                                layerPanelExpanded = !layerPanelExpanded
+                                dockHeightDp = if (layerPanelExpanded) {
+                                    (panelScreenHeight * 0.62f).coerceIn(280f, maxDockHeightDp)
+                                } else {
+                                    (panelScreenHeight * 0.42f).coerceIn(230f, 380f)
+                                }
+                            },
+                            onDragResize = { dragAmountPx ->
+                                dockHeightDp = (dockHeightDp - dragAmountPx / density)
+                                    .coerceIn(220f, maxDockHeightDp)
+                                layerPanelExpanded = dockHeightDp >= panelScreenHeight * 0.54f
+                            },
                             onClose = { editorTab = "Canvas" }
                         )
                         Column(
