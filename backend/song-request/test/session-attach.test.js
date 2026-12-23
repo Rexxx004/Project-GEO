@@ -29,7 +29,11 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     listenerCalls.push({ path: request.url, authorization: request.headers.authorization, body });
     const status = request.url.endsWith("/connect") ? 202 : 200;
     response.writeHead(status, { "content-type": "application/json" });
-    response.end(JSON.stringify({ state: request.url.endsWith("/connect") ? "connecting" : "stopped" }));
+    if (request.url.endsWith("/send-chat")) {
+      response.end(JSON.stringify({ ok: true, accepted: true, message: "chat accepted" }));
+    } else {
+      response.end(JSON.stringify({ state: request.url.endsWith("/connect") ? "connecting" : "stopped" }));
+    }
   });
   listener.listen(0, "127.0.0.1");
   await once(listener, "listening");
@@ -107,6 +111,11 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     const connect = token => fetch(`${backendUrl}/api/live/connect`, { method: "POST", headers: headers(token) });
     const disconnect = token => fetch(`${backendUrl}/api/live/disconnect`, { method: "POST", headers: headers(token) });
     const heartbeat = token => fetch(`${backendUrl}/api/live/heartbeat`, { method: "POST", headers: headers(token) });
+    const sendChat = (token, text) => fetch(`${backendUrl}/api/live/send-chat`, {
+      method: "POST",
+      headers: { ...headers(token), "content-type": "application/json" },
+      body: JSON.stringify({ text })
+    });
     const sendStatus = (openId, hostUsername, state) => fetch(`${backendUrl}/internal/native-status`, {
       method: "POST",
       headers: { authorization: `Bearer ${hostToken}`, "content-type": "application/json" },
@@ -127,6 +136,16 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
 
     assert.equal((await heartbeat("s".repeat(40))).status, 200);
     assert.equal((await heartbeat("t".repeat(40))).status, 200);
+    
+    const hostChat = await sendChat("s".repeat(40), "Pesan dari host GEOZEN");
+    assert.equal(hostChat.status, 200);
+    assert.equal((await hostChat.json()).accepted, true);
+    const chatCall = listenerCalls.find(call => call.path === "/internal/send-chat");
+    assert.ok(chatCall, "Host comment must be forwarded to the TikTok listener.");
+    assert.equal(chatCall.authorization, "Bearer " + hostToken);
+    assert.deepEqual(chatCall.body, { openId: "open-id-one", text: "Pesan dari host GEOZEN" });
+    assert.equal((await sendChat("invalid", "nope")).status, 401);
+    assert.equal((await sendChat("s".repeat(40), "   ")).status, 400);
 
     const sendEvent = async (token, hostUsername, text, roles = {}) => fetch(`${backendUrl}/internal/native-event`, {
       method: "POST",
