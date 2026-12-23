@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BRANCH="${GEOZEN_DEPLOY_BRANCH:-$(git -C "$ROOT" branch --show-current)}"
+SIGNER_DIR="$ROOT/vendor/tiktok-signer"
+SIGNER_COMMIT="271ce9a4f5c8d2eda7c2899dc38f58c4a40b7d7e"
 
 fail() {
   echo "GEOZEN deploy failed: $*" >&2
@@ -28,28 +30,29 @@ else
   echo "GEOZEN auto-update disabled by GEOZEN_AUTO_UPDATE=0."
 fi
 
+command -v node >/dev/null 2>&1 || fail "Node.js is not installed."
 command -v npm >/dev/null 2>&1 || fail "npm is not installed."
-command -v mvn >/dev/null 2>&1 || fail "Maven is not installed."
-
-# The listener targets Java 17. Prefer the installed JDK 17 on Altare
-# instead of the container's default Java (which may be Java 21).
-JAVA17_HOME="${JAVA17_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
-if [[ ! -x "$JAVA17_HOME/bin/java" || ! -x "$JAVA17_HOME/bin/javac" ]]; then
-  fail "JDK 17 not found at $JAVA17_HOME. Install JDK 17 or set JAVA17_HOME."
+NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
+if (( NODE_MAJOR < 22 )); then
+  fail "The self-hosted ttl-live signer requires Node.js 22 or newer; found $(node --version)."
 fi
-export JAVA_HOME="$JAVA17_HOME"
-export PATH="$JAVA_HOME/bin:$PATH"
-echo "GEOZEN build Java:"
-java -version
-mvn -version
 
-echo "GEOZEN build: installing Node production dependencies..."
-npm --prefix "$ROOT/backend/song-request" install --omit=dev --no-audit --no-fund --no-package-lock || fail "Node dependency installation failed."
+echo "GEOZEN build: preparing pinned self-hosted TikTok signer ($SIGNER_COMMIT)..."
+if [[ ! -d "$SIGNER_DIR/.git" ]]; then
+  mkdir -p "$(dirname "$SIGNER_DIR")"
+  git clone --filter=blob:none https://github.com/RemakeLive/tiktok-signer.git "$SIGNER_DIR" || fail "Could not clone the self-hosted TikTok signer."
+fi
+git -C "$SIGNER_DIR" fetch --depth 1 origin "$SIGNER_COMMIT" || fail "Could not fetch pinned signer revision."
+git -C "$SIGNER_DIR" checkout --detach "$SIGNER_COMMIT" || fail "Could not select pinned signer revision."
 
-echo "GEOZEN build: packaging TikTok listener..."
-mvn -B -ntp -f "$ROOT/backend/tiktok-live-listener/pom.xml" package -DskipTests || fail "TikTok listener build failed."
+echo "GEOZEN build: installing and compiling ttl-live..."
+npm --prefix "$SIGNER_DIR/packages/tiktok-live" install --no-audit --no-fund || fail "ttl-live dependency installation failed."
+npm --prefix "$SIGNER_DIR/packages/tiktok-live" run build || fail "ttl-live build failed."
 
-JAR="$ROOT/backend/tiktok-live-listener/target/tiktok-live-listener-1.0.0.jar"
-[[ -s "$JAR" ]] || fail "Build completed without producing the listener JAR."
+echo "GEOZEN build: installing GEOZEN Node production dependencies..."
+npm --prefix "$ROOT/backend/song-request" install --omit=dev --no-audit --no-fund --no-package-lock || fail "GEOZEN Node dependency installation failed."
+
+[[ -s "$SIGNER_DIR/packages/tiktok-live/dist/index.js" ]] || fail "ttl-live build did not produce dist/index.js."
+[[ -s "$ROOT/backend/tiktok-live-listener-node/src/server.js" ]] || fail "GEOZEN self-hosted listener source is missing."
 
 exec bash "$ROOT/backend/altare-start.sh"
