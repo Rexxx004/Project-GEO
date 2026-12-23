@@ -203,7 +203,6 @@ fun HomeDashboard(
     captureReady: Boolean,
     outputPreview: List<OverlayPreviewItem>,
     recording: Boolean,
-    onPrepareCapture: () -> Unit,
     onClearCapture: () -> Unit,
     onToggleRecording: () -> Unit,
     darkTheme: Boolean = true,
@@ -230,7 +229,6 @@ fun HomeDashboard(
             captureReady = captureReady,
             outputPreview = outputPreview,
             recording = recording,
-            onPrepareCapture = onPrepareCapture,
             onClearCapture = onClearCapture,
             onToggleRecording = onToggleRecording,
             openLiveSetup = openLiveSetup,
@@ -258,7 +256,6 @@ private fun HomeDashboardContent(
     captureReady: Boolean,
     outputPreview: List<OverlayPreviewItem>,
     recording: Boolean,
-    onPrepareCapture: () -> Unit,
     onClearCapture: () -> Unit,
     onToggleRecording: () -> Unit,
     openLiveSetup: Boolean,
@@ -495,7 +492,7 @@ private fun HomeDashboardContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = if (captureReady) onClearCapture else onPrepareCapture,
+                    onClick = if (captureReady) onClearCapture else onOpenEditor,
                     enabled = !isLive && !recording,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
@@ -517,7 +514,7 @@ private fun HomeDashboardContent(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         if (captureReady) (if (isEnglish) "Capture Ready" else "Capture Siap")
-                        else (if (isEnglish) "Prepare Capture" else "Siapkan Capture"),
+                        else (if (isEnglish) "Add Capture Source" else "Tambah Sumber Capture"),
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.text,
                         maxLines = 1,

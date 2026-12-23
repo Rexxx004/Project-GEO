@@ -1281,7 +1281,7 @@ private fun GeoApp(
                     layer.musicShowEq = true
                 }
                 "Song Request" -> {
-                    layer.x = .05f; layer.y = .72f; layer.width = .82f; layer.height = .20f
+                    layer.x = .06f; layer.y = .76f; layer.width = .76f; layer.height = .16f
                     layer.musicStyle = "Compact"
                     layer.musicAccentColor = "#E0B15A"
                     layer.musicBgOpacity = 0.90f
@@ -1500,11 +1500,6 @@ private fun GeoApp(
             .putInt("activePreset", activePresetIndex)
             .putInt("outputPreset", outputPresetIndex)
             .apply()
-    }
-    fun prepareOutputCapture() {
-        if (broadcastStatus == "live" || broadcastStatus == "connecting" || recording) return
-        ensureOutputCaptureLayer()
-        requestScreenCapture {}
     }
     fun clearOutputCapture() {
         if (broadcastStatus == "live" || broadcastStatus == "connecting" || recording) {
@@ -2222,7 +2217,6 @@ private fun GeoApp(
                         captureReady = capturePermissionGranted,
                         outputPreview = outputPreset.layers.map { it.toPreviewItem() },
                         recording = recording,
-                        onPrepareCapture = { prepareOutputCapture() },
                         onClearCapture = { clearOutputCapture() },
                         onToggleRecording = { if (recording) stopOutputRecording() else startOutputRecording() },
                         darkTheme = darkThemeEnabled,
@@ -2357,7 +2351,7 @@ private fun GeoApp(
                                             "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
                                             "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
                                             "Song Request" -> {
-                                                layer.x = .05f; layer.y = .72f; layer.width = .82f; layer.height = .20f
+                                                layer.x = .06f; layer.y = .76f; layer.width = .76f; layer.height = .16f
                                                 layer.musicStyle = "Compact"; layer.musicAccentColor = "#E0B15A"
                                                 layer.musicShowCover = false; layer.musicShowProgress = true
                                                 layer.musicShowRequester = true; layer.musicQueueCount = 3
@@ -2652,19 +2646,6 @@ private fun GeoApp(
                             notifyLiveOutputPresetChanged(outputPresetIndex)
                         },
                         captureReady = capturePermissionData != null && capturePermissionResultCode == Activity.RESULT_OK,
-                        onPrepareCapture = {
-                            if (outputPreset.layers.none { it.type == "Screen Capture" || it.type == "Game Capture" }) {
-                                outputPreset.layers.add(0, Layer(nextId++, "Screen Capture").also {
-                                    it.x = 0f; it.y = 0f; it.width = 1f; it.height = 1f
-                                })
-                            }
-                            normalizeCapturePresetLandscape(outputPreset)
-                            setupPrefs.edit()
-                                .putString("presets", serializePresets(presets))
-                                .putInt("outputPreset", outputPresetIndex)
-                                .apply()
-                            requestScreenCapture {}
-                        },
                         outputResolution = outputResolution,
                         outputOrientation = outputOrientation,
                         onOrientationChange = { orientation ->
@@ -3419,7 +3400,6 @@ private fun OutputSettingsPanel(
     canvasHeight: Int,
     onCanvasSizeChange: (Int, Int) -> Unit,
     captureReady: Boolean,
-    onPrepareCapture: () -> Unit,
     outputResolution: String,
     outputOrientation: String,
     onOrientationChange: (String) -> Unit,
@@ -3513,7 +3493,13 @@ private fun OutputSettingsPanel(
             }
         }
 
-        OutputSection(editorText("CAPTURE & CANVAS", isEnglish), editorText("Ukuran desain overlay dan izin capture layar.", isEnglish)) {
+        OutputSection(
+            editorText("CAPTURE & CANVAS", isEnglish),
+            editorText(
+                "Atur ukuran canvas. Izin layar diminta saat menambahkan Screen Capture/Game Capture di editor atau ketika memulai LIVE.",
+                isEnglish
+            )
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(editorText("Canvas overlay", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold)
@@ -3526,11 +3512,22 @@ private fun OutputSettingsPanel(
                 }) { Text(editorText("UKURAN", isEnglish)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.ScreenShare,
+                    contentDescription = null,
+                    tint = if (captureReady) Color(0xFF4AD991) else Muted,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(editorText("Capture layar", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold)
-                    Text(if (captureReady) (if (isEnglish) "Session permission approved; Android will request it again for the next LIVE session." else "Izin sesi aktif; Android meminta ulang pada sesi LIVE berikutnya.") else (if (isEnglish) "Android requests screen-capture consent for every new LIVE session." else "Android meminta izin setiap kali sesi LIVE baru dimulai."), color = Muted, fontSize = 9.sp)
+                    Text(editorText("Izin capture layar", isEnglish), color = textColor, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (captureReady) editorText("Izin sesi tersedia. Android akan meminta ulang untuk sesi baru.", isEnglish)
+                        else editorText("Belum diminta. Tambahkan Screen Capture/Game Capture melalui Overlay Editor.", isEnglish),
+                        color = Muted,
+                        fontSize = 9.sp
+                    )
                 }
-                OutlinedButton(onClick = onPrepareCapture) { Text(editorText("SIAPKAN", isEnglish)) }
             }
         }
 
