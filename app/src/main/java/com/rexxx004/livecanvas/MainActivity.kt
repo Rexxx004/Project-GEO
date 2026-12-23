@@ -386,14 +386,25 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.detail = v.optString("detail", ""); it.x = v.optDouble("x", .08).toFloat(); it.y = v.optDouble("y", .12).toFloat()
                     val savedWidth = v.optDouble("width", .42).toFloat()
                     val savedHeight = v.optDouble("height", .12).toFloat()
-                    val legacyMusicWidgetSize = type in listOf("Music Widget", "Song Request") &&
+                    val legacySongRequestSize = type == "Song Request" &&
+                        savedWidth > .819f && savedWidth < .821f &&
+                        savedHeight > .199f && savedHeight < .201f
+                    val legacyMusicWidgetSize = type == "Music Widget" &&
                         savedWidth > .819f && savedWidth < .821f &&
                         savedHeight > .179f && savedHeight < .181f
-                    it.width = if (legacyMusicWidgetSize) .48f else savedWidth
-                    it.height = if (legacyMusicWidgetSize) .10f else savedHeight
-                    if (legacyMusicWidgetSize) {
-                        it.x = .04f
-                        it.y = .86f
+                    it.width = when {
+                        legacySongRequestSize -> .76f
+                        legacyMusicWidgetSize -> .48f
+                        else -> savedWidth
+                    }
+                    it.height = when {
+                        legacySongRequestSize -> .16f
+                        legacyMusicWidgetSize -> .10f
+                        else -> savedHeight
+                    }
+                    when {
+                        legacySongRequestSize -> { it.x = .06f; it.y = .76f }
+                        legacyMusicWidgetSize -> { it.x = .04f; it.y = .86f }
                     }
                     it.scale = v.optDouble("scale", 1.0).toFloat(); it.rotation = v.optDouble("rotation", 0.0).toFloat(); it.opacity = v.optDouble("opacity", 1.0).toFloat()
                     it.textSize = v.optDouble("textSize", 18.0).toFloat(); it.textColor = v.optString("textColor", "#FFFFFF")
