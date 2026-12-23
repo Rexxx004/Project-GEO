@@ -4802,7 +4802,7 @@ private fun Editor(
         var dockHeightDp by remember(panelScreenHeight) {
             mutableFloatStateOf((panelScreenHeight * 0.42f).coerceIn(230f, 380f))
         }
-        val maxDockHeightDp = (panelScreenHeight * 0.84f).coerceIn(320f, 620f)
+        val maxDockHeightDp = (panelScreenHeight * 0.68f).coerceIn(300f, 560f)
         val canvasBottomInset by androidx.compose.animation.core.animateDpAsState(
             targetValue = if (editorTab != "Canvas") (dockHeightDp + 76f).dp else 82.dp,
             animationSpec = androidx.compose.animation.core.tween(240),
