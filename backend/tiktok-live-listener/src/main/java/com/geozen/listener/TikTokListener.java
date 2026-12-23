@@ -91,6 +91,7 @@ public final class TikTokListener {
         "ok", true,
         "engine", "Euler Stream WebSocket",
         "configured", !EULER_API_KEY.isBlank(),
+        "chatPublishingConfigured", !TIKTOK_SESSION_ID.isBlank() && !TIKTOK_TARGET_IDC.isBlank(),
         "listener", aggregateState(),
         "connections", ACTIVE.size(),
         "capacity", MAX_ACTIVE_LISTENERS)));
@@ -187,6 +188,11 @@ public final class TikTokListener {
     String message = body.has("text") ? body.get("text").getAsString().trim() : "";
     if (!openId.matches("[A-Za-z0-9_-]{4,128}") || message.isBlank() || message.length() > 300) {
       respond(exchange, 400, json("error", "invalid_message"));
+      return;
+    }
+    if (TIKTOK_SESSION_ID.isBlank() || TIKTOK_TARGET_IDC.isBlank()) {
+      respond(exchange, 503, json("error", "chat_publishing_credentials_not_configured",
+          "message", "TikTok OAuth does not provide the web session cookies required by this chat publisher."));
       return;
     }
     ListenerSession session = ACTIVE.get(openId);
