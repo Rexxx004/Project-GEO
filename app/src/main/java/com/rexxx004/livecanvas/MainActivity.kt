@@ -3702,7 +3702,10 @@ private fun OutputAudioMixerCard() {
     var micInputStatus by remember { mutableStateOf(prefs.getString(LiveBroadcastService.KEY_MIC_INPUT_STATUS, "") ?: "") }
     val micAudioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var micInputDevices by remember {
-        mutableStateOf(micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList())
+        mutableStateOf(
+            micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
+                .filter { com.geozen.live.audio.AudioDeviceSelector.isSupportedInputType(it.type) }
+        )
     }
     var micInputMenuExpanded by remember { mutableStateOf(false) }
     var selectedMicDeviceId by remember { mutableIntStateOf(prefs.getInt(LiveBroadcastService.KEY_MIC_INPUT_DEVICE_ID, -1)) }
@@ -3711,10 +3714,12 @@ private fun OutputAudioMixerCard() {
     DisposableEffect(micAudioManager) {
         val callback = object : android.media.AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
-                micInputDevices = micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList()
+                micInputDevices = micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
+                    .filter { com.geozen.live.audio.AudioDeviceSelector.isSupportedInputType(it.type) }
             }
             override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
-                micInputDevices = micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS).toList()
+                micInputDevices = micAudioManager.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
+                    .filter { com.geozen.live.audio.AudioDeviceSelector.isSupportedInputType(it.type) }
             }
         }
         micAudioManager.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
@@ -3847,7 +3852,7 @@ private fun OutputAudioMixerCard() {
             }
         }
         Text(
-            editorText("Pilih mic untuk suara LIVE GEOZEN. Untuk mencoba dua mic terpisah, pilih mic USB/headset di sini dan biarkan game memakai mic yang berbeda. Audio game sudah ditangkap langsung; jika mic juga menangkap suara dari speaker HP, suara game/musik bisa terdengar dobel. Gunakan headset. Android/HP tetap dapat membisukan salah satu aplikasi saat keduanya merekam."),
+            editorText("Pilih mic untuk suara LIVE GEOZEN. Untuk dua mic, pilih USB/headset di sini lalu pilih mic lain di pengaturan audio game bila tersedia. GEOZEN tidak bisa memaksa game memilih perangkat input tertentu; Android/OEM tetap dapat membisukan salah satu aplikasi saat dua aplikasi merekam. Gunakan headset agar suara game tidak masuk kembali melalui mic."),
             color = Muted,
             fontSize = 9.sp,
             lineHeight = 12.sp
