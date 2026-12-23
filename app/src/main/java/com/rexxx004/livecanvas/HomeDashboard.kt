@@ -1036,7 +1036,8 @@ private fun HomeDashboardContent(
                                 liveMusicArtist = liveMusicArtist,
                                 liveMusicPlaying = liveMusicPlaying,
                                 liveMusicPositionMs = liveMusicPositionMs,
-                                liveMusicDurationMs = liveMusicDurationMs
+                                liveMusicDurationMs = liveMusicDurationMs,
+                                liveMusicQueueTitles = liveMusicQueueTitles
                             )
                         }
                     }
