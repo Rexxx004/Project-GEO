@@ -203,7 +203,7 @@ private var Panel by mutableStateOf(Color(0xFF171E2A))
 private var Accent by mutableStateOf(Color(0xFFE0B15A))
 private var Muted by mutableStateOf(Color(0xFF929DB0))
 private var UiText by mutableStateOf(Color.White)
-private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Shape / Panel")
+private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Song Request", "Shape / Panel")
 
 private class Layer(val id: Int, val type: String) {
     var detail by mutableStateOf("")
@@ -221,6 +221,7 @@ private class Layer(val id: Int, val type: String) {
         "LIVE Alert" -> "LIVE ALERT • Gift / Follow / Like / Share / Comment / Join / Subscribe / Goal / PK"
         "Running Text" -> if (detail.isBlank()) "LIVE • Running Text" else detail
         "Music Widget" -> "MUSIC • Now Playing / Queue / Requests"
+        "Song Request" -> "SONG REQUEST • Now Playing / Up Next"
         else -> "BACKGROUND"
     }
     var x by mutableFloatStateOf(.08f)
@@ -385,7 +386,7 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.detail = v.optString("detail", ""); it.x = v.optDouble("x", .08).toFloat(); it.y = v.optDouble("y", .12).toFloat()
                     val savedWidth = v.optDouble("width", .42).toFloat()
                     val savedHeight = v.optDouble("height", .12).toFloat()
-                    val legacyMusicWidgetSize = type == "Music Widget" &&
+                    val legacyMusicWidgetSize = type in listOf("Music Widget", "Song Request") &&
                         savedWidth > .819f && savedWidth < .821f &&
                         savedHeight > .179f && savedHeight < .181f
                     it.width = if (legacyMusicWidgetSize) .48f else savedWidth
@@ -1278,6 +1279,21 @@ private fun GeoApp(
                     layer.musicShowProgress = true
                     layer.musicShowBadge = true
                     layer.musicShowEq = true
+                }
+                "Song Request" -> {
+                    layer.x = .05f; layer.y = .72f; layer.width = .82f; layer.height = .20f
+                    layer.musicStyle = "Compact"
+                    layer.musicAccentColor = "#E0B15A"
+                    layer.musicBgOpacity = 0.90f
+                    layer.musicCornerRadius = 14f
+                    layer.musicShowCover = false
+                    layer.musicShowTitle = true
+                    layer.musicShowArtist = true
+                    layer.musicShowRequester = true
+                    layer.musicShowProgress = true
+                    layer.musicShowBadge = true
+                    layer.musicShowEq = false
+                    layer.musicQueueCount = 3
                 }
                 "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
             }
@@ -2340,6 +2356,12 @@ private fun GeoApp(
                                             "Text" -> { layer.x = .08f; layer.y = .79f; layer.width = .58f; layer.height = .1f; layer.textBold = true }
                                             "LIVE Alert" -> { layer.x = .04f; layer.y = .12f; layer.width = .62f; layer.height = .16f }
                                             "Music Widget" -> { layer.x = .04f; layer.y = .78f; layer.width = .82f; layer.height = .18f }
+                                            "Song Request" -> {
+                                                layer.x = .05f; layer.y = .72f; layer.width = .82f; layer.height = .20f
+                                                layer.musicStyle = "Compact"; layer.musicAccentColor = "#E0B15A"
+                                                layer.musicShowCover = false; layer.musicShowProgress = true
+                                                layer.musicShowRequester = true; layer.musicQueueCount = 3
+                                            }
                                             "Running Text" -> { layer.x = .04f; layer.y = .04f; layer.width = .92f; layer.height = .06f }
                                             else -> { layer.x = .06f; layer.y = .12f; layer.width = .55f; layer.height = .1f }
                                         }
@@ -4964,7 +4986,7 @@ private fun Editor(
                                     )
                                 }
                                 "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
-                                "Music Widget" -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                                "Music Widget", "Song Request" -> BoxWithConstraints(Modifier.fillMaxSize()) {
                                     GeozenMusicWidgetPreview(
                                     title = liveMusicTitle.ifBlank { layer.detail },
                                     artist = liveMusicArtist,
@@ -5211,7 +5233,7 @@ private fun Editor(
                                             layers[it].type !in listOf("Screen Capture", "Game Capture")
                                         }
                                         val liveSummary = when (layer.type) {
-                                            "Music Widget" -> "${layer.musicStyle} · ${layer.musicAccentColor}"
+                                            "Music Widget", "Song Request" -> "${layer.musicStyle} · ${layer.musicAccentColor}"
                                             "LIVE Alert" -> {
                                                 val count = listOf(
                                                     layer.eventGift, layer.eventFollow, layer.eventLike, layer.eventShare,
@@ -5362,7 +5384,7 @@ private fun Editor(
                                             "Style" to (if (en) "Motion & Test" else "Animasi & Uji"),
                                             "Properties" to (if (en) "Position" else "Posisi")
                                         )
-                                        "Music Widget" -> listOf(
+                                        "Music Widget", "Song Request" -> listOf(
                                             "Style" to (if (en) "Design (15)" else "Desain (15)"),
                                             "Elements" to (if (en) "Elements" else "Elemen"),
                                             "Properties" to (if (en) "Position" else "Posisi")
@@ -5719,7 +5741,7 @@ private fun Editor(
                                                     }
                                                 }
                                             }
-                                            item.type == "Music Widget" && activeSection == "Style" -> {
+                                            item.type in listOf("Music Widget", "Song Request") && activeSection == "Style" -> {
                                                 StudioInspectorCard(
                                                     title = if (en) "Design Gallery (15 Styles)" else "Galeri Desain (15 Gaya)",
                                                     accentColor = typeColor, panelColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -5749,7 +5771,7 @@ private fun Editor(
                                                     StudioCompactSlider(if (en) "Corner radius" else "Kelengkungan sudut", item.musicCornerRadius, 0f, 48f, "dp", UiText, Muted, typeColor) { item.musicCornerRadius = it }
                                                 }
                                             }
-                                            item.type == "Music Widget" && activeSection == "Elements" -> {
+                                            item.type in listOf("Music Widget", "Song Request") && activeSection == "Elements" -> {
                                                 StudioInspectorCard(
                                                     title = if (en) "Now Playing Elements" else "Elemen Now Playing",
                                                     accentColor = typeColor, panelColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -6033,6 +6055,7 @@ private fun Editor(
                     Triple("Chat Focus", if (en) "Screen area + comment and question alert" else "Area layar + alert komentar dan pertanyaan", listOf("Screen Capture", "LIVE Alert|{username}: {comment}")),
                     Triple("Gift & Follow", if (en) "Gift and new follower alert" else "Alert gift dan follower baru", listOf("Screen Capture", "LIVE Alert|{username} • {event}")),
                     Triple("Music Corner", if (en) "Now-playing music widget overlay at the bottom" else "Overlay pemutar musik di bagian bawah", listOf("Screen Capture", "Music Widget")),
+                    Triple("Song Request Corner", if (en) "Compact now-playing panel with up to three requested tracks" else "Panel ringkas lagu aktif dan hingga tiga request berikutnya", listOf("Screen Capture", "Song Request")),
                     Triple("Streamer Essentials", if (en) "Header ticker, event alert, and music widget" else "Header berjalan, alert event, dan widget musik", listOf("Screen Capture", "Running Text|LIVE", "LIVE Alert", "Music Widget")),
                     Triple("Creator Lower Third", if (en) "Gradient panel with creator title and LIVE alert" else "Panel gradasi dengan identitas creator dan alert LIVE", listOf("Screen Capture", "Shape / Panel", "Text|CREATOR", "LIVE Alert")),
                     Triple("Screen Only", if (en) "Clean screen view with no additional overlays" else "Tampilan layar tanpa overlay tambahan", listOf("Screen Capture"))
@@ -6119,7 +6142,7 @@ private fun iconFor(type: String) = when (type) {
     "Image / Logo" -> Icons.Default.Image
     "Text", "Running Text" -> Icons.Default.TextFields
     "Alert", "TikTok LIVE Event", "LIVE Alert" -> Icons.Default.Notifications
-    "Music Widget" -> Icons.Default.MusicNote
+    "Music Widget", "Song Request" -> Icons.Default.MusicNote
     "Shape / Panel" -> Icons.Default.CropSquare
     else -> Icons.Default.Layers
 }
@@ -6133,6 +6156,7 @@ private fun sourceDescription(type: String, english: Boolean = EditorEnglish) = 
     "Running Text" -> if (english) "Add scrolling text for announcements or information." else "Teks berjalan untuk info atau pengumuman."
     "LIVE Alert" -> if (english) "Show visual alerts for supported viewer events." else "Alert visual untuk event penonton yang didukung."
     "Music Widget" -> if (english) "Show the current track and music queue." else "Lagu yang sedang diputar dan antrean musik."
+    "Song Request" -> if (english) "Show the playing track and a compact viewer-request queue from the LIVE relay." else "Tampilkan lagu yang diputar dan antrean request penonton dari relay LIVE dalam panel ringkas."
     "Shape / Panel" -> if (english) "Add a colored or gradient panel for lower thirds and labels." else "Panel warna/gradasi untuk lower-third dan label."
     else -> ""
 }

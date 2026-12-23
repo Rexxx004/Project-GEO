@@ -317,7 +317,7 @@ internal class OverlayCanvasRenderer(
                 it.visibility = View.GONE
                 liveAlertViews.add(it to JSONObject(layer.toString()))
             }
-            "Music Widget" -> createMusicWidget(layer)
+            "Music Widget", "Song Request" -> createMusicWidget(layer)
             "Shape / Panel" -> View(context).apply { background = layerBackground(layer) }
             "Camera" -> createCameraSource(layer)
             "Background" -> View(context).apply {
@@ -1167,7 +1167,8 @@ internal class OverlayCanvasRenderer(
                 upcoming.optJSONObject(index)?.let { (index + 1).toString() + ". " + it.optString("title", "Unknown track") }
             }
             binding.queue?.text = upcomingLines.joinToString("  •  ")
-            binding.queue?.visibility = if (upcomingLines.isNotEmpty() && style != "Island" && style != "Compact") View.VISIBLE else View.GONE
+            val requestLayer = layer.optString("type", "") == "Song Request"
+            binding.queue?.visibility = if (upcomingLines.isNotEmpty() && style != "Island" && (style != "Compact" || requestLayer)) View.VISIBLE else View.GONE
         }
         if (externalScreenCapture) {
             measureAndLayout()
