@@ -27,6 +27,17 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     await once(request, "end");
     const body = raw ? JSON.parse(raw) : {};
     listenerCalls.push({ path: request.url, authorization: request.headers.authorization, body });
+    if (request.url === "/health") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        ok: true, engine: "ttl-live",
+        sessions: [
+          { username: "geozen_live", state: "connected", lastWireEventAt: 123, relayedEventCount: 7, relayFailureCount: 0 },
+          { username: "second_account", state: "connecting", lastWireEventAt: null, relayedEventCount: 0, relayFailureCount: 0 }
+        ]
+      }));
+      return;
+    }
     const status = request.url.endsWith("/connect") ? 202 : 200;
     response.writeHead(status, { "content-type": "application/json" });
     if (request.url.endsWith("/send-chat")) {
@@ -111,6 +122,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     const connect = token => fetch(`${backendUrl}/api/live/connect`, { method: "POST", headers: headers(token) });
     const disconnect = token => fetch(`${backendUrl}/api/live/disconnect`, { method: "POST", headers: headers(token) });
     const heartbeat = token => fetch(`${backendUrl}/api/live/heartbeat`, { method: "POST", headers: headers(token) });
+    const diagnostics = token => fetch(`${backendUrl}/api/live/diagnostics`, { headers: headers(token) });
     const sendChat = (token, text) => fetch(`${backendUrl}/api/live/send-chat`, {
       method: "POST",
       headers: { ...headers(token), "content-type": "application/json" },
@@ -133,6 +145,16 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     assert.equal(second.status, 202);
     assert.equal((await second.json()).listener, "connecting");
     assert.equal((await health()).activeListeners, 2);
+
+    const firstDiagnostics = await diagnostics("s".repeat(40));
+    assert.equal(firstDiagnostics.status, 200);
+    const firstDiagnosticsBody = await firstDiagnostics.json();
+    assert.equal(firstDiagnosticsBody.ok, true);
+    assert.equal(firstDiagnosticsBody.active, true);
+    assert.equal(firstDiagnosticsBody.session.username, "geozen_live");
+    assert.equal(firstDiagnosticsBody.session.lastWireEventAt, 123);
+    assert.equal(firstDiagnosticsBody.session.relayedEventCount, 7);
+    assert.equal((await diagnostics("invalid")).status, 401);
 
     assert.equal((await heartbeat("s".repeat(40))).status, 200);
     assert.equal((await heartbeat("t".repeat(40))).status, 200);
