@@ -2094,20 +2094,20 @@ private fun GeoApp(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf("Studio", "Editor", "Songs", "Account Management", "Settings").forEach { name ->
+                            listOf("Studio", "Editor", "Songs", "Account Management", "Output").forEach { name ->
                                 val isSelected = tab == name || (name == "Studio" && tab == "Output")
                                 val navLabel = if (selectedLanguage == "en") when (name) {
                                     "Studio" -> "Home"
                                     "Songs" -> "Music"
                                     "Account Management" -> "Account"
-                                    "Settings" -> "Settings"
+                                    "Output" -> (if (selectedLanguage == "en") "Stream" else "Siaran")
                                     else -> name
                                 } else when (name) {
                                     "Studio" -> "Home"
                                     "Editor" -> "Editor"
                                     "Songs" -> "Musik"
                                     "Account Management" -> "Akun"
-                                    "Settings" -> "Setelan"
+                                    "Output" -> "Siaran"
                                     else -> name
                                 }
                                 val icon = when (name) {
@@ -2614,6 +2614,21 @@ private fun GeoApp(
                     "Output" -> OutputSettingsPanel(
                         language = selectedLanguage,
                         darkTheme = darkThemeEnabled,
+                        accentColorName = accentColorName,
+                        onLanguageChange = { next ->
+                            selectedLanguage = next
+                            setupPrefs.edit().putString("language", next).apply()
+                            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(next))
+                        },
+                        onDarkThemeChange = { next ->
+                            darkThemeEnabled = next
+                            setupPrefs.edit().putBoolean("dark_theme", next).apply()
+                        },
+                        onAccentColorChange = { next ->
+                            accentColorName = next
+                            setupPrefs.edit().putString("accent_color", next).apply()
+                        },
+                        onResetLocalData = { showResetLocalDataConfirm = true },
                         broadcastStatus = broadcastStatus,
                         broadcastMessage = broadcastMessage,
                         onGoLive = { startLiveFlow() },
@@ -3396,6 +3411,11 @@ private fun FloatingMonitorSettingsCard() {
 private fun OutputSettingsPanel(
     language: String,
     darkTheme: Boolean,
+    accentColorName: String,
+    onLanguageChange: (String) -> Unit,
+    onDarkThemeChange: (Boolean) -> Unit,
+    onAccentColorChange: (String) -> Unit,
+    onResetLocalData: () -> Unit,
     broadcastStatus: String,
     broadcastMessage: String,
     onGoLive: () -> Unit,
@@ -3646,6 +3666,16 @@ private fun OutputSettingsPanel(
         OutputSection(editorText("LIVE MONITOR MENGAMBANG", isEnglish), editorText("Bubble untuk komentar, event, statistik, dan kontrol cepat saat membuka aplikasi lain.", isEnglish)) {
             FloatingMonitorSettingsCard()
         }
+        AppSettingsSection(
+            language = language,
+            darkTheme = darkTheme,
+            accentColorName = accentColorName,
+            broadcastStatus = broadcastStatus,
+            onLanguageChange = onLanguageChange,
+            onDarkThemeChange = onDarkThemeChange,
+            onAccentColorChange = onAccentColorChange,
+            onResetLocalData = onResetLocalData
+        )
     }
 
     if (canvasDialog) {
@@ -3681,6 +3711,100 @@ private fun OutputSettingsPanel(
             dismissButton = { TextButton(onClick = { canvasDialog = false }) { Text(editorText("BATAL", isEnglish)) } },
             containerColor = Panel
         )
+    }
+}
+
+@Composable
+private fun AppSettingsSection(
+    language: String,
+    darkTheme: Boolean,
+    accentColorName: String,
+    broadcastStatus: String,
+    onLanguageChange: (String) -> Unit,
+    onDarkThemeChange: (Boolean) -> Unit,
+    onAccentColorChange: (String) -> Unit,
+    onResetLocalData: () -> Unit
+) {
+    val context = LocalContext.current
+    val micPrefs = remember { context.getSharedPreferences("geozen_broadcast", android.content.Context.MODE_PRIVATE) }
+    var probeEnabled by remember { mutableStateOf(micPrefs.getBoolean("broadcast_enable_concurrent_mic_probe", false)) }
+    var ringMixerEnabled by remember { mutableStateOf(micPrefs.getBoolean("broadcast_enable_ring_buffer_mixer", false)) }
+    var telemetryEnabled by remember { mutableStateOf(micPrefs.getBoolean("broadcast_enable_audio_telemetry", true)) }
+    val en = language == "en"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (en) "APP PREFERENCES & DIAGNOSTICS" else "PREFERENSI & DIAGNOSTIK APLIKASI", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        OutputSection(if (en) "LANGUAGE" else "BAHASA", if (en) "Choose the app language." else "Pilih bahasa aplikasi.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = language == "id", onClick = { onLanguageChange("id") }, label = { Text("Bahasa Indonesia") })
+                FilterChip(selected = language == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
+            }
+        }
+        OutputSection(if (en) "APPEARANCE" else "TAMPILAN", if (en) "Theme and accent color." else "Tema dan warna aksen.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = darkTheme, onClick = { onDarkThemeChange(true) }, label = { Text(if (en) "Dark" else "Gelap") })
+                FilterChip(selected = !darkTheme, onClick = { onDarkThemeChange(false) }, label = { Text(if (en) "Light" else "Terang") })
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Amber", "Blue", "Violet", "Emerald", "Rose", "Cyan", "Coral", "Indigo", "Lime", "Silver").forEach { colorName ->
+                    FilterChip(
+                        selected = accentColorName == colorName,
+                        onClick = { onAccentColorChange(colorName) },
+                        leadingIcon = { Box(Modifier.size(11.dp).clip(CircleShape).background(geozenAccentColor(colorName))) },
+                        label = { Text(if (en) colorName else when (colorName) {
+                            "Amber" -> "Emas"; "Blue" -> "Biru"; "Violet" -> "Ungu"; "Emerald" -> "Hijau"
+                            "Rose" -> "Merah muda"; "Cyan" -> "Sian"; "Coral" -> "Koral"; "Indigo" -> "Nila"
+                            "Lime" -> "Lime"; else -> "Perak"
+                        }) }
+                    )
+                }
+            }
+        }
+        OutputSection(if (en) "CONCURRENT MICROPHONE & DIAGNOSTICS" else "MIKROFON BERSAMA & DIAGNOSTIK", if (en) "Optional second-client probe. Changes apply on the next LIVE session." else "Probe opsional untuk klien mic kedua. Perubahan berlaku pada sesi LIVE berikutnya.") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Auto-Probe", color = if (darkTheme) Color.White else Color(0xFF18202C), fontSize = 11.sp)
+                FilterChip(selected = probeEnabled, onClick = {
+                    probeEnabled = !probeEnabled
+                    if (!probeEnabled) ringMixerEnabled = false
+                    micPrefs.edit().putBoolean("broadcast_enable_concurrent_mic_probe", probeEnabled)
+                        .putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
+                }, label = { Text(if (probeEnabled) "ON" else "OFF") })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (en) "Ring-buffer fallback mixer (experimental)" else "Mixer fallback ring-buffer (eksperimental)", color = if (darkTheme) Color.White else Color(0xFF18202C), fontSize = 10.sp)
+                FilterChip(selected = ringMixerEnabled, enabled = probeEnabled, onClick = {
+                    ringMixerEnabled = !ringMixerEnabled
+                    micPrefs.edit().putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
+                }, label = { Text(if (ringMixerEnabled) "ON" else "OFF") })
+            }
+            Text(
+                if (en) "Leave this OFF unless testing confirms the encoder mic is silenced while the probe input remains live; otherwise it can duplicate your voice. RootEncoder's callback does not expose source timestamps, so perfect sync is not guaranteed."
+                else "Biarkan OFF kecuali pengujian membuktikan mic encoder dibisukan sementara input probe tetap aktif; kalau tidak, suara bisa dobel. Callback RootEncoder tidak menyediakan timestamp sumber, jadi sinkronisasi sempurna belum dijamin.",
+                color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (en) "Audio telemetry log" else "Log telemetry audio", color = if (darkTheme) Color.White else Color(0xFF18202C), fontSize = 11.sp)
+                FilterChip(selected = telemetryEnabled, onClick = {
+                    telemetryEnabled = !telemetryEnabled
+                    micPrefs.edit().putBoolean("broadcast_enable_audio_telemetry", telemetryEnabled).apply()
+                }, label = { Text(if (telemetryEnabled) "ON" else "OFF") })
+            }
+            OutlinedButton(
+                onClick = { context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_RETRY_MIC_PROBE)) },
+                enabled = probeEnabled && broadcastStatus in listOf("live", "connecting", "recording"),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (en) "Retry Mic" else "Coba ulang mic") }
+        }
+        OutputSection(if (en) "LOCAL STUDIO DATA" else "DATA STUDIO LOKAL", if (en) "Reset local presets and preferences. Your TikTok login stays connected." else "Reset preset dan preferensi lokal. Login TikTok tetap tersimpan.") {
+            OutlinedButton(onClick = onResetLocalData, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8585))) {
+                Icon(Icons.Default.RestartAlt, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (en) "Reset local studio data" else "Reset data studio lokal")
+            }
+        }
+        Text("GEOZEN • " + BuildConfig.VERSION_NAME, color = Muted, fontSize = 11.sp)
+        SupportDeveloperSection(language = language)
+        AppUpdateCard(language = language)
     }
 }
 
