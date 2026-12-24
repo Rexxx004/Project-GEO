@@ -2427,6 +2427,10 @@ class FloatingMonitorService : Service() {
                         val session = payload.optJSONObject("session")
                         val state = session?.optString("state").orEmpty().ifBlank { payload.optString("listenerState", "connecting") }
                         backendListenerState = state
+                        if (state.equals("stopped", true)) {
+                            backendListenerActive = false
+                            backendListenerSessionStartedAt = 0L
+                        }
                         val connectError = session?.optString("lastConnectError").orEmpty()
                         val relayError = session?.optString("lastRelayError").orEmpty()
                         val wireAt = session?.optLong("lastWireEventAt", 0L) ?: 0L
@@ -2469,6 +2473,7 @@ class FloatingMonitorService : Service() {
             override fun onResponse(call: okhttp3.Call, response: Response) { response.close() }
         })
         backendListenerActive = false
+        backendListenerSessionStartedAt = 0L
     }
     private fun connectEventRelay() {
         if (relaySocket != null) return
@@ -2696,6 +2701,10 @@ class FloatingMonitorService : Service() {
                 val listenerState = data.optString("listener", "")
                 if (listenerState.isNotBlank()) {
                     backendListenerState = listenerState
+                    if (listenerState.equals("stopped", true)) {
+                        backendListenerActive = false
+                        backendListenerSessionStartedAt = 0L
+                    }
                     listenerLabel?.text = if (listenerState == "not_configured") "TikTok Listener: belum dikonfigurasi" else "TikTok Listener: $listenerState"
                     listenerLabel?.setTextColor(
                         if (listenerState == "connected") Color.rgb(100, 220, 150)
