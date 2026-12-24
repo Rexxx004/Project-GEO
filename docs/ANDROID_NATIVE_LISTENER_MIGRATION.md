@@ -1,40 +1,47 @@
-# GEOZEN TikTok LIVE event architecture
+# GEOZEN self-hosted TikTok LIVE listener
 
-## Current supported path
+## Current event path
 
-The Android app does not connect directly to Euler Stream. The upstream listener is managed by the private backend:
+The Android app does not connect to Euler Stream and does not embed listener secrets.
 
-1. Android uses the authenticated GEOZEN session and calls the Node backend at the public HTTPS `GEOZEN_LIVE_RELAY_URL` to request listener attachment.
-2. The Node service validates the session with the Cloudflare Worker, obtains the TikTok `open_id` and canonical username, then calls the private JVM listener control endpoint.
-3. The JVM service starts a creator-scoped TikTokLiveJava client and enables Euler Stream WebSocket using `EULER_API_KEY` from the backend environment.
-4. The JVM service posts normalized events to the Node service. The Node service stores account-scoped state and forwards events to the Cloudflare Durable Object relay.
-5. Android connects to `GEOZEN_OAUTH_BASE_URL/v1/live/ws`. The Worker routes the WebSocket to the room derived from the authenticated TikTok `open_id`.
+1. Android's LIVE Monitor authenticates with the GEOZEN TikTok session and calls the public Cloudflare Worker at `/api/live/connect`.
+2. The Worker forwards the authenticated control request to the public Node service configured by `NODE_CONTROL_URL`.
+3. The Node service validates the GEOZEN session, then calls the private self-hosted listener at `GEOZEN_LISTENER_CONTROL_URL` (normally `http://127.0.0.1:8788`).
+4. The listener uses the pinned `ttl-live` package from `RemakeLive/tiktok-signer` to discover the active public LIVE room and receive TikTok Webcast events.
+5. Normalized events are sent to the Node service's authenticated `/internal/native-event` endpoint.
+6. Node publishes account-scoped events to the Cloudflare Durable Object relay; Android receives them over `/v1/live/ws`.
 
-The Cloudflare Worker is the OAuth/session and account-isolated relay layer. It does not run the Euler listener and does not use `EULER_API_KEY`.
+The listener process can be running while no LIVE room is connected. A successful process start is not proof that TikTok frames or events are arriving.
+
+## Diagnostics
+
+- `GET /health` on the private listener reports active sessions, connection errors, wire-event activity, event counts, and relay delivery metrics.
+- The authenticated public route `GET /api/live/diagnostics` proxies only the signed-in account's listener session details to the Android LIVE Monitor.
+- If the listener reports `connected` but `lastWireEventAt` is empty, it has not received an event frame from TikTok yet.
+- If wire frames arrive but relay delivery fails, inspect `lastRelayError` and `relayFailureCount`.
 
 ## Required configuration
 
-- **Cloudflare Worker secret `RELAY_INGEST_SECRET`:** shared with backend `GEOZEN_CLOUDFLARE_RELAY_SECRET`. This authenticates Node-to-Worker event ingestion and the reverse host-control bridge.
-- **Cloudflare Worker variable `NODE_CONTROL_URL`:** public HTTPS URL of the Node backend, without a trailing slash.
-- **Backend `EULER_API_KEY`:** Euler Stream API key. Set it in the backend host environment (for the current combined Render container, the Render service environment). Do not store it only in Cloudflare and do not embed it in Android.
-- **Backend `GEOZEN_SONG_REQUEST_TOKEN`:** random secret of at least 32 characters shared by the Node and JVM processes.
-- **Backend `GEOZEN_OAUTH_BASE_URL`:** Cloudflare Worker base URL.
-- **Backend `GEOZEN_CLOUDFLARE_RELAY_URL`:** same Worker base URL.
-- **Backend `GEOZEN_LISTENER_CONTROL_URL`:** private JVM control URL. In the current combined Render container use `http://127.0.0.1:8788`; Docker Compose uses `http://tiktok-live-listener:8788`.
-- **Backend `GEOZEN_LIVE_RELAY_URL`:** internal JVM-to-Node URL. In the current combined Render container use `http://127.0.0.1:10000`; Docker Compose overrides it to `http://song-request:8787`.
-- **Backend `GEOZEN_EULER_MAX_CONCURRENT_LISTENERS`:** keep at `1` until the Euler subscription's simultaneous-creator allowance is confirmed.
+- **Cloudflare Worker `NODE_CONTROL_URL`:** public HTTPS URL of the Node backend. This is not the private listener port.
+- **Cloudflare Worker secret `RELAY_INGEST_SECRET`:** shared with backend `GEOZEN_CLOUDFLARE_RELAY_SECRET`.
+- **Backend `GEOZEN_SONG_REQUEST_TOKEN`:** random secret of at least 32 characters shared by Node and the private listener.
+- **Backend `GEOZEN_OAUTH_BASE_URL`:** public Cloudflare Worker base URL used to validate the GEOZEN session.
+- **Backend `GEOZEN_CLOUDFLARE_RELAY_URL`:** same Worker base URL for event ingestion.
+- **Backend `GEOZEN_LISTENER_CONTROL_URL`:** private listener URL, normally `http://127.0.0.1:8788`.
+- **Backend `GEOZEN_LIVE_RELAY_URL`:** private listener-to-Node URL, normally `http://127.0.0.1:<allocated-node-port>`.
+- **Backend `GEOZEN_LISTENER_CONTROL_PORT`:** listener control port, default `8788`.
 
-The Android APK requires two separate GitHub Actions repository variables:
+The Android build uses:
+- `GEOZEN_OAUTH_BASE_URL`: public Cloudflare Worker URL.
+- `GEOZEN_LIVE_RELAY_URL`: public HTTPS Node backend URL. If omitted, the app falls back to the Cloudflare Worker URL, which must have `NODE_CONTROL_URL` configured.
 
-- `GEOZEN_OAUTH_BASE_URL`: public Cloudflare Worker base URL; Android derives the `wss://.../v1/live/ws` relay URL from it.
-- `GEOZEN_LIVE_RELAY_URL`: public HTTPS Node backend base URL; Android uses it for `/api/live/connect`, `/api/live/heartbeat`, and `/api/live/disconnect`.
-
-The Android and backend runtime values named `GEOZEN_LIVE_RELAY_URL` are intentionally different: the APK uses the public URL, while the JVM process uses the private internal Node URL.
+The same `GEOZEN_LIVE_RELAY_URL` name has intentionally different values in Android and backend runtime configuration: Android uses the public Node URL; the listener uses the private internal Node URL.
 
 ## Runtime and security notes
 
-- Never put `EULER_API_KEY`, `GEOZEN_SONG_REQUEST_TOKEN`, or `GEOZEN_CLOUDFLARE_RELAY_SECRET` in the Android APK.
-- The Worker secret `RELAY_INGEST_SECRET` must match the backend value `GEOZEN_CLOUDFLARE_RELAY_SECRET`; it is not the Euler API key.
-- Euler API keys are managed in the Euler account and consumed by the backend JVM listener. The app has no user-facing WebSocket URL or API-key field.
-- TikTok Login Kit profile access identifies the account but does not grant TikTok LIVE publishing or event access.
-- TikTokLiveJava is an unofficial client for TikTok's internal Webcast service, not an official TikTok API. Validate event mappings, account scope, reconnect behavior, and Euler subscription concurrency before public release.
+- `./.sandbox/start.sh` prepares the pinned signer and dependencies before starting both backend processes.
+- Node.js 22 or newer is required by the self-hosted listener.
+- The listener control port must remain private; its control endpoints require the shared backend bearer token.
+- Do not put `GEOZEN_SONG_REQUEST_TOKEN` or `GEOZEN_CLOUDFLARE_RELAY_SECRET` in the Android APK.
+- The self-hosted listener receives public LIVE events. It does not publish host chat; that requires a separate authenticated TikTok web session and a signed chat publisher.
+- TikTok Login Kit identifies the account but does not grant LIVE publishing or event access. The listener's Webcast connection is an unofficial client and must be validated against an actively broadcasting account.
