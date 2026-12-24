@@ -110,7 +110,8 @@ function resetLiveSessionIfNeeded(openId, sessionStartedAt) {
   state.likeTotal = 0;
   state.likerTotals.clear();
   emitAccount(openId, "live_stats", {
-    viewerCount: 0, likeTotal: 0, topLikers: [],
+    viewerCount: 0, likeTotal: 0, topLikers: [], sessionReset: true,
+    sessionStartedAt: startedAt,
     listener: state.listenerState, listenerUsername: state.username || null
   });
   return true;

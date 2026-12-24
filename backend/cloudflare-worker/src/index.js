@@ -632,7 +632,13 @@ export class GeozenLiveRoom {
     else if (event === "host_delete") snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
     else if (event === "queue_update") { if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return; snapshot.current = data.current ?? null; snapshot.queue = data.queue.slice(0, 20); if (fromServer && data.listener) snapshot.listener = data.listener; }
     else if (event === "live_event") { snapshot.events.unshift(data); snapshot.events = snapshot.events.slice(0, 100); if (data.type === "viewer" && data.viewerCount != null) snapshot.stats.viewerCount = data.viewerCount; if (data.type === "like" && data.likeTotal != null) snapshot.stats.likeTotal = data.likeTotal; this.broadcast({ event: "live_event", data }); this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) }); }
-    else if (event === "live_stats") snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
+    else if (event === "live_stats") {
+      snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
+      if (data?.sessionReset === true) {
+        snapshot.events = [];
+        this.broadcast({ event: "live_history", data: [] });
+      }
+    }
     else if (["song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) { this.broadcast({ event, data }); return; }
     else return;
     await this.state.storage.put("snapshot", snapshot); this.broadcast({ event: "queue_update", data: snapshot });

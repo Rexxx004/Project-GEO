@@ -2593,6 +2593,21 @@ class FloatingMonitorService : Service() {
                 refreshPanel()
             }
             "live_stats" -> {
+                if (data.optBoolean("sessionReset", false)) {
+                    viewerCount = 0
+                    likeTotal = 0L
+                    topLikers.clear()
+                    recentJoiners.clear()
+                    eventHistory.clear()
+                    likeSummary = null
+                    lastAggregatedEvent = null
+                    lastAggregatedEventCount = 1
+                    lastAggregatedEventAt = 0L
+                    latestEvent = "Sesi LIVE baru dimulai."
+                    getSharedPreferences("geozen_live_overlay", Context.MODE_PRIVATE).edit()
+                        .remove("latest_event").remove("latest_event_type")
+                        .remove("latest_event_payload").putLong("updated_at", System.currentTimeMillis()).apply()
+                }
                 if (!data.isNull("viewerCount")) viewerCount = data.optInt("viewerCount", viewerCount)
                 if (!data.isNull("likeTotal")) likeTotal = data.optLong("likeTotal", likeTotal)
                 val leaders = data.optJSONArray("topLikers")
