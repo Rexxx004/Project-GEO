@@ -183,6 +183,15 @@ internal class OverlayCanvasRenderer(
                 if (externalScreenCapture) createCaptureFrameDecoration(layer) else createScreenCaptureView()
             } else createLayerView(layer, type)
             view ?: continue
+            if (type in setOf("Image / Logo", "Camera", "Browser Source")) {
+                applyChromaKeyEffect(
+                    view,
+                    layer.optBoolean("chromaKeyEnabled", false),
+                    layer.optString("chromaKeyColor", "#00FF00"),
+                    layer.optDouble("chromaKeyThreshold", 0.22).toFloat(),
+                    layer.optDouble("chromaKeySoftness", 0.10).toFloat()
+                )
+            }
             view.alpha = layer.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
             view.rotation = layer.optDouble("rotation", 0.0).toFloat()
 

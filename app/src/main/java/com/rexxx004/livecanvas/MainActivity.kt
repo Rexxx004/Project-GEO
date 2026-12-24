@@ -258,6 +258,10 @@ private class Layer(val id: Int, val type: String) {
     var textShadow by mutableStateOf(false)
     var marqueeSeparator by mutableStateOf(" • ")
     var imageFit by mutableStateOf(if (type == "Screen Capture" || type == "Game Capture") "Crop" else "Fit")
+    var chromaKeyEnabled by mutableStateOf(false)
+    var chromaKeyColor by mutableStateOf("#00FF00")
+    var chromaKeyThreshold by mutableFloatStateOf(0.22f)
+    var chromaKeySoftness by mutableFloatStateOf(0.10f)
     var webTransparentBackground by mutableStateOf(true)
     var borderColor by mutableStateOf("#E0B15A")
     var borderWidth by mutableFloatStateOf(0f)
@@ -351,7 +355,9 @@ private fun serializePresets(presets: List<OverlayPreset>): String = org.json.JS
                     .put("eventGoal", layer.eventGoal).put("eventBattle", layer.eventBattle).put("eventFanClub", layer.eventFanClub)
                     .put("fontFamily", layer.fontFamily).put("textBold", layer.textBold).put("textAlignment", layer.textAlignment)
                     .put("textOutline", layer.textOutline).put("textShadow", layer.textShadow).put("marqueeSeparator", layer.marqueeSeparator)
-                    .put("imageFit", layer.imageFit).put("webTransparentBackground", layer.webTransparentBackground)
+                    .put("imageFit", layer.imageFit).put("chromaKeyEnabled", layer.chromaKeyEnabled)
+                    .put("chromaKeyColor", layer.chromaKeyColor).put("chromaKeyThreshold", layer.chromaKeyThreshold.toDouble())
+                    .put("chromaKeySoftness", layer.chromaKeySoftness.toDouble()).put("webTransparentBackground", layer.webTransparentBackground)
                     .put("borderColor", layer.borderColor).put("borderWidth", layer.borderWidth.toDouble())
                     .put("cornerRadius", layer.cornerRadius.toDouble()).put("backgroundColor", layer.backgroundColor).put("gradientEndColor", layer.gradientEndColor)
                     .put("alertMessageTemplate", layer.alertMessageTemplate).put("minimumGiftValue", layer.minimumGiftValue.toDouble())
@@ -419,6 +425,10 @@ private fun restorePresets(raw: String): List<OverlayPreset> = runCatching {
                     it.fontFamily = v.optString("fontFamily", "Default"); it.textBold = v.optBoolean("textBold", false)
                     it.textAlignment = v.optString("textAlignment", "Kiri"); it.textOutline = v.optBoolean("textOutline", false); it.textShadow = v.optBoolean("textShadow", false)
                     it.marqueeSeparator = v.optString("marqueeSeparator", " • "); it.imageFit = v.optString("imageFit", "Fit")
+                    it.chromaKeyEnabled = v.optBoolean("chromaKeyEnabled", false)
+                    it.chromaKeyColor = v.optString("chromaKeyColor", "#00FF00")
+                    it.chromaKeyThreshold = v.optDouble("chromaKeyThreshold", 0.22).toFloat().coerceIn(0.02f, 0.9f)
+                    it.chromaKeySoftness = v.optDouble("chromaKeySoftness", 0.10).toFloat().coerceIn(0.01f, 0.5f)
                     it.webTransparentBackground = v.optBoolean("webTransparentBackground", true)
                     it.borderColor = v.optString("borderColor", "#E0B15A"); it.borderWidth = v.optDouble("borderWidth", 0.0).toFloat()
                     it.cornerRadius = v.optDouble("cornerRadius", 0.0).toFloat(); it.backgroundColor = v.optString("backgroundColor", "#101827")
@@ -456,7 +466,10 @@ private data class LayerSnapshot(
     val eventShare: Boolean = false, val eventComment: Boolean = false, val eventJoin: Boolean = false,
     val fontFamily: String = "Default", val textBold: Boolean = false, val textAlignment: String = "Kiri",
     val textOutline: Boolean = false, val textShadow: Boolean = false, val marqueeSeparator: String = " • ",
-    val imageFit: String = "Fit", val webTransparentBackground: Boolean = true,
+    val imageFit: String = "Fit",
+    val chromaKeyEnabled: Boolean = false, val chromaKeyColor: String = "#00FF00",
+    val chromaKeyThreshold: Float = 0.22f, val chromaKeySoftness: Float = 0.10f,
+    val webTransparentBackground: Boolean = true,
     val borderColor: String = "#E0B15A", val borderWidth: Float = 0f, val cornerRadius: Float = 0f,
     val backgroundColor: String = "#101827", val gradientEndColor: String = "#26364D",
     val alertMessageTemplate: String = "{username} • {event}", val minimumGiftValue: Float = 1f,
@@ -476,7 +489,8 @@ private fun Layer.toSnapshot() = LayerSnapshot(
     textSize, textColor, scrollSpeed, scrollDirection, entranceAnimation, exitAnimation, durationSeconds,
     eventGift, eventFollow, eventLike, eventShare, eventComment, eventJoin,
     fontFamily, textBold, textAlignment, textOutline, textShadow, marqueeSeparator,
-    imageFit, webTransparentBackground, borderColor, borderWidth, cornerRadius, backgroundColor, gradientEndColor,
+    imageFit, chromaKeyEnabled, chromaKeyColor, chromaKeyThreshold, chromaKeySoftness,
+    webTransparentBackground, borderColor, borderWidth, cornerRadius, backgroundColor, gradientEndColor,
     alertMessageTemplate, minimumGiftValue,
     musicShowCover, musicShowTitle, musicShowArtist, musicShowRequester, musicShowProgress,
     musicQueueCount, musicStyle, musicAccentColor,
@@ -496,7 +510,9 @@ private fun LayerSnapshot.toLayer() = Layer(id, type).also {
     it.eventEmote = eventEmote; it.eventGoal = eventGoal; it.eventBattle = eventBattle; it.eventFanClub = eventFanClub
     it.fontFamily = fontFamily; it.textBold = textBold; it.textAlignment = textAlignment
     it.textOutline = textOutline; it.textShadow = textShadow; it.marqueeSeparator = marqueeSeparator
-    it.imageFit = imageFit; it.webTransparentBackground = webTransparentBackground
+    it.imageFit = imageFit; it.chromaKeyEnabled = chromaKeyEnabled; it.chromaKeyColor = chromaKeyColor
+    it.chromaKeyThreshold = chromaKeyThreshold; it.chromaKeySoftness = chromaKeySoftness
+    it.webTransparentBackground = webTransparentBackground
     it.borderColor = borderColor; it.borderWidth = borderWidth; it.cornerRadius = cornerRadius
     it.backgroundColor = backgroundColor; it.gradientEndColor = gradientEndColor
     it.alertMessageTemplate = alertMessageTemplate; it.minimumGiftValue = minimumGiftValue
@@ -537,6 +553,10 @@ private fun Layer.toPreviewItem(): OverlayPreviewItem = OverlayPreviewItem(
     scrollSpeed = scrollSpeed,
     scrollDirection = scrollDirection,
     imageFit = imageFit,
+    chromaKeyEnabled = chromaKeyEnabled,
+    chromaKeyColor = chromaKeyColor,
+    chromaKeyThreshold = chromaKeyThreshold,
+    chromaKeySoftness = chromaKeySoftness,
     webTransparentBackground = webTransparentBackground,
     borderColor = borderColor,
     borderWidth = borderWidth,
@@ -3808,6 +3828,37 @@ private fun AppSettingsSection(
 }
 
 @Composable
+private fun ChromaKeyInspector(item: Layer, english: Boolean, accentColor: Color) {
+    StudioCompactSwitchRow(
+        if (english) "Chroma Key" else "Chroma Key",
+        if (english) "Remove a solid background from image, camera or browser video." else "Hilangkan latar satu warna dari gambar, kamera, atau video browser.",
+        item.chromaKeyEnabled, UiText, Muted, accentColor
+    ) { item.chromaKeyEnabled = it }
+    if (item.chromaKeyEnabled) {
+        StudioChoiceChipsRow(
+            if (english) "Key color" else "Warna kunci",
+            item.chromaKeyColor,
+            listOf("#00FF00" to "Green", "#0000FF" to "Blue", "#00FFFF" to "Cyan", "#FF00FF" to "Magenta"),
+            UiText, Muted, accentColor
+        ) { item.chromaKeyColor = it }
+        StudioCompactSlider(
+            if (english) "Color tolerance" else "Toleransi warna",
+            item.chromaKeyThreshold, 0.02f, 0.75f, "", UiText, Muted, accentColor
+        ) { item.chromaKeyThreshold = it }
+        StudioCompactSlider(
+            if (english) "Edge softness" else "Kelembutan tepi",
+            item.chromaKeySoftness, 0.01f, 0.45f, "", UiText, Muted, accentColor
+        ) { item.chromaKeySoftness = it }
+    }
+    if (android.os.Build.VERSION.SDK_INT < 33) {
+        Text(
+            if (english) "Live Chroma Key requires Android 13 or newer." else "Chroma Key LIVE memerlukan Android 13 atau lebih baru.",
+            color = Muted, fontSize = 9.sp
+        )
+    }
+}
+
+@Composable
 private fun OutputSection(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     GeozenCard(contentPadding = 14.dp, verticalSpacing = 9.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -5190,6 +5241,7 @@ private fun Editor(
                                     },
                                     update = { view ->
                                         view.load(android.net.Uri.parse(layer.detail))
+                                        applyChromaKeyEffect(view, layer.chromaKeyEnabled, layer.chromaKeyColor, layer.chromaKeyThreshold, layer.chromaKeySoftness)
                                         view.scaleType = when (layer.imageFit) {
                                             "Fill", "Crop" -> android.widget.ImageView.ScaleType.CENTER_CROP
                                             else -> android.widget.ImageView.ScaleType.FIT_CENTER
@@ -6027,6 +6079,7 @@ private fun Editor(
                                                         Text(if (item.detail.startsWith("content://")) (if (en) "Replace image" else "Ganti gambar") else (if (en) "Pick from gallery" else "Pilih dari galeri"), fontSize = 11.sp)
                                                     }
                                                     StudioChoiceChipsRow(if (en) "Fit mode" else "Mode gambar", item.imageFit, listOf("Fit" to "Fit", "Fill" to "Fill", "Crop" to "Crop"), UiText, Muted, typeColor) { item.imageFit = it }
+                                                    ChromaKeyInspector(item, en, typeColor)
                                                     StudioCompactSlider(if (en) "Corner radius" else "Sudut membulat", item.cornerRadius, 0f, 48f, "dp", UiText, Muted, typeColor) { item.cornerRadius = it }
                                                     StudioCompactSlider(if (en) "Border width" else "Ketebalan border", item.borderWidth, 0f, 12f, "dp", UiText, Muted, typeColor) { item.borderWidth = it }
                                                     if (item.borderWidth > 0f) {
@@ -6063,6 +6116,7 @@ private fun Editor(
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
                                                     StudioCompactSwitchRow(if (en) "Transparent background" else "Latar transparan", if (en) "Best for alert widgets." else "Direkomendasikan untuk alert overlay.", item.webTransparentBackground, UiText, Muted, typeColor) { item.webTransparentBackground = it }
+                                                    ChromaKeyInspector(item, en, typeColor)
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         OutlinedButton(onClick = { if (valid) { checkpoint(); item.browserReloadToken++ } }, enabled = valid, modifier = Modifier.weight(1f)) {
                                                             Icon(Icons.Default.Refresh, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text(if (en) "Reload" else "Muat ulang", fontSize = 10.sp)
@@ -6097,6 +6151,7 @@ private fun Editor(
                                                         }
                                                     }
                                                     Text(if (en) "Rendered via CameraX on LIVE output." else "Dirender lewat CameraX saat siaran LIVE berlangsung.", color = Muted, fontSize = 9.sp)
+                                                    ChromaKeyInspector(item, en, typeColor)
                                                 }
                                             }
                                             isCaptureLayer -> {

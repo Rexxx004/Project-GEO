@@ -5,6 +5,10 @@ import android.graphics.ImageDecoder
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Color
+import android.view.View
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -12,6 +16,52 @@ import android.util.Log
 import android.widget.ImageView
 import java.io.IOException
 import kotlin.math.roundToInt
+
+
+private const val CHROMA_KEY_SHADER = """
+    uniform shader content;
+    uniform float4 keyColor;
+    uniform float threshold;
+    uniform float softness;
+    half4 main(float2 coord) {
+        half4 pixel = content.eval(coord);
+        float distanceToKey = distance(pixel.rgb, keyColor.rgb);
+        float alpha = smoothstep(threshold, threshold + max(softness, 0.001), distanceToKey);
+        return half4(pixel.rgb, pixel.a * alpha);
+    }
+"""
+
+@Suppress("NewApi")
+internal fun applyChromaKeyEffect(
+    view: View,
+    enabled: Boolean,
+    colorHex: String,
+    threshold: Float,
+    softness: Float
+) {
+    if (Build.VERSION.SDK_INT < 33) return
+    if (!enabled) {
+        view.setRenderEffect(null)
+        return
+    }
+    val key = runCatching { Color.parseColor(colorHex) }.getOrDefault(Color.GREEN)
+    runCatching {
+        val shader = RuntimeShader(CHROMA_KEY_SHADER)
+        shader.setFloatUniform(
+            "keyColor",
+            Color.red(key) / 255f,
+            Color.green(key) / 255f,
+            Color.blue(key) / 255f,
+            1f
+        )
+        shader.setFloatUniform("threshold", threshold.coerceIn(0.02f, 0.9f))
+        shader.setFloatUniform("softness", softness.coerceIn(0.01f, 0.5f))
+        view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+    }.onFailure {
+        view.setRenderEffect(null)
+        Log.w(TAG, "Unable to apply Chroma Key effect", it)
+    }
+}
 
 internal class OverlayImageView(context: Context) : ImageView(context) {
     private var loadedUri: Uri? = null
