@@ -7,8 +7,7 @@ services:
     environment:
       PORT: "8787"
       GEOZEN_LISTENER_CONTROL_URL: http://tiktok-live-listener:8788
-      GEOZEN_EULER_MAX_CONCURRENT_LISTENERS: ${GEOZEN_EULER_MAX_CONCURRENT_LISTENERS:-1}
-      EULER_API_KEY: ""
+      GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS: ${GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS:-1}
     ports:
       - "127.0.0.1:8787:8787"
     healthcheck:
@@ -25,13 +24,14 @@ services:
 
   tiktok-live-listener:
     build:
-      context: ./tiktok-live-listener
+      context: ..
+      dockerfile: backend/tiktok-live-listener-node/Dockerfile
     env_file:
       - ./song-request/.env
     environment:
       GEOZEN_LIVE_RELAY_URL: http://song-request:8787
       GEOZEN_LISTENER_CONTROL_PORT: "8788"
-      GEOZEN_EULER_MAX_CONCURRENT_LISTENERS: ${GEOZEN_EULER_MAX_CONCURRENT_LISTENERS:-1}
+      GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS: ${GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS:-1}
     depends_on:
       song-request:
         condition: service_healthy

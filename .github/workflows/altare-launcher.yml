@@ -34,13 +34,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: maven
-
       - name: Validate launcher syntax
         run: bash -n backend/altare-start.sh
 
@@ -57,6 +50,5 @@ jobs:
           node --check backend/tiktok-live-listener-node/src/relay-queue.js
           node --test backend/tiktok-live-listener-node/test/*.test.js
 
-      - name: Build Java listener
-        working-directory: backend/tiktok-live-listener
-        run: mvn -B -ntp package
+      - name: Build self-hosted TikTok listener container
+        run: docker build --pull -f backend/tiktok-live-listener-node/Dockerfile -t geozen-tiktok-live-listener:ci .

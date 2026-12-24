@@ -43,6 +43,16 @@ From the repository root:
 bash backend/altare-start.sh
 ```
 
+## Docker Compose
+
+Docker Compose now uses the same self-hosted Node listener, not the legacy Java/Euler container. From the repository root:
+
+```sh
+docker compose --env-file backend/song-request/.env -f backend/docker-compose.yml up -d --build
+```
+
+The Node listener image builds the pinned `ttl-live` signer during the Docker build. Compose connects the listener to the Song Request service over the private Docker network and keeps both control ports private except the Song Request service bound to localhost for an HTTPS reverse proxy.
+
 The signer package must already be prepared at:
 
 ```
