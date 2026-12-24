@@ -34,8 +34,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validate launcher syntax
-        run: bash -n backend/altare-start.sh
+      - name: Validate launcher and Compose configuration
+        run: |
+          bash -n backend/altare-start.sh
+          docker compose --env-file backend/song-request/.env.example -f backend/docker-compose.yml config --quiet
 
       - name: Validate Node service
         working-directory: backend/song-request
@@ -43,6 +45,9 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
           npm run check
           npm test
+
+      - name: Build Song Request container
+        run: docker build --pull -f backend/song-request/Dockerfile -t geozen-song-request:ci backend/song-request
 
       - name: Validate self-hosted Node listener
         run: |
