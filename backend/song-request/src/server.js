@@ -94,6 +94,7 @@ function stateFor(openId) {
   if (!state) {
     state = { queue: [], current: null, listenerState: "stopped", lastError: "",
       liveEvents: [], viewerCount: null, likeTotal: null, likerTotals: new Map(), username: "", liveSessionStartedAt: 0,
+      nativeEventIds: new Set(), nativeEventIdOrder: [],
       songSettings: { enabled: true, maxQueue: 20, cooldownSeconds: 10, rejectDuplicates: true },
       requestCooldowns: new Map() };
     accountStates.set(key, state);
@@ -600,6 +601,10 @@ app.post("/internal/native-event", async (req, res) => {
   const type = String(body.type || "");
   const allowed = new Set(["comment", "gift", "gift_combo", "follow", "share", "join", "like", "viewer", "question", "subscribe", "emote"]);
   if (!allowed.has(type)) return res.status(400).json({ error: "unsupported_event" });
+  const eventId = String(body.eventId || "");
+  if (eventId && !/^[A-Za-z0-9_-]{8,128}$/.test(eventId)) return res.status(400).json({ error: "invalid_event_id" });
+  const accountState = stateFor(openId);
+  if (eventId && accountState.nativeEventIds.has(eventId)) return res.json({ ok: true, duplicate: true });
   const data = {
     username: String(body.username || "unknown").slice(0, 80),
     nickname: String(body.nickname || body.username || "Penonton").slice(0, 120),
@@ -613,7 +618,16 @@ app.post("/internal/native-event", async (req, res) => {
       ? Math.max(0, Math.min(100000000, Number(body.viewerCount))) : null,
     hostUsername
   };
-  const state = stateFor(openId); state.listenerState = "connected"; state.lastError = "";
+  if (eventId) {
+    accountState.nativeEventIds.add(eventId);
+    accountState.nativeEventIdOrder.push(eventId);
+    if (accountState.nativeEventIdOrder.length > 2048) {
+      const expiredId = accountState.nativeEventIdOrder.shift();
+      accountState.nativeEventIds.delete(expiredId);
+    }
+  }
+  accountState.listenerState = "connected";
+  accountState.lastError = "";
   publishLiveEvent(openId, type, data);
   if (type === "comment") await processNativeComment(openId, { ...data, user: {
     displayId: data.username, uniqueId: data.username, nickname: data.nickname,

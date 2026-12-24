@@ -69,6 +69,7 @@ function forward(session, type, event, extra = {}) {
   const user = userFields(event?.user);
   const body = {
     type,
+    eventId: crypto.randomUUID(),
     openId: session.openId,
     hostUsername: session.username,
     username: user.username,
