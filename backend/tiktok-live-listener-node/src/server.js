@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import http from "node:http";
 import crypto from "node:crypto";
+import { RelayEventQueue } from "./relay-queue.js";
 import { TikTokLive, classifySocialAction } from "../../../vendor/tiktok-signer/packages/tiktok-live/dist/index.js";
 
 const PORT = Number(process.env.GEOZEN_LISTENER_CONTROL_PORT || 8788);
@@ -81,10 +82,11 @@ function forward(session, type, event, extra = {}) {
     viewerCount: null,
     ...extra
   };
-  void relay("/internal/native-event", body).catch(error => {
-    session.lastRelayError = error.message || "relay_failed";
-    process.stderr.write("[ttl-live] event relay failed: " + error.message + "\n");
-  });
+  if (!session.relayQueue.enqueue(body)) {
+    session.relayQueueRejected += 1;
+    session.lastRelayError = "relay_queue_full";
+    process.stderr.write("[ttl-live] event relay queue full; event rejected.\\n");
+  }
 }
 
 function attachEvents(session, client) {
@@ -171,6 +173,10 @@ const server = http.createServer(async (req, res) => {
         lastUnknownMethod: session.lastUnknownMethod || null,
         unknownEventCount: session.unknownEventCount || 0,
         eventCounts: session.eventCounts,
+        relayQueue: session.relayQueue.metrics(),
+        relayQueueRejected: session.relayQueueRejected,
+        relayedEventCount: session.relayedEventCount,
+        relayFailureCount: session.relayFailureCount,
         lastRelayError: session.lastRelayError || null,
         lastConnectError: session.lastConnectError || null
       }))
@@ -226,8 +232,21 @@ const server = http.createServer(async (req, res) => {
     connectedAt: null, lastEventAt: null, lastWireEventAt: null,
     lastEventType: null, lastWireEventMethod: null, lastUnknownMethod: null,
     unknownEventCount: 0, eventCounts: Object.create(null), lastRelayError: null, lastConnectError: null,
+    relayQueueRejected: 0, relayedEventCount: 0, relayFailureCount: 0,
     stopping: false, client: null
   };
+  session.relayQueue = new RelayEventQueue({
+    maxPending: 512,
+    attempts: 3,
+    retryDelayMs: 300,
+    deliver: body => relay("/internal/native-event", body),
+    onDelivered: () => { session.relayedEventCount += 1; session.lastRelayError = null; },
+    onFailure: error => {
+      session.relayFailureCount += 1;
+      session.lastRelayError = String(error?.message || "relay_failed").slice(0, 500);
+      process.stderr.write("[ttl-live] event relay failed after retries: " + session.lastRelayError + "\\n");
+    }
+  });
   const client = new TikTokLive("@" + username, {
     signingProduct: "frontier",
     fetchGifts: true,

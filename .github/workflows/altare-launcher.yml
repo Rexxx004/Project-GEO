@@ -32,7 +32,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -51,8 +51,11 @@ jobs:
           npm run check
           npm test
 
-      - name: Validate self-hosted Node listener syntax
-        run: node --check backend/tiktok-live-listener-node/src/server.js
+      - name: Validate self-hosted Node listener
+        run: |
+          node --check backend/tiktok-live-listener-node/src/server.js
+          node --check backend/tiktok-live-listener-node/src/relay-queue.js
+          node --test backend/tiktok-live-listener-node/test/*.test.js
 
       - name: Build Java listener
         working-directory: backend/tiktok-live-listener
