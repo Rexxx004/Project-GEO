@@ -4966,7 +4966,7 @@ private fun Editor(
                         val visualX = layer.x.coerceIn(0f, (1f - visualWidth).coerceAtLeast(0f))
                         val visualY = layer.y.coerceIn(0f, (1f - visualHeight).coerceAtLeast(0f))
                         val layerShape = when {
-                            layer.type == "Image / Logo" || layer.type == "Shape / Panel" -> RoundedCornerShape(layer.cornerRadius.coerceIn(0f, 64f).dp)
+                            layer.type == "Image / Logo" || layer.type == "Shape / Panel" -> RoundedCornerShape((layer.cornerRadius.coerceIn(0f, 64f) * visualScale).dp)
                             else -> RoundedCornerShape(5.dp)
                         }
                         Surface(
@@ -5050,7 +5050,7 @@ private fun Editor(
                                 .graphicsLayer { rotationZ = layer.rotation; alpha = layer.opacity }
                                 .then(if (!isCanvasBase && selected == layer.id) Modifier.border(1.dp, Accent, layerShape) else Modifier)
                                 .then(if (layer.type in listOf("Image / Logo", "Shape / Panel") && layer.borderWidth > 0f) Modifier.border(
-                                    layer.borderWidth.coerceIn(0f, 12f).dp,
+                                    (layer.borderWidth.coerceIn(0f, 12f) * visualScale).dp,
                                     runCatching { Color(android.graphics.Color.parseColor(layer.borderColor)) }.getOrDefault(Accent),
                                     layerShape
                                 ) else Modifier)
@@ -5111,18 +5111,18 @@ private fun Editor(
                                     layer.detail.lineSequence().map { it.trim() }.filter { it.isNotBlank() }
                                         .joinToString(layer.marqueeSeparator.ifBlank { " • " })
                                         .ifBlank { "LIVE • RUNNING TEXT" },
-                                    layer.textSize, layer.textColor, layer.scrollSpeed, layer.scrollDirection,
+                                    layer.textSize * visualScale, layer.textColor, layer.scrollSpeed, layer.scrollDirection,
                                     layer.textBold, layer.fontFamily, layer.textOutline, layer.textShadow
                                 )
                                 "Text" -> BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
                                     val content = layer.detail.ifBlank { "Your text" }
-                                    val configuredSize = layer.textSize.coerceIn(8f, 96f)
+                                    val configuredSize = (layer.textSize * visualScale).coerceIn(8f, 96f)
                                     val previewShadow = when {
                                         layer.textOutline -> androidx.compose.ui.graphics.Shadow(
-                                            Color.Black, androidx.compose.ui.geometry.Offset.Zero, with(LocalDensity.current) { 1.dp.toPx() }
+                                            Color.Black, androidx.compose.ui.geometry.Offset.Zero, with(LocalDensity.current) { (1f * visualScale).dp.toPx() }
                                         )
                                         layer.textShadow -> androidx.compose.ui.graphics.Shadow(
-                                            Color.Black, androidx.compose.ui.geometry.Offset(1f, 1f), with(LocalDensity.current) { 3.dp.toPx() }
+                                            Color.Black, androidx.compose.ui.geometry.Offset(1f, 1f), with(LocalDensity.current) { (3f * visualScale).dp.toPx() }
                                         )
                                         else -> null
                                     }
@@ -5134,12 +5134,12 @@ private fun Editor(
                                         fontWeight = if (layer.textBold) FontWeight.Bold else FontWeight.Normal,
                                         fontFamily = when (layer.fontFamily) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
                                         textAlign = when (layer.textAlignment) { "Tengah" -> androidx.compose.ui.text.style.TextAlign.Center; "Kanan" -> androidx.compose.ui.text.style.TextAlign.End; else -> androidx.compose.ui.text.style.TextAlign.Start },
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = (7f * visualScale).dp, vertical = (5f * visualScale).dp),
                                         maxLines = (maxHeight.value / (configuredSize * 1.25f)).toInt().coerceIn(1, 8),
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
-                                "LIVE Alert" -> LiveAlertPreview(layer, testEvent)
+                                "LIVE Alert" -> LiveAlertPreview(layer, testEvent, visualScale)
                                 "Music Widget", "Song Request" -> BoxWithConstraints(Modifier.fillMaxSize()) {
                                     GeozenMusicWidgetPreview(
                                     title = liveMusicTitle.ifBlank { layer.detail },
@@ -6480,7 +6480,8 @@ private fun SourcePlaceholder(title: String, description: String) {
 }
 
 @Composable
-private fun LiveAlertPreview(layer: Layer, testEvent: String) {
+private fun LiveAlertPreview(layer: Layer, testEvent: String, scale: Float = 1f) {
+    val uiScale = scale.coerceIn(0.1f, 4f)
     val enabledEvents = listOf(
         layer.eventGift, layer.eventFollow, layer.eventLike, layer.eventShare, layer.eventComment, layer.eventJoin,
         layer.eventGiftCombo, layer.eventSubscribe, layer.eventQuestion, layer.eventEmote, layer.eventGoal, layer.eventFanClub, layer.eventBattle
@@ -6534,10 +6535,10 @@ private fun LiveAlertPreview(layer: Layer, testEvent: String) {
             .replace("{goal}", "Target LIVE")
     }
     Surface(color = Color.Transparent, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.Center) {
-            Text("LIVE ALERT • SIMULASI", color = Accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-            Text(previewMessage, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 3)
-            Text("$enabledEvents jenis event dipilih • bukan event TikTok asli", color = Muted, fontSize = 7.sp)
+        Column(Modifier.padding((7f * uiScale).dp), verticalArrangement = Arrangement.Center) {
+            Text("LIVE ALERT • SIMULASI", color = Accent, fontSize = (7f * uiScale).coerceIn(5f, 12f).sp, fontWeight = FontWeight.Bold)
+            Text(previewMessage, color = Color.White, fontSize = (10f * uiScale).coerceIn(6f, 16f).sp, fontWeight = FontWeight.Bold, maxLines = 3)
+            Text("$enabledEvents jenis event dipilih • bukan event TikTok asli", color = Muted, fontSize = (7f * uiScale).coerceIn(5f, 12f).sp)
         }
     }
 }
@@ -6635,34 +6636,36 @@ private fun RunningTextPreview(
         val travelPx = if (vertical) viewportHeightPx + estimatedTextHeightPx else viewportWidthPx + estimatedTextWidthPx
         val duration = (travelPx / (speed.coerceIn(1f, 100f) * density).coerceAtLeast(1f) * 1000f)
             .toInt().coerceIn(1800, 60000)
-        val transition = rememberInfiniteTransition(label = "runningTextPreview")
-        val progress by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
-            label = "runningText"
-        )
-        Text(
-            text = text,
-            color = color,
-            fontSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f)).sp,
-            maxLines = 1,
-            softWrap = false,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-            style = androidx.compose.ui.text.TextStyle(shadow = previewShadow),
-            fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
-            modifier = Modifier.wrapContentWidth(unbounded = true).wrapContentHeight().graphicsLayer {
-                when {
-                    direction.equals("Diam", true) -> { translationX = 0f; translationY = 0f }
-                    direction.equals("Kanan ke kiri", true) -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
-                    direction.equals("Kiri ke kanan", true) -> translationX = -size.width + (viewportWidthPx + size.width) * progress
-                    direction.equals("Atas ke bawah", true) -> translationY = -size.height + (viewportHeightPx + size.height) * progress
-                    direction.equals("Bawah ke atas", true) -> translationY = viewportHeightPx - (viewportHeightPx + size.height) * progress
-                    else -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
+        androidx.compose.runtime.key(duration) {
+            val transition = rememberInfiniteTransition(label = "runningTextPreview")
+            val progress by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(durationMillis = duration, easing = LinearEasing)),
+                label = "runningText"
+            )
+            Text(
+                text = text,
+                color = color,
+                fontSize = minOf(textSize.coerceIn(8f, 96f), (maxHeight.value * .68f).coerceAtLeast(8f)).sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                style = androidx.compose.ui.text.TextStyle(shadow = previewShadow),
+                fontFamily = when (font) { "Serif" -> androidx.compose.ui.text.font.FontFamily.Serif; "Monospace" -> androidx.compose.ui.text.font.FontFamily.Monospace; "Sans Serif" -> androidx.compose.ui.text.font.FontFamily.SansSerif; else -> androidx.compose.ui.text.font.FontFamily.Default },
+                modifier = Modifier.wrapContentWidth(unbounded = true).wrapContentHeight().graphicsLayer {
+                    when {
+                        direction.equals("Diam", true) -> { translationX = 0f; translationY = 0f }
+                        direction.equals("Kanan ke kiri", true) -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
+                        direction.equals("Kiri ke kanan", true) -> translationX = -size.width + (viewportWidthPx + size.width) * progress
+                        direction.equals("Atas ke bawah", true) -> translationY = -size.height + (viewportHeightPx + size.height) * progress
+                        direction.equals("Bawah ke atas", true) -> translationY = viewportHeightPx - (viewportHeightPx + size.height) * progress
+                        else -> translationX = viewportWidthPx - (viewportWidthPx + size.width) * progress
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 

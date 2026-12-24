@@ -389,8 +389,9 @@ internal class OverlayCanvasRenderer(
             val baseSize = layer.optDouble("textSize", 18.0).toFloat().coerceIn(8f, 96f)
             val layerScale = layer.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f)
             val layerHeightPx = outputHeight * layer.optDouble("height", 0.12).toFloat().coerceIn(0.01f, 1f) * layerScale
-            val resolvedMaxLines = (layerHeightPx / (canvasTextSize(baseSize) * 1.25f)).toInt().coerceIn(1, 8)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(baseSize))
+            val scaledTextSize = baseSize * layerScale
+            val resolvedMaxLines = (layerHeightPx / (canvasTextSize(scaledTextSize) * 1.25f)).toInt().coerceIn(1, 8)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, canvasTextSize(scaledTextSize))
             setTextColor(parseColor(layer.optString("textColor", "#FFFFFF"), Color.WHITE))
             includeFontPadding = false
             val bold = layer.optBoolean("textBold", false)
@@ -408,7 +409,7 @@ internal class OverlayCanvasRenderer(
             }
             maxLines = if (marquee) 1 else layer.optInt("maxLines", resolvedMaxLines).coerceIn(1, 8)
             ellipsize = if (marquee) android.text.TextUtils.TruncateAt.MARQUEE else android.text.TextUtils.TruncateAt.END
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setPadding(dp(7f * layerScale), dp(5f * layerScale), dp(7f * layerScale), dp(5f * layerScale))
             if (marquee) {
                 isSingleLine = true
                 marqueeRepeatLimit = -1
@@ -420,9 +421,9 @@ internal class OverlayCanvasRenderer(
                 // text-size control appear ineffective for long strings.
             }
             if (layer.optBoolean("textOutline", false)) {
-                setShadowLayer(dp(1).toFloat(), 0f, 0f, Color.BLACK)
+                setShadowLayer(dp(1f * layerScale).toFloat(), 0f, 0f, Color.BLACK)
             } else if (layer.optBoolean("textShadow", false)) {
-                setShadowLayer(dp(3).toFloat(), 1f, 1f, Color.BLACK)
+                setShadowLayer(dp(3f * layerScale).toFloat(), dp(1f * layerScale).toFloat(), dp(1f * layerScale).toFloat(), Color.BLACK)
             }
             applyLayerBackground(layer, this)
         }
