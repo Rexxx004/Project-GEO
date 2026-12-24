@@ -3,6 +3,7 @@ import express from "express";
 import http from "node:http";
 import { Server } from "socket.io";
 import crypto from "node:crypto";
+import { RelayEventQueue } from "./relay-queue.js";
 
 const PORT = Number(process.env.GEOZEN_NODE_PORT || process.env.ALLOCATION_PORT || process.env.PORT || process.env.SERVER_PORT || 8787);
 const HOST_TOKEN = process.env.GEOZEN_SONG_REQUEST_TOKEN || "";
@@ -182,22 +183,29 @@ function dispatchWebhooks(openId, event) {
 const CLOUDFLARE_RELAY_URL = String(process.env.GEOZEN_CLOUDFLARE_RELAY_URL || "").replace(/\/+$/, "");
 const CLOUDFLARE_RELAY_SECRET = String(process.env.GEOZEN_CLOUDFLARE_RELAY_SECRET || "");
 const LISTENER_CONTROL_URL = String(process.env.GEOZEN_LISTENER_CONTROL_URL || "").replace(/\/+$/, "");
+async function publishCloudflareRelay(packet) {
+  const response = await fetch(CLOUDFLARE_RELAY_URL + "/v1/internal/live/event", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + CLOUDFLARE_RELAY_SECRET },
+    body: JSON.stringify(packet),
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!response.ok) throw new Error("Cloudflare relay returned HTTP " + response.status);
+}
+const cloudflareRelayQueue = new RelayEventQueue({
+  maxPending: 1024,
+  attempts: 3,
+  retryDelayMs: 350,
+  deliver: publishCloudflareRelay,
+  onFailure: error => process.stderr.write("Cloudflare relay bridge failed after retries: " + (error?.message || "network error") + "\\n")
+});
 function emitAccount(openId, event, data) {
   io.to(accountRoom(openId)).emit(event, data);
-  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) {
-    void publishCloudflareRelay(openId, event, data);
-  }
-}
-async function publishCloudflareRelay(openId, event, data) {
-  if (!CLOUDFLARE_RELAY_URL || CLOUDFLARE_RELAY_SECRET.length < 32 || !openId) return;
-  try {
-    await fetch(CLOUDFLARE_RELAY_URL + "/v1/internal/live/event", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer " + CLOUDFLARE_RELAY_SECRET },
-      body: JSON.stringify({ openId, event, data }), signal: AbortSignal.timeout(5000)
-    });
-  } catch (error) {
-    process.stderr.write("Cloudflare relay bridge failed: " + (error?.message || "network error") + "\n");
+  if (["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event) &&
+      CLOUDFLARE_RELAY_URL && CLOUDFLARE_RELAY_SECRET.length >= 32 && openId) {
+    if (!cloudflareRelayQueue.enqueue({ openId, event, data, relayId: crypto.randomUUID() })) {
+      process.stderr.write("Cloudflare relay queue full; packet rejected for account " + openId + "\\n");
+    }
   }
 }
 function publishLiveEvent(openId, type, data = {}) {
@@ -286,7 +294,8 @@ async function searchTrack(query, requester) {
 app.get("/health", (_req, res) => res.json({
   ok: true, listenerEngine: "ttl-live self-hosted signer", activeListeners: activeListeners.size,
   listenerCapacity: Number(process.env.GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS || 1),
-  relayConfigured: Boolean(CLOUDFLARE_RELAY_URL && CLOUDFLARE_RELAY_SECRET.length >= 32)
+  relayConfigured: Boolean(CLOUDFLARE_RELAY_URL && CLOUDFLARE_RELAY_SECRET.length >= 32),
+  cloudflareRelayQueue: cloudflareRelayQueue.metrics()
 }));
 app.post("/api/session/attach", async (req, res) => {
   let session;

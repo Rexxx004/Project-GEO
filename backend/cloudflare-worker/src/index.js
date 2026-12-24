@@ -492,9 +492,15 @@ export default {
       if (!token || mismatch !== 0) return json({ error: "unauthorized" }, 401);
       let body; try { body = await readBody(request); } catch { return json({ error: "invalid_body" }, 400); }
       const openId = String(body.openId || ""); const event = String(body.event || "");
-      if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId) || !["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) return json({ error: "invalid_relay_packet" }, 400);
+      const relayId = String(body.relayId || "");
+      if (!/^[A-Za-z0-9_-]{4,128}$/.test(openId) ||
+          !["live_event", "live_stats", "queue_update", "song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event) ||
+          (relayId && !/^[A-Za-z0-9_-]{8,128}$/.test(relayId))) return json({ error: "invalid_relay_packet" }, 400);
       const id = env.LIVE_ROOMS.idFromName(openId);
-      const result = await env.LIVE_ROOMS.get(id).fetch("https://geozen.internal/ingest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ openId, event, data: body.data ?? {} }) });
+      const result = await env.LIVE_ROOMS.get(id).fetch("https://geozen.internal/ingest", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ openId, event, data: body.data ?? {}, relayId })
+      });
       if (!result.ok) return json({ error: "relay_ingest_failed" }, 502);
       return json({ ok: true });
     }
@@ -601,7 +607,7 @@ export default {
  */
 export class GeozenLiveRoom {
   constructor(state, env) { this.state = state; this.env = env; }
-  emptySnapshot() { return { current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] }, listener: { state: "not_connected", username: null, error: null } }; }
+  emptySnapshot() { return { current: null, queue: [], events: [], recentRelayIds: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] }, listener: { state: "not_connected", username: null, error: null } }; }
   async fetch(request) {
     if (request.method === "POST") { let packet; try { packet = await request.json(); } catch { return new Response("invalid_json", { status: 400 }); } await this.applyPacket(packet, true); return new Response(null, { status: 204 }); }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
@@ -626,12 +632,23 @@ export class GeozenLiveRoom {
   async applyPacket(packet, fromServer = false) {
     const event = String(packet?.event || ""); const data = packet?.data ?? {};
     const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
+    if (!Array.isArray(snapshot.recentRelayIds)) snapshot.recentRelayIds = [];
     if (fromServer && packet?.openId) snapshot.openId = String(packet.openId);
+    const relayId = fromServer ? String(packet?.relayId || "") : "";
+    if (relayId && snapshot.recentRelayIds.includes(relayId)) return;
     if (event === "host_skip") snapshot.current = snapshot.queue.shift() || null;
     else if (event === "host_clear") { snapshot.current = null; snapshot.queue = []; }
     else if (event === "host_delete") snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
     else if (event === "queue_update") { if (!data || typeof data !== "object" || !Array.isArray(data.queue)) return; snapshot.current = data.current ?? null; snapshot.queue = data.queue.slice(0, 20); if (fromServer && data.listener) snapshot.listener = data.listener; }
-    else if (event === "live_event") { snapshot.events.unshift(data); snapshot.events = snapshot.events.slice(0, 100); if (data.type === "viewer" && data.viewerCount != null) snapshot.stats.viewerCount = data.viewerCount; if (data.type === "like" && data.likeTotal != null) snapshot.stats.likeTotal = data.likeTotal; this.broadcast({ event: "live_event", data }); this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) }); }
+    else if (event === "live_event") {
+      if (data?.id && snapshot.events.some(item => item?.id === data.id)) return;
+      snapshot.events.unshift(data);
+      snapshot.events = snapshot.events.slice(0, 100);
+      if (data.type === "viewer" && data.viewerCount != null) snapshot.stats.viewerCount = data.viewerCount;
+      if (data.type === "like" && data.likeTotal != null) snapshot.stats.likeTotal = data.likeTotal;
+      this.broadcast({ event: "live_event", data });
+      this.broadcast({ event: "live_history", data: snapshot.events.slice(0, 20) });
+    }
     else if (event === "live_stats") {
       snapshot.stats = data && typeof data === "object" ? data : snapshot.stats;
       if (data?.sessionReset === true) {
@@ -639,9 +656,22 @@ export class GeozenLiveRoom {
         this.broadcast({ event: "live_history", data: [] });
       }
     }
-    else if (["song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) { this.broadcast({ event, data }); return; }
+    else if (["song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) {
+      if (relayId) {
+        snapshot.recentRelayIds.push(relayId);
+        if (snapshot.recentRelayIds.length > 1024) snapshot.recentRelayIds.shift();
+        await this.state.storage.put("snapshot", snapshot);
+      }
+      this.broadcast({ event, data });
+      return;
+    }
     else return;
-    await this.state.storage.put("snapshot", snapshot); this.broadcast({ event: "queue_update", data: snapshot });
+    if (relayId) {
+      snapshot.recentRelayIds.push(relayId);
+      if (snapshot.recentRelayIds.length > 1024) snapshot.recentRelayIds.shift();
+    }
+    await this.state.storage.put("snapshot", snapshot);
+    this.broadcast({ event: "queue_update", data: snapshot });
     if (["host_skip", "host_clear", "host_delete"].includes(event)) await this.forwardHostCommand(snapshot.openId, event, data);
     if (event === "live_stats") this.broadcast({ event, data: snapshot.stats });
   }
