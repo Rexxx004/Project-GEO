@@ -171,7 +171,9 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
       packet.path === "/v1/internal/live/event" && packet.body.event === "live_event" &&
       packet.body.openId === "open-id-one" && packet.body.data.text === "idempotent event");
     assert.equal(idempotentPackets.length, 1, "retried listener events must not be broadcast twice");
-    const eventPackets = relayPackets.filter(packet => packet.path === "/v1/internal/live/event" && packet.body.event === "live_event");
+    const eventPackets = relayPackets.filter(packet =>
+      packet.path === "/v1/internal/live/event" && packet.body.event === "live_event" &&
+      ["hello one", "hello two"].includes(packet.body.data.text));
     assert.deepEqual(eventPackets.map(packet => packet.body.openId).sort(), ["open-id-one", "open-id-two"]);
     assert.ok(eventPackets.every(packet => packet.authorization === `Bearer ${relaySecret}`));
     assert.equal(eventPackets.find(packet => packet.body.openId === "open-id-one").body.data.text, "hello one");
