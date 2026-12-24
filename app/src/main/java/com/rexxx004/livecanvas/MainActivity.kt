@@ -2682,6 +2682,7 @@ private fun GeoApp(
                         canvasHeight = outputPreset.height,
                         editorPresetName = presets.getOrNull(activePresetIndex)?.name.orEmpty(),
                         outputPresetName = outputPreset.name,
+                        isEditorPresetOutput = activePresetIndex == outputPresetIndex,
                         onCanvasSizeChange = { width, height ->
                             outputPreset.width = width
                             outputPreset.height = height
@@ -3405,6 +3406,7 @@ private fun OutputSettingsPanel(
     canvasHeight: Int,
     editorPresetName: String,
     outputPresetName: String,
+    isEditorPresetOutput: Boolean,
     onCanvasSizeChange: (Int, Int) -> Unit,
     captureReady: Boolean,
     outputResolution: String,
@@ -3454,7 +3456,7 @@ private fun OutputSettingsPanel(
             else "Atur tujuan siaran, canvas, audio, dan LIVE Monitor mengambang di satu tempat.",
             color = Muted, fontSize = 11.sp
         )
-        if (!editorPresetName.equals(outputPresetName, ignoreCase = true)) {
+        if (!isEditorPresetOutput) {
             Surface(
                 color = Color(0xFFFFC16B).copy(alpha = 0.12f),
                 shape = RoundedCornerShape(10.dp),
