@@ -214,14 +214,28 @@ class LiveBroadcastService : Service(), ConnectChecker {
             }
             if (key != null) {
                 prefs.edit().putFloat(key, level).apply()
+                val source = stream?.audioSource
+                val mixSource = source as? MixAudioSource
+                var applied = false
                 when (target) {
-                    "microphone" -> (stream?.audioSource as? MixAudioSource)?.microphoneVolume = level
-                    "game" -> (stream?.audioSource as? MixAudioSource)?.internalVolume = level
+                    "microphone" -> if (mixSource != null) {
+                        mixSource.microphoneVolume = level
+                        applied = true
+                    }
+                    "game" -> if (mixSource != null) {
+                        mixSource.internalVolume = level
+                        applied = true
+                    }
                     "music" -> {
                         GeozenMusicPcmBus.setLiveGain(level)
                         GeozenMusicPcmBus.setLiveMuted(level <= 0f)
+                        applied = true
                     }
                 }
+                Log.i(
+                    "GEOZEN_AUDIO_MIXER",
+                    "target=$target level=$level source=${source?.javaClass?.simpleName ?: "none"} applied=$applied"
+                )
             }
             return START_STICKY
         }
