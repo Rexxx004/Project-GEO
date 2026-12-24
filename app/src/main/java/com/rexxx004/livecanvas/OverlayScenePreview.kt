@@ -316,6 +316,7 @@ fun GeozenScenePreview(
                                 factory = { ctx ->
                                     OverlayImageView(ctx).apply {
                                         load(Uri.parse(layer.detail))
+                                        applyChromaKeyEffect(this, layer.chromaKeyEnabled, layer.chromaKeyColor, layer.chromaKeyThreshold, layer.chromaKeySoftness)
                                         scaleType = when (layer.imageFit) {
                                             "Fill", "Crop" -> ImageView.ScaleType.CENTER_CROP
                                             else -> ImageView.ScaleType.FIT_CENTER
@@ -324,6 +325,7 @@ fun GeozenScenePreview(
                                 },
                                 update = { view ->
                                     view.load(Uri.parse(layer.detail))
+                                    applyChromaKeyEffect(view, layer.chromaKeyEnabled, layer.chromaKeyColor, layer.chromaKeyThreshold, layer.chromaKeySoftness)
                                     view.scaleType = when (layer.imageFit) {
                                         "Fill", "Crop" -> ImageView.ScaleType.CENTER_CROP
                                         else -> ImageView.ScaleType.FIT_CENTER

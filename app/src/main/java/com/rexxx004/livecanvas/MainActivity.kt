@@ -1668,7 +1668,7 @@ private fun GeoApp(
     var audioMixerExpanded by remember { mutableStateOf(false) }
     val songQueue = remember { mutableStateListOf<SongRequest>() }
     var songNowPlaying by remember { mutableStateOf<SongRequest?>(null) }
-    var songCommandInput by remember { mutableStateOf("!play About You - The 1975") }
+    var songCommandInput by remember { mutableStateOf(if (selectedLanguage == "en") "!play song title" else "!play judul lagu") }
     var songCommandResult by remember { mutableStateOf("Mode demo: komentar LIVE belum terhubung.") }
     var songRole by remember { mutableStateOf("Host") }
     var songPlaying by remember { mutableStateOf(false) }
@@ -4199,6 +4199,11 @@ private fun SongRequestScreen(
             Column(Modifier.weight(1f)) {
                 Text("Song Request", color = UiText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(if (en) "Music playback, queue controls, and viewer chat commands." else "Kontrol musik, antrean, dan command penonton.", color = Muted, fontSize = 9.sp)
+                Text(
+                    if (en) "Catalog: Audius. Full playback is limited to streamable tracks available in this catalog."
+                    else "Katalog: Audius. Pemutaran penuh terbatas pada lagu yang tersedia dan bisa di-stream dari katalog ini.",
+                    color = Muted, fontSize = 8.sp
+                )
             }
         }
 
