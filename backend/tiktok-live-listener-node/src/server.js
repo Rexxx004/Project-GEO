@@ -160,6 +160,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, {
       ok: true, engine: "ttl-live / self-hosted QuickJS WebAssembly signer",
       configured: true, connections: ACTIVE.size, capacity: MAX_ACTIVE,
+      capabilities: { receiveLiveEvents: true, sendHostChat: false },
       sessions: [...ACTIVE.values()].map(session => ({
         username: session.username, state: session.state,
         connectedAt: session.connectedAt || null,
@@ -192,7 +193,8 @@ const server = http.createServer(async (req, res) => {
   if (path === "/internal/send-chat") {
     return json(res, 501, {
       error: "host_chat_publishing_not_implemented",
-      message: "ttl-live replaces inbound LIVE signing/events only; outbound host chat uses a separate integration."
+      detail: "The self-hosted ttl-live client receives public LIVE events only. Sending host chat requires a separate authenticated TikTok web session and a signed chat publisher.",
+      requiresAuthenticatedTikTokSession: true
     });
   }
 

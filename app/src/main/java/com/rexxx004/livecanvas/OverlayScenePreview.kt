@@ -113,7 +113,7 @@ fun GeozenScenePreview(
         val cw = maxWidth
         val ch = maxHeight
         // Scale factor comparing this preview box to a reference ~360dp phone canvas width
-        val canvasRefScale = (cw.value / 360f).coerceIn(0.16f, 2.2f)
+        val refScale = (cw.value / 360f).coerceIn(0.16f, 2.2f)
         val hasCaptureLayer = orderedLayers.any { it.type == "Screen Capture" || it.type == "Game Capture" }
 
         // Subtle studio backdrop grid only when there's no live capture feed filling it
@@ -147,7 +147,6 @@ fun GeozenScenePreview(
 
         orderedLayers.forEach { layer ->
             val layerScale = layer.scale.coerceIn(0.1f, 4f)
-            val refScale = canvasRefScale * layerScale
             val visibleWidth = layer.width.coerceIn(0.03f, 1f) * layerScale
             val visibleHeight = layer.height.coerceIn(0.02f, 1f) * layerScale
             val lw = (cw * visibleWidth).coerceAtLeast(if (compact) 6.dp else 12.dp)

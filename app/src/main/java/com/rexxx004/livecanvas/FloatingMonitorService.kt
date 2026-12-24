@@ -2357,7 +2357,15 @@ class FloatingMonitorService : Service() {
                         payload?.optString("error") == "listener_not_connected" -> "Listener TikTok belum terhubung ke LIVE."
                         payload?.optString("error") == "chat_rate_limited" -> "Tunggu sebentar sebelum mengirim komentar lagi."
                         payload?.optString("error") == "tiktok_chat_send_failed" -> "TikTok menolak pengiriman komentar."
-                        else -> "Komentar gagal dikirim (HTTP ${it.code})."
+                        payload?.optString("error") == "host_chat_publishing_not_implemented" ->
+                            "Listener mandiri saat ini hanya menerima event. Pengiriman chat perlu autentikasi TikTok web terpisah."
+                        payload?.optString("error") == "chat_publishing_credentials_not_configured" ->
+                            "Sesi TikTok web untuk kirim chat belum disiapkan; Login Kit saja tidak cukup."
+                        payload?.optString("error") == "node_control_not_configured" ->
+                            "NODE_CONTROL_URL belum diatur di Cloudflare."
+                        payload?.optString("error") == "node_control_unreachable" ->
+                            "Server Altare tidak dapat dijangkau dari Cloudflare. Periksa NODE_CONTROL_URL."
+                        else -> "Komentar gagal dikirim (HTTP ${it.code}): ${payload?.optString("error")?.takeIf { value -> value.isNotBlank() } ?: "unknown_error"}."
                     }
                     mainHandler.post { onResult(accepted, detail) }
                 }
