@@ -17,6 +17,7 @@ import android.media.projection.MediaProjectionManager
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.media.MediaScannerConnection
+import android.util.Log
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
