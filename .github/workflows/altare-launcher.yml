@@ -37,7 +37,9 @@ jobs:
       - name: Validate launcher and Compose configuration
         run: |
           bash -n backend/altare-start.sh
+          cp backend/song-request/.env.example backend/song-request/.env
           docker compose --env-file backend/song-request/.env.example -f backend/docker-compose.yml config --quiet
+          rm backend/song-request/.env
 
       - name: Validate Node service
         working-directory: backend/song-request
