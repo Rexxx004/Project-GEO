@@ -206,6 +206,7 @@ private var UiText by mutableStateOf(Color.White)
 private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Song Request", "Shape / Panel")
 
 private class Layer(val id: Int, val type: String) {
+    init { if (type == "Screen Capture" || type == "Game Capture") imageFit = "Crop" }
     var detail by mutableStateOf("")
     val title get() = when (type) {
         "Text" -> "Your text"
@@ -5050,7 +5051,8 @@ private fun Editor(
                                         english = en,
                                         showPreview = layer.showCapturePreview,
                                         captureBitmap = liveCaptureFrame,
-                                        captureReady = captureReady
+                                        captureReady = captureReady,
+                                        fit = layer.imageFit.equals("Fit", true)
                                     )
                                 }
                                 "Image / Logo" -> if (layer.detail.startsWith("content://")) AndroidView(
@@ -5591,6 +5593,21 @@ private fun Editor(
                                                             Text(if (en) "Reset transform" else "Reset transformasi", fontSize = 10.sp)
                                                         }
                                                     }
+                                                }
+                                            }
+                                            isCaptureLayer && activeSection == "Style" -> {
+                                                StudioInspectorCard(
+                                                    title = if (en) "Capture framing" else "Mode tampilan capture",
+                                                    subtitle = if (en) "Choose whether the screen is cropped to fill the frame or fitted without cutting edges." else "Pilih apakah layar dipotong agar memenuhi bingkai atau ditampilkan utuh tanpa terpotong.",
+                                                    accentColor = typeColor, panelColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                                    textColor = UiText, mutedColor = Muted, icon = Icons.Default.Crop
+                                                ) {
+                                                    StudioChoiceChipsRow(
+                                                        if (en) "Frame mode" else "Mode bingkai",
+                                                        item.imageFit,
+                                                        listOf("Crop" to (if (en) "Crop / Fill" else "Potong / Isi"), "Fit" to (if (en) "Fit / Show all" else "Utuh / Fit")),
+                                                        UiText, Muted, typeColor
+                                                    ) { item.imageFit = it }
                                                 }
                                             }
                                             item.type == "Text" -> {
@@ -6211,12 +6228,14 @@ private fun GeozenCapturePreview(
     english: Boolean,
     showPreview: Boolean = true,
     captureBitmap: android.graphics.Bitmap? = null,
-    captureReady: Boolean = false
+    captureReady: Boolean = false,
+    fit: Boolean = false
 ) {
     ScreenCaptureSceneFrame(
         showPreview = showPreview,
         captureBitmap = captureBitmap,
         captureReady = captureReady,
+        fit = fit,
         accentColor = Accent,
         english = english,
         compact = false,

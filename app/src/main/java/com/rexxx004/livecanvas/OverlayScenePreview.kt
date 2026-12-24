@@ -186,6 +186,7 @@ fun GeozenScenePreview(
                             showPreview = layer.showCapturePreview,
                             captureBitmap = captureBitmap,
                             captureReady = captureReady,
+                            fit = layer.imageFit.equals("Fit", true),
                             accentColor = accentColor,
                             english = english,
                             compact = compact
@@ -548,6 +549,7 @@ fun ScreenCaptureSceneFrame(
     showPreview: Boolean,
     captureBitmap: Bitmap?,
     captureReady: Boolean,
+    fit: Boolean = false,
     accentColor: Color,
     english: Boolean,
     compact: Boolean = false,
@@ -610,7 +612,7 @@ fun ScreenCaptureSceneFrame(
                 Image(
                     bitmap = captureBitmap.asImageBitmap(),
                     contentDescription = if (english) "Live screen capture preview" else "Preview tangkapan layar langsung",
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (!compact) {

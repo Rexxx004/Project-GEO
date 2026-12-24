@@ -82,8 +82,8 @@ internal class ScreenCaptureFrameFilterRender(outputPresetJson: String) : BaseFi
                 height = scaledHeight,
                 scale = 1f,
                 rotation = capture.optDouble("rotation", 0.0).toFloat(),
-                // The editor's capture preview uses ContentScale.Crop.
-                fit = false,
+                // Keep the output framing in sync with the editor's Fit/Crop choice.
+                fit = capture.optString("imageFit", "Crop").equals("Fit", true),
                 visible = visible
             )
         }.getOrDefault(Frame())
