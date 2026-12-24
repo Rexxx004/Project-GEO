@@ -305,6 +305,30 @@ app.post("/api/session/attach", async (req, res) => {
   if (CONFIGURED_TIKTOK_OPEN_ID && CONFIGURED_TIKTOK_OPEN_ID !== session.openId) return res.status(403).json({ error: "account_mismatch" });
   return res.json({ ok: true, openId: session.openId });
 });
+app.get("/api/live/diagnostics", async (req, res) => {
+  let session;
+  try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }
+  catch { return res.status(503).json({ error: "session_validation_unavailable" }); }
+  if (!session) return res.status(401).json({ error: "unauthorized" });
+  if (!LISTENER_CONTROL_URL) return res.status(503).json({ error: "listener_control_not_configured" });
+  try {
+    const response = await fetch(LISTENER_CONTROL_URL + "/health", { signal: AbortSignal.timeout(5000) });
+    const health = await response.json().catch(() => ({}));
+    if (!response.ok || health?.ok !== true) return res.status(502).json({ error: "listener_health_unavailable" });
+    const liveSession = (Array.isArray(health.sessions) ? health.sessions : [])
+      .find(item => String(item.username || "").toLowerCase() === session.username.toLowerCase()) || null;
+    const state = stateFor(session.openId);
+    return res.json({
+      ok: true,
+      active: activeListeners.has(session.openId),
+      listenerState: state.listenerState,
+      engine: health.engine || "ttl-live",
+      session: liveSession
+    });
+  } catch (error) {
+    return res.status(503).json({ error: "listener_health_unreachable", detail: String(error?.message || error).slice(0, 240) });
+  }
+});
 app.post("/api/live/connect", async (req, res) => {
   let session;
   try { session = await resolveGeozenSession(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")); }

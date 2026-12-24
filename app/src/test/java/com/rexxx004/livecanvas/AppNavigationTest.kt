@@ -12,6 +12,12 @@ class AppNavigationTest {
     }
 
     @Test
+    fun keepsAppSettingsSeparateFromStreamSettings() {
+        assertEquals("Settings", resolveAppTab("Settings"))
+        assertEquals("Output", resolveAppTab("Output"))
+    }
+
+    @Test
     fun rejectsUnknownTabRequests() {
         assertNull(resolveAppTab("Unknown"))
         assertNull(resolveAppTab(null))

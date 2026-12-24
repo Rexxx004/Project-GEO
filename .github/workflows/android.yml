@@ -2,7 +2,7 @@ name: GEOZEN Android APK
 
 on:
   push:
-    branches: [ "main", "geozen/complete-integration", "geozen/stability-and-quality-2026-12-18", "geozen/audio-mixer-test", "geozen/complete-polish", "geozen/native-uiux-polish", "geozen/fix-live-event-relay" ]
+    branches: [ "main", "geozen/complete-integration", "geozen/stability-and-quality-2026-12-18", "geozen/audio-mixer-test", "geozen/complete-polish", "geozen/native-uiux-polish", "geozen/fix-live-event-relay", "fix/live-listener-overlay-settings-20261224" ]
   pull_request:
     branches: [ "main", "geozen/complete-integration", "geozen/tiktoklivejava-migration" ]
   workflow_dispatch:

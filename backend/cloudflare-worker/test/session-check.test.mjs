@@ -49,7 +49,7 @@ test("LIVE listener control requests are forwarded to the configured Node backen
   const server = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    received.push({ path: req.url, authorization: req.headers.authorization, body: raw });
+    received.push({ method: req.method, path: req.url, authorization: req.headers.authorization, body: raw });
     res.writeHead(202, { "content-type": "application/json" });
     res.end(JSON.stringify({ state: "connecting" }));
   });
@@ -66,10 +66,17 @@ test("LIVE listener control requests are forwarded to the configured Node backen
       assert.equal(response.status, 202);
       assert.deepEqual(await response.json(), { state: "connecting" });
     }
-    assert.deepEqual(received.map(item => item.path), [
-      "/api/live/connect", "/api/live/heartbeat", "/api/live/disconnect"
+    const diagnostics = await worker.fetch(new Request("https://geozen.example/api/live/diagnostics", {
+      method: "GET",
+      headers: { authorization: "Bearer session-token" }
+    }), { NODE_CONTROL_URL: base });
+    assert.equal(diagnostics.status, 202);
+    assert.deepEqual(await diagnostics.json(), { state: "connecting" });
+    assert.deepEqual(received.map(item => [item.method, item.path]), [
+      ["POST", "/api/live/connect"], ["POST", "/api/live/heartbeat"], ["POST", "/api/live/disconnect"],
+      ["GET", "/api/live/diagnostics"]
     ]);
-    assert.ok(received.every(item => item.authorization === "Bearer session-token" && item.body === "{}"));
+    assert.ok(received.every(item => item.authorization === "Bearer session-token"));
   } finally {
     await new Promise(resolve => server.close(resolve));
     server.closeAllConnections();

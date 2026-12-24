@@ -98,6 +98,8 @@ class FloatingMonitorService : Service() {
     @Volatile private var relayConnected = false
     @Volatile private var backendAttachInFlight = false
     @Volatile private var backendListenerActive = false
+    // Stable across attach retries; prevents an empty session timestamp from preserving old event history.
+    private var backendListenerSessionStartedAt = 0L
     private var listenerHeartbeatTask: Runnable? = null
     private var relayReconnectTask: Runnable? = null
     private var backendAttachRetryTask: Runnable? = null
@@ -2257,8 +2259,14 @@ class FloatingMonitorService : Service() {
         val request = Request.Builder()
             .url("$base/api/live/connect")
             .header("Authorization", "Bearer $token")
-            .post(JSONObject().put("sessionStartedAt", prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)).toString()
-                .toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(JSONObject().put("sessionStartedAt", run {
+                val broadcastStartedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
+                if (broadcastStartedAt > 0L) broadcastStartedAt
+                else {
+                    if (backendListenerSessionStartedAt <= 0L) backendListenerSessionStartedAt = System.currentTimeMillis()
+                    backendListenerSessionStartedAt
+                }
+            }).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
         relayClient.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
@@ -2322,6 +2330,7 @@ class FloatingMonitorService : Service() {
             val token = readSessionToken()
             if (token != null) {
                 if (backendListenerActive) sendListenerHeartbeat(token) else connectBackendListener(token)
+                checkBackendListenerDiagnostics(token)
             }
             startListenerHeartbeat()
         }
@@ -2392,6 +2401,64 @@ class FloatingMonitorService : Service() {
         })
     }
 
+    private fun checkBackendListenerDiagnostics(token: String) {
+        val base = resolveBackendControlUrl()
+        if (!base.startsWith("https://")) return
+        val request = Request.Builder().url("$base/api/live/diagnostics")
+            .header("Authorization", "Bearer $token").get().build()
+        relayClient.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
+                mainHandler.post {
+                    if (eventHistory.isEmpty()) latestEvent = "Diagnostik listener gagal dijangkau: ${error.message ?: "network error"}"
+                    refreshPanel()
+                }
+            }
+            override fun onResponse(call: okhttp3.Call, response: Response) {
+                response.use {
+                    val payload = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull() ?: JSONObject()
+                    mainHandler.post {
+                        if (!it.isSuccessful || !payload.optBoolean("ok", false)) {
+                            val reason = payload.optString("error", "HTTP ${it.code}")
+                            if (eventHistory.isEmpty()) latestEvent = "Diagnostik listener: $reason"
+                            refreshPanel()
+                            return@post
+                        }
+                        backendListenerActive = payload.optBoolean("active", backendListenerActive)
+                        val session = payload.optJSONObject("session")
+                        val state = session?.optString("state").orEmpty().ifBlank { payload.optString("listenerState", "connecting") }
+                        backendListenerState = state
+                        if (state.equals("stopped", true)) {
+                            backendListenerActive = false
+                            backendListenerSessionStartedAt = 0L
+                        }
+                        val connectError = session?.optString("lastConnectError").orEmpty()
+                        val relayError = session?.optString("lastRelayError").orEmpty()
+                        val wireAt = session?.optLong("lastWireEventAt", 0L) ?: 0L
+                        val relayed = session?.optInt("relayedEventCount", 0) ?: 0
+                        val failures = session?.optInt("relayFailureCount", 0) ?: 0
+                        listenerLabel?.text = "TikTok listener: $state • wire ${if (wireAt > 0L) "OK" else "—"} • relay $relayed"
+                        listenerLabel?.setTextColor(
+                            if (state == "connected" && failures == 0) Color.rgb(100, 220, 150)
+                            else if (state == "error" || failures > 0) Color.rgb(240, 170, 90)
+                            else Color.LTGRAY
+                        )
+                        if (eventHistory.isEmpty()) {
+                            latestEvent = when {
+                                connectError.isNotBlank() -> "Listener belum tersambung: $connectError"
+                                relayError.isNotBlank() -> "Event TikTok gagal diteruskan: $relayError"
+                                state == "connected" && wireAt == 0L -> "Listener tersambung; menunggu frame event TikTok pertama."
+                                wireAt > 0L && relayed == 0 -> "Frame TikTok diterima, tetapi belum ada event yang berhasil diteruskan."
+                                failures > 0 -> "Sebagian event gagal diteruskan ($failures kali)."
+                                else -> latestEvent
+                            }
+                        }
+                        refreshPanel()
+                    }
+                }
+            }
+        })
+    }
+
     private fun disconnectBackendListener() {
         val token = readSessionToken() ?: return
         val base = resolveBackendControlUrl()
@@ -2406,6 +2473,7 @@ class FloatingMonitorService : Service() {
             override fun onResponse(call: okhttp3.Call, response: Response) { response.close() }
         })
         backendListenerActive = false
+        backendListenerSessionStartedAt = 0L
     }
     private fun connectEventRelay() {
         if (relaySocket != null) return
@@ -2633,6 +2701,10 @@ class FloatingMonitorService : Service() {
                 val listenerState = data.optString("listener", "")
                 if (listenerState.isNotBlank()) {
                     backendListenerState = listenerState
+                    if (listenerState.equals("stopped", true)) {
+                        backendListenerActive = false
+                        backendListenerSessionStartedAt = 0L
+                    }
                     listenerLabel?.text = if (listenerState == "not_configured") "TikTok Listener: belum dikonfigurasi" else "TikTok Listener: $listenerState"
                     listenerLabel?.setTextColor(
                         if (listenerState == "connected") Color.rgb(100, 220, 150)
