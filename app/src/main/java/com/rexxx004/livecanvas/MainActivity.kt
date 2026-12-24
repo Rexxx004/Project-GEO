@@ -206,7 +206,6 @@ private var UiText by mutableStateOf(Color.White)
 private val sourceTypes = listOf("Screen Capture", "Camera", "Browser Source", "Image / Logo", "Text", "Running Text", "LIVE Alert", "Music Widget", "Song Request", "Shape / Panel")
 
 private class Layer(val id: Int, val type: String) {
-    init { if (type == "Screen Capture" || type == "Game Capture") imageFit = "Crop" }
     var detail by mutableStateOf("")
     val title get() = when (type) {
         "Text" -> "Your text"
@@ -258,7 +257,7 @@ private class Layer(val id: Int, val type: String) {
     var textOutline by mutableStateOf(false)
     var textShadow by mutableStateOf(false)
     var marqueeSeparator by mutableStateOf(" • ")
-    var imageFit by mutableStateOf("Fit")
+    var imageFit by mutableStateOf(if (type == "Screen Capture" || type == "Game Capture") "Crop" else "Fit")
     var webTransparentBackground by mutableStateOf(true)
     var borderColor by mutableStateOf("#E0B15A")
     var borderWidth by mutableFloatStateOf(0f)
@@ -2095,7 +2094,7 @@ private fun GeoApp(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf("Studio", "Editor", "Songs", "Account Management", "Output").forEach { name ->
-                                val isSelected = tab == name || (name == "Studio" && tab == "Output")
+                                val isSelected = tab == name
                                 val navLabel = if (selectedLanguage == "en") when (name) {
                                     "Studio" -> "Home"
                                     "Songs" -> "Music"
