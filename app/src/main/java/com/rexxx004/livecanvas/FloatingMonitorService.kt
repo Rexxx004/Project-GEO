@@ -930,7 +930,7 @@ class FloatingMonitorService : Service() {
                     addView(TextView(this@FloatingMonitorService).apply {
                         text = when {
                             !relayConnected -> "Relay Cloudflare belum terhubung. Komentar dan event belum tersedia."
-                            backendListenerState != "connected" -> "Menunggu koneksi Euler Stream untuk akun TikTok ini."
+                            backendListenerState != "connected" -> "Menunggu koneksi TikTok Listener untuk akun TikTok ini."
                             else -> "Monitor aktif. Menunggu komentar dan aktivitas LIVE…"
                         }
                         textSize = 9.5f
@@ -1929,14 +1929,14 @@ class FloatingMonitorService : Service() {
                     bitrateView.text = "Bitrate encoder: $bitrateText"
                     relayView.text = "Event relay: ${if (relayIsConnected) "TERHUBUNG" else "TERPUTUS"}"
                     relayView.setTextColor(if (relayIsConnected) Color.rgb(74, 217, 145) else Color.rgb(254, 44, 85))
-                    listenerView.text = "Euler Stream: $backendListenerState"
+                    listenerView.text = "TikTok Listener: $backendListenerState"
                     viewerView.text = "Penonton (snapshot): $viewerCount"
                     likesView.text = "Total likes: ${compactNumber(likeTotal)}"
                     val warnings = mutableListOf<String>()
                     if (!state.equals("live", true)) warnings.add("Output siaran belum berstatus LIVE.")
                     if (!relayIsConnected) warnings.add("Event relay belum tersambung.")
                     if (backendListenerState == "account_unlinked") warnings.add("Akun TikTok belum ditautkan ke relay.")
-                    if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("Euler Stream berstatus $backendListenerState.")
+                    if (backendListenerState == "error" || backendListenerState == "disabled") warnings.add("TikTok Listener berstatus $backendListenerState.")
                     warningView.text = if (warnings.isEmpty()) "✓ Tidak ada peringatan terdeteksi." else "Peringatan:\n• " + warnings.joinToString("\n• ")
                     eventView.text = "Aktivitas terakhir: $latestEvent"
                     mainHandler.postDelayed(this, 1000L)
@@ -2248,7 +2248,7 @@ class FloatingMonitorService : Service() {
             } else {
                 "URL backend event tidak valid. GEOZEN_LIVE_RELAY_URL harus berupa URL HTTPS."
             }
-            listenerLabel?.text = "Euler Stream: belum dikonfigurasi"
+            listenerLabel?.text = "TikTok Listener: belum dikonfigurasi"
             listenerLabel?.setTextColor(Color.rgb(240, 170, 90))
             refreshPanel()
             return
@@ -2257,7 +2257,8 @@ class FloatingMonitorService : Service() {
         val request = Request.Builder()
             .url("$base/api/live/connect")
             .header("Authorization", "Bearer $token")
-            .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(JSONObject().put("sessionStartedAt", prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)).toString()
+                .toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
         relayClient.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
@@ -2609,7 +2610,7 @@ class FloatingMonitorService : Service() {
                 val listenerState = data.optString("listener", "")
                 if (listenerState.isNotBlank()) {
                     backendListenerState = listenerState
-                    listenerLabel?.text = if (listenerState == "not_configured") "Euler Stream: belum dikonfigurasi" else "Euler Stream: $listenerState"
+                    listenerLabel?.text = if (listenerState == "not_configured") "TikTok Listener: belum dikonfigurasi" else "TikTok Listener: $listenerState"
                     listenerLabel?.setTextColor(
                         if (listenerState == "connected") Color.rgb(100, 220, 150)
                         else if (listenerState == "error" || listenerState == "disabled" || listenerState == "not_configured") Color.rgb(240, 170, 90)

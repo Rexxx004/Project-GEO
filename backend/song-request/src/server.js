@@ -93,12 +93,27 @@ function stateFor(openId) {
   let state = accountStates.get(key);
   if (!state) {
     state = { queue: [], current: null, listenerState: "stopped", lastError: "",
-      liveEvents: [], viewerCount: null, likeTotal: null, likerTotals: new Map(), username: "",
+      liveEvents: [], viewerCount: null, likeTotal: null, likerTotals: new Map(), username: "", liveSessionStartedAt: 0,
       songSettings: { enabled: true, maxQueue: 20, cooldownSeconds: 10, rejectDuplicates: true },
       requestCooldowns: new Map() };
     accountStates.set(key, state);
   }
   return state;
+}
+function resetLiveSessionIfNeeded(openId, sessionStartedAt) {
+  const startedAt = Number(sessionStartedAt);
+  const state = stateFor(openId);
+  if (!Number.isSafeInteger(startedAt) || startedAt <= 0 || state.liveSessionStartedAt === startedAt) return false;
+  state.liveSessionStartedAt = startedAt;
+  state.liveEvents = [];
+  state.viewerCount = 0;
+  state.likeTotal = 0;
+  state.likerTotals.clear();
+  emitAccount(openId, "live_stats", {
+    viewerCount: 0, likeTotal: 0, topLikers: [],
+    listener: state.listenerState, listenerUsername: state.username || null
+  });
+  return true;
 }
 function defaultAccountId() {
   if (CONFIGURED_TIKTOK_OPEN_ID) return CONFIGURED_TIKTOK_OPEN_ID;
@@ -289,6 +304,8 @@ app.post("/api/live/connect", async (req, res) => {
   const username = session.username.trim().replace(/^@/, "");
   if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) return res.status(409).json({ error: "tiktok_username_unavailable" });
   const state = stateFor(session.openId);
+  const sessionStartedAt = Number(req.body?.sessionStartedAt || 0);
+  resetLiveSessionIfNeeded(session.openId, sessionStartedAt);
   const existing = activeListeners.get(session.openId);
   if (existing) {
     if (existing.username.toLowerCase() !== username.toLowerCase()) return res.status(409).json({ error: "listener_account_conflict" });
