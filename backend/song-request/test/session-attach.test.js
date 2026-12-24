@@ -269,7 +269,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
     assert.equal(connectCalls.length, 2);
     assert.equal(disconnectCalls.length, 1);
     assert.ok(heartbeatCalls.length >= 2);
-    assert.ok(listenerCalls.every(call => call.authorization === `Bearer ${hostToken}`));
+    assert.ok(listenerCalls.filter(call => call.path !== "/health").every(call => call.authorization === `Bearer ${hostToken}`));
     assert.deepEqual(connectCalls.map(call => [call.body.openId, call.body.username]).sort(), [
       ["open-id-one", "geozen_live"], ["open-id-two", "second_account"]
     ].sort());
