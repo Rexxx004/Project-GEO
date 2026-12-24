@@ -85,7 +85,7 @@ test("multiple authenticated TikTok accounts get isolated LIVE listener sessions
       GEOZEN_CLOUDFLARE_RELAY_URL: `http://127.0.0.1:${relayPort}`,
       GEOZEN_CLOUDFLARE_RELAY_SECRET: relaySecret,
       GEOZEN_AUDIOUS_API_BASE_URL: `http://127.0.0.1:${audius.address().port}/v1`,
-      GEOZEN_EULER_MAX_CONCURRENT_LISTENERS: "2",
+      GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS: "2",
       GEOZEN_TIKTOK_OPEN_ID: ""
     },
     stdio: ["ignore", "pipe", "pipe"]
