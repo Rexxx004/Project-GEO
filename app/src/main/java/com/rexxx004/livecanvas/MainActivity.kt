@@ -2113,13 +2113,14 @@ private fun GeoApp(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf("Studio", "Editor", "Songs", "Account Management", "Output").forEach { name ->
+                            listOf("Studio", "Editor", "Songs", "Account Management", "Output", "Settings").forEach { name ->
                                 val isSelected = tab == name
                                 val navLabel = if (selectedLanguage == "en") when (name) {
                                     "Studio" -> "Home"
                                     "Songs" -> "Music"
                                     "Account Management" -> "Account"
                                     "Output" -> (if (selectedLanguage == "en") "Stream" else "Siaran")
+                                    "Settings" -> (if (selectedLanguage == "en") "Settings" else "Setelan")
                                     else -> name
                                 } else when (name) {
                                     "Studio" -> "Home"
@@ -2127,6 +2128,7 @@ private fun GeoApp(
                                     "Songs" -> "Musik"
                                     "Account Management" -> "Akun"
                                     "Output" -> "Siaran"
+                                    "Settings" -> "Setelan"
                                     else -> name
                                 }
                                 val icon = when (name) {
@@ -2918,56 +2920,6 @@ private fun GeoApp(
                                 else "Bahasa, tampilan, pembaruan, dan dukungan pengembang.",
                                 color = Muted, fontSize = 11.sp
                             )
-                        val micProbePrefs = remember { context.getSharedPreferences("geozen_broadcast", android.content.Context.MODE_PRIVATE) }
-                        var concurrentProbeEnabled by remember { mutableStateOf(micProbePrefs.getBoolean("broadcast_enable_concurrent_mic_probe", false)) }
-                        var ringMixerEnabled by remember { mutableStateOf(micProbePrefs.getBoolean("broadcast_enable_ring_buffer_mixer", false)) }
-                        var audioTelemetryEnabled by remember { mutableStateOf(micProbePrefs.getBoolean("broadcast_enable_audio_telemetry", true)) }
-                        Spacer(Modifier.height(8.dp))
-                        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (selectedLanguage == "en") "Concurrent microphone" else "Mikrofon bersamaan", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(
-                                    if (selectedLanguage == "en") "Optional second-client probe. Android/OEM may still silence one recording client. Changes apply on the next LIVE session."
-                                    else "Probe opsional untuk klien mic kedua. Android/OEM tetap bisa membisukan salah satu klien rekaman. Perubahan berlaku pada sesi LIVE berikutnya.",
-                                    color = Muted, fontSize = 10.sp, lineHeight = 14.sp
-                                )
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (selectedLanguage == "en") "Auto-Probe" else "Auto-Probe", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 11.sp)
-                                    FilterChip(selected = concurrentProbeEnabled, onClick = {
-                                        concurrentProbeEnabled = !concurrentProbeEnabled
-                                        if (!concurrentProbeEnabled) ringMixerEnabled = false
-                                        micProbePrefs.edit().putBoolean("broadcast_enable_concurrent_mic_probe", concurrentProbeEnabled)
-                                            .putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
-                                    }, label = { Text(if (concurrentProbeEnabled) "ON" else "OFF") })
-                                }
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (selectedLanguage == "en") "Ring-buffer fallback mixer (experimental)" else "Mixer fallback ring-buffer (eksperimental)", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 10.sp)
-                                    FilterChip(selected = ringMixerEnabled, enabled = concurrentProbeEnabled, onClick = {
-                                        ringMixerEnabled = !ringMixerEnabled
-                                        micProbePrefs.edit().putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
-                                    }, label = { Text(if (ringMixerEnabled) "ON" else "OFF") })
-                                }
-                                Text(
-                                    if (selectedLanguage == "en") "Keep the mixer OFF unless testing confirms the encoder mic is silenced while the probe input remains live; otherwise it can duplicate your voice. RootEncoder's current effect callback does not expose source PTS, so timestamp-perfect fallback mixing is not yet guaranteed."
-                                    else "Biarkan mixer OFF kecuali pengujian membuktikan mic encoder dibisukan sementara input probe tetap aktif; kalau tidak, suara bisa dobel. Callback effect RootEncoder saat ini tidak menyediakan PTS sumber, jadi sinkronisasi timestamp mixer fallback belum bisa dijamin.",
-                                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
-                                )
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (selectedLanguage == "en") "Audio telemetry log" else "Log telemetry audio", color = if (darkThemeEnabled) Color.White else Color(0xFF18202C), fontSize = 11.sp)
-                                    FilterChip(selected = audioTelemetryEnabled, onClick = {
-                                        audioTelemetryEnabled = !audioTelemetryEnabled
-                                        micProbePrefs.edit().putBoolean("broadcast_enable_audio_telemetry", audioTelemetryEnabled).apply()
-                                    }, label = { Text(if (audioTelemetryEnabled) "ON" else "OFF") })
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_RETRY_MIC_PROBE))
-                                    },
-                                    enabled = concurrentProbeEnabled && broadcastStatus in listOf("live", "connecting", "recording"),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (selectedLanguage == "en") "Retry Mic" else "Coba ulang mic") }
-                            }
-                        }
                         Spacer(Modifier.height(8.dp))
                         Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -3658,6 +3610,11 @@ private fun OutputSettingsPanel(
             OutputAudioMixerCard()
         }
 
+        ConcurrentMicrophoneDiagnosticsSection(
+            language = language,
+            darkTheme = darkTheme,
+            broadcastStatus = broadcastStatus
+        )
         DeviceRuntimePanel(language)
         NetworkSpeedTest(
             language = language,
@@ -3685,16 +3642,6 @@ private fun OutputSettingsPanel(
         OutputSection(editorText("LIVE MONITOR MENGAMBANG", isEnglish), editorText("Bubble untuk komentar, event, statistik, dan kontrol cepat saat membuka aplikasi lain.", isEnglish)) {
             FloatingMonitorSettingsCard()
         }
-        AppSettingsSection(
-            language = language,
-            darkTheme = darkTheme,
-            accentColorName = accentColorName,
-            broadcastStatus = broadcastStatus,
-            onLanguageChange = onLanguageChange,
-            onDarkThemeChange = onDarkThemeChange,
-            onAccentColorChange = onAccentColorChange,
-            onResetLocalData = onResetLocalData
-        )
     }
 
     if (canvasDialog) {
@@ -3730,6 +3677,59 @@ private fun OutputSettingsPanel(
             dismissButton = { TextButton(onClick = { canvasDialog = false }) { Text(editorText("BATAL", isEnglish)) } },
             containerColor = Panel
         )
+    }
+}
+
+@Composable
+private fun ConcurrentMicrophoneDiagnosticsSection(
+    language: String,
+    darkTheme: Boolean,
+    broadcastStatus: String
+) {
+    val context = LocalContext.current
+    val micPrefs = remember { context.getSharedPreferences("geozen_broadcast", android.content.Context.MODE_PRIVATE) }
+    var probeEnabled by remember { mutableStateOf(micPrefs.getBoolean("broadcast_enable_concurrent_mic_probe", false)) }
+    var ringMixerEnabled by remember { mutableStateOf(micPrefs.getBoolean("broadcast_enable_ring_buffer_mixer", false)) }
+    var telemetryEnabled by remember { mutableStateOf(micPrefs.getBoolean("broadcast_enable_audio_telemetry", true)) }
+    val en = language == "en"
+    OutputSection(
+        if (en) "CONCURRENT MICROPHONE & DIAGNOSTICS" else "MIKROFON BERSAMA & DIAGNOSTIK",
+        if (en) "Keep the broadcast mic and game voice input available together where Android/OEM permits. Changes apply on the next LIVE session."
+        else "Pertahankan mic siaran dan input voice chat game tetap aktif bersamaan selama diizinkan Android/OEM. Perubahan berlaku pada sesi LIVE berikutnya."
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (en) "Auto-Probe" else "Auto-Probe", color = if (darkTheme) Color.White else Color(0xFF18202C), fontSize = 11.sp)
+            FilterChip(selected = probeEnabled, onClick = {
+                probeEnabled = !probeEnabled
+                if (!probeEnabled) ringMixerEnabled = false
+                micPrefs.edit().putBoolean("broadcast_enable_concurrent_mic_probe", probeEnabled)
+                    .putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
+            }, label = { Text(if (probeEnabled) "ON" else "OFF") })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (en) "Ring-buffer fallback mixer (experimental)" else "Mixer fallback ring-buffer (eksperimental)", color = if (darkTheme) Color.White else Color(0xFF18202C), fontSize = 10.sp)
+            FilterChip(selected = ringMixerEnabled, enabled = probeEnabled, onClick = {
+                ringMixerEnabled = !ringMixerEnabled
+                micPrefs.edit().putBoolean("broadcast_enable_ring_buffer_mixer", ringMixerEnabled).apply()
+            }, label = { Text(if (ringMixerEnabled) "ON" else "OFF") })
+        }
+        Text(
+            if (en) "Keep this OFF unless testing confirms the encoder mic is silenced while the probe input remains live; otherwise it can duplicate your voice. RootEncoder's callback does not expose source timestamps, so perfect sync is not guaranteed."
+            else "Biarkan OFF kecuali pengujian membuktikan mic encoder dibisukan sementara input probe tetap hidup; kalau tidak, suara bisa dobel. Callback RootEncoder tidak menyediakan timestamp sumber, jadi sinkronisasi sempurna belum dijamin.",
+            color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (en) "Audio telemetry log" else "Log telemetry audio", color = if (darkTheme) Color.White else Color(0xFF18202C), fontSize = 11.sp)
+            FilterChip(selected = telemetryEnabled, onClick = {
+                telemetryEnabled = !telemetryEnabled
+                micPrefs.edit().putBoolean("broadcast_enable_audio_telemetry", telemetryEnabled).apply()
+            }, label = { Text(if (telemetryEnabled) "ON" else "OFF") })
+        }
+        OutlinedButton(
+            onClick = { context.startService(Intent(context, LiveBroadcastService::class.java).setAction(LiveBroadcastService.ACTION_RETRY_MIC_PROBE)) },
+            enabled = probeEnabled && broadcastStatus in listOf("live", "connecting", "recording"),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (en) "Retry Mic" else "Coba ulang mic") }
     }
 }
 
