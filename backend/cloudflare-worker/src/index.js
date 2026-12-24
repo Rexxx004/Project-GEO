@@ -607,7 +607,7 @@ export default {
  */
 export class GeozenLiveRoom {
   constructor(state, env) { this.state = state; this.env = env; }
-  emptySnapshot() { return { current: null, queue: [], events: [], recentRelayIds: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] }, listener: { state: "not_connected", username: null, error: null } }; }
+  emptySnapshot() { return { current: null, queue: [], events: [], stats: { viewerCount: null, likeTotal: null, topLikers: [] }, listener: { state: "not_connected", username: null, error: null } }; }
   async fetch(request) {
     if (request.method === "POST") { let packet; try { packet = await request.json(); } catch { return new Response("invalid_json", { status: 400 }); } await this.applyPacket(packet, true); return new Response(null, { status: 204 }); }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket upgrade required", { status: 426 });
@@ -632,10 +632,16 @@ export class GeozenLiveRoom {
   async applyPacket(packet, fromServer = false) {
     const event = String(packet?.event || ""); const data = packet?.data ?? {};
     const snapshot = await this.state.storage.get("snapshot") || this.emptySnapshot();
-    if (!Array.isArray(snapshot.recentRelayIds)) snapshot.recentRelayIds = [];
     if (fromServer && packet?.openId) snapshot.openId = String(packet.openId);
     const relayId = fromServer ? String(packet?.relayId || "") : "";
-    if (relayId && snapshot.recentRelayIds.includes(relayId)) return;
+    const recentRelayIds = fromServer ? (await this.state.storage.get("recentRelayIds") || []) : [];
+    if (relayId && recentRelayIds.includes(relayId)) return;
+    const rememberRelayId = async () => {
+      if (!relayId) return;
+      recentRelayIds.push(relayId);
+      if (recentRelayIds.length > 1024) recentRelayIds.shift();
+      await this.state.storage.put("recentRelayIds", recentRelayIds);
+    };
     if (event === "host_skip") snapshot.current = snapshot.queue.shift() || null;
     else if (event === "host_clear") { snapshot.current = null; snapshot.queue = []; }
     else if (event === "host_delete") snapshot.queue = snapshot.queue.filter(item => String(item.id) !== String(data.id ?? data));
@@ -657,19 +663,12 @@ export class GeozenLiveRoom {
       }
     }
     else if (["song_request_accepted", "song_request_rejected", "song_command_result", "song_control", "song_settings"].includes(event)) {
-      if (relayId) {
-        snapshot.recentRelayIds.push(relayId);
-        if (snapshot.recentRelayIds.length > 1024) snapshot.recentRelayIds.shift();
-        await this.state.storage.put("snapshot", snapshot);
-      }
+      await rememberRelayId();
       this.broadcast({ event, data });
       return;
     }
     else return;
-    if (relayId) {
-      snapshot.recentRelayIds.push(relayId);
-      if (snapshot.recentRelayIds.length > 1024) snapshot.recentRelayIds.shift();
-    }
+    await rememberRelayId();
     await this.state.storage.put("snapshot", snapshot);
     this.broadcast({ event: "queue_update", data: snapshot });
     if (["host_skip", "host_clear", "host_delete"].includes(event)) await this.forwardHostCommand(snapshot.openId, event, data);

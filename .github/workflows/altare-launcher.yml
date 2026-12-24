@@ -6,6 +6,7 @@ on:
       - geozen/native-uiux-polish
     paths:
       - "backend/altare-start.sh"
+      - "backend/docker-compose.yml"
       - "backend/song-request/**"
       - "backend/tiktok-live-listener/**"
       - "backend/tiktok-live-listener-node/**"
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - "backend/altare-start.sh"
+      - "backend/docker-compose.yml"
       - "backend/song-request/**"
       - "backend/tiktok-live-listener/**"
       - "backend/tiktok-live-listener-node/**"
