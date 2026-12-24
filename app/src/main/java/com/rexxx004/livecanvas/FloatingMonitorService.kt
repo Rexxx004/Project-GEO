@@ -98,6 +98,8 @@ class FloatingMonitorService : Service() {
     @Volatile private var relayConnected = false
     @Volatile private var backendAttachInFlight = false
     @Volatile private var backendListenerActive = false
+    // Stable across attach retries; prevents an empty session timestamp from preserving old event history.
+    private var backendListenerSessionStartedAt = 0L
     private var listenerHeartbeatTask: Runnable? = null
     private var relayReconnectTask: Runnable? = null
     private var backendAttachRetryTask: Runnable? = null
@@ -2257,8 +2259,14 @@ class FloatingMonitorService : Service() {
         val request = Request.Builder()
             .url("$base/api/live/connect")
             .header("Authorization", "Bearer $token")
-            .post(JSONObject().put("sessionStartedAt", prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)).toString()
-                .toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(JSONObject().put("sessionStartedAt", run {
+                val broadcastStartedAt = prefs.getLong(LiveBroadcastService.KEY_STARTED_AT, 0L)
+                if (broadcastStartedAt > 0L) broadcastStartedAt
+                else {
+                    if (backendListenerSessionStartedAt <= 0L) backendListenerSessionStartedAt = System.currentTimeMillis()
+                    backendListenerSessionStartedAt
+                }
+            }).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
         relayClient.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
