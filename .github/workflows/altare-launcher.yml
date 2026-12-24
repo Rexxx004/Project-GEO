@@ -8,12 +8,14 @@ on:
       - "backend/altare-start.sh"
       - "backend/song-request/**"
       - "backend/tiktok-live-listener/**"
+      - "backend/tiktok-live-listener-node/**"
       - ".github/workflows/altare-launcher.yml"
   pull_request:
     paths:
       - "backend/altare-start.sh"
       - "backend/song-request/**"
       - "backend/tiktok-live-listener/**"
+      - "backend/tiktok-live-listener-node/**"
       - ".github/workflows/altare-launcher.yml"
   workflow_dispatch:
 
@@ -48,6 +50,9 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
           npm run check
           npm test
+
+      - name: Validate self-hosted Node listener syntax
+        run: node --check backend/tiktok-live-listener-node/src/server.js
 
       - name: Build Java listener
         working-directory: backend/tiktok-live-listener

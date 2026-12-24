@@ -170,7 +170,8 @@ const server = http.createServer(async (req, res) => {
         lastUnknownMethod: session.lastUnknownMethod || null,
         unknownEventCount: session.unknownEventCount || 0,
         eventCounts: session.eventCounts,
-        lastRelayError: session.lastRelayError || null
+        lastRelayError: session.lastRelayError || null,
+        lastConnectError: session.lastConnectError || null
       }))
     });
   }
@@ -222,7 +223,7 @@ const server = http.createServer(async (req, res) => {
     openId, username, state: "connecting", lastHeartbeatAt: Date.now(),
     connectedAt: null, lastEventAt: null, lastWireEventAt: null,
     lastEventType: null, lastWireEventMethod: null, lastUnknownMethod: null,
-    unknownEventCount: 0, eventCounts: Object.create(null), lastRelayError: null,
+    unknownEventCount: 0, eventCounts: Object.create(null), lastRelayError: null, lastConnectError: null,
     stopping: false, client: null
   };
   const client = new TikTokLive("@" + username, {
@@ -236,11 +237,32 @@ const server = http.createServer(async (req, res) => {
   ACTIVE.set(openId, session);
   attachEvents(session, client);
   sendStatus(session, "connecting", "Menghubungkan ke @" + username + " memakai signing mandiri.");
-  void client.connect().then(() => {
-    if (ACTIVE.get(openId) === session) sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler.");
-  }).catch(error => {
-    if (ACTIVE.get(openId) === session) sendStatus(session, "error", String(error?.message || error).slice(0, 500));
-  });
+  const connectUntilLive = async () => {
+    let attempt = 0;
+    while (ACTIVE.get(openId) === session && !session.stopping) {
+      try {
+        await client.connect();
+        if (ACTIVE.get(openId) === session) {
+          session.connectedAt = session.connectedAt || Date.now();
+          sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler.");
+        }
+        return;
+      } catch (error) {
+        if (ACTIVE.get(openId) !== session || session.stopping) return;
+        attempt += 1;
+        const delayMs = Math.min(60_000, 5_000 * (2 ** Math.min(attempt - 1, 4)));
+        session.lastConnectError = String(error?.message || error).slice(0, 500);
+        sendStatus(
+          session,
+          "connecting",
+          "Room TikTok belum siap atau koneksi awal gagal; percobaan ulang ke-" + attempt +
+            " dalam " + Math.round(delayMs / 1000) + " detik."
+        );
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+    }
+  };
+  void connectUntilLive();
   return json(res, 202, { state: "connecting", username, engine: "ttl-live" });
 });
 
