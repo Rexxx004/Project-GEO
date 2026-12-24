@@ -2680,6 +2680,8 @@ private fun GeoApp(
                         },
                         canvasWidth = outputPreset.width,
                         canvasHeight = outputPreset.height,
+                        editorPresetName = presets.getOrNull(activePresetIndex)?.name.orEmpty(),
+                        outputPresetName = outputPreset.name,
                         onCanvasSizeChange = { width, height ->
                             outputPreset.width = width
                             outputPreset.height = height
@@ -3401,6 +3403,8 @@ private fun OutputSettingsPanel(
     onSaveRtmp: () -> Unit,
     canvasWidth: Int,
     canvasHeight: Int,
+    editorPresetName: String,
+    outputPresetName: String,
     onCanvasSizeChange: (Int, Int) -> Unit,
     captureReady: Boolean,
     outputResolution: String,
@@ -3450,6 +3454,23 @@ private fun OutputSettingsPanel(
             else "Atur tujuan siaran, canvas, audio, dan LIVE Monitor mengambang di satu tempat.",
             color = Muted, fontSize = 11.sp
         )
+        if (!editorPresetName.equals(outputPresetName, ignoreCase = true)) {
+            Surface(
+                color = Color(0xFFFFC16B).copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, Color(0xFFFFC16B).copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (isEnglish) "OUTPUT PRESET IS DIFFERENT" else "PRESET OUTPUT BERBEDA", color = Color(0xFFFFC16B), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text(
+                        if (isEnglish) "Editor: $editorPresetName • LIVE output: $outputPresetName. The stream uses the LIVE output preset, not the preset currently open in the editor."
+                        else "Editor: $editorPresetName • Output LIVE: $outputPresetName. Siaran memakai preset output LIVE, bukan preset yang sedang dibuka di editor.",
+                        color = textColor, fontSize = 10.sp
+                    )
+                }
+            }
+        }
 
         Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
