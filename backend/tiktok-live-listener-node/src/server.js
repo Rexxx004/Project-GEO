@@ -62,6 +62,9 @@ function userFields(user = {}) {
 }
 
 function forward(session, type, event, extra = {}) {
+  session.lastEventAt = Date.now();
+  session.lastEventType = type;
+  session.eventCounts[type] = (session.eventCounts[type] || 0) + 1;
   const user = userFields(event?.user);
   const body = {
     type,
@@ -79,12 +82,16 @@ function forward(session, type, event, extra = {}) {
     ...extra
   };
   void relay("/internal/native-event", body).catch(error => {
+    session.lastRelayError = error.message || "relay_failed";
     process.stderr.write("[ttl-live] event relay failed: " + error.message + "\n");
   });
 }
 
 function attachEvents(session, client) {
-  client.on("connected", state => sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler."));
+  client.on("connected", state => {
+    session.connectedAt = session.connectedAt || Date.now();
+    sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler.");
+  });
   client.on("reconnecting", info => sendStatus(session, "reconnecting",
     "Koneksi TikTok LIVE terputus; mencoba kembali (" + info.attempt + ")."));
   client.on("disconnected", info => {
@@ -128,6 +135,15 @@ function attachEvents(session, client) {
   client.on("emoteChat", event => {
     forward(session, "emote", event, { text: "[emote]" });
   });
+  client.on("event", event => {
+    session.lastWireEventAt = Date.now();
+    session.lastWireEventMethod = String(event?.method || event?.type || "event").slice(0, 120);
+  });
+  client.on("unknown", event => {
+    session.unknownEventCount += 1;
+    session.lastUnknownMethod = String(event?.method || "unknown").slice(0, 120);
+    session.lastWireEventAt = Date.now();
+  });
 }
 
 function stopSession(session, message = "Pemantauan LIVE dihentikan.") {
@@ -143,7 +159,19 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && path === "/health") {
     return json(res, 200, {
       ok: true, engine: "ttl-live / self-hosted QuickJS WebAssembly signer",
-      configured: true, connections: ACTIVE.size, capacity: MAX_ACTIVE
+      configured: true, connections: ACTIVE.size, capacity: MAX_ACTIVE,
+      sessions: [...ACTIVE.values()].map(session => ({
+        username: session.username, state: session.state,
+        connectedAt: session.connectedAt || null,
+        lastEventAt: session.lastEventAt || null,
+        lastWireEventAt: session.lastWireEventAt || null,
+        lastEventType: session.lastEventType || null,
+        lastWireEventMethod: session.lastWireEventMethod || null,
+        lastUnknownMethod: session.lastUnknownMethod || null,
+        unknownEventCount: session.unknownEventCount || 0,
+        eventCounts: session.eventCounts,
+        lastRelayError: session.lastRelayError || null
+      }))
     });
   }
   if (!["/internal/connect", "/internal/disconnect", "/internal/heartbeat", "/internal/send-chat"].includes(path)) {
@@ -190,8 +218,15 @@ const server = http.createServer(async (req, res) => {
 
   if (ACTIVE.size >= MAX_ACTIVE) return json(res, 429, { error: "listener_capacity_reached", connections: ACTIVE.size, capacity: MAX_ACTIVE });
 
-  const session = { openId, username, state: "connecting", lastHeartbeatAt: Date.now(), stopping: false, client: null };
+  const session = {
+    openId, username, state: "connecting", lastHeartbeatAt: Date.now(),
+    connectedAt: null, lastEventAt: null, lastWireEventAt: null,
+    lastEventType: null, lastWireEventMethod: null, lastUnknownMethod: null,
+    unknownEventCount: 0, eventCounts: Object.create(null), lastRelayError: null,
+    stopping: false, client: null
+  };
   const client = new TikTokLive("@" + username, {
+    signingProduct: "frontier",
     fetchGifts: true,
     fetchRoomInfo: true,
     reconnect: { attempts: 100, initialMs: 2000, maxMs: 60000 },
