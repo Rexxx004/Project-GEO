@@ -2095,7 +2095,7 @@ private fun GeoApp(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf("Studio", "Editor", "Songs", "Account Management", "Output").forEach { name ->
-                                val isSelected = tab == name || (name == "Studio" && tab == "Output")
+                                val isSelected = tab == name
                                 val navLabel = if (selectedLanguage == "en") when (name) {
                                     "Studio" -> "Home"
                                     "Songs" -> "Music"
