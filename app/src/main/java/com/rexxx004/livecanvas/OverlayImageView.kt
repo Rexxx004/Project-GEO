@@ -18,6 +18,7 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 
+private const val CHROMA_KEY_TAG = "OverlayImageView"
 private const val CHROMA_KEY_SHADER = """
     uniform shader content;
     uniform float4 keyColor;
@@ -59,7 +60,7 @@ internal fun applyChromaKeyEffect(
         view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
     }.onFailure {
         view.setRenderEffect(null)
-        Log.w(TAG, "Unable to apply Chroma Key effect", it)
+        Log.w(CHROMA_KEY_TAG, "Unable to apply Chroma Key effect", it)
     }
 }
 
