@@ -122,7 +122,13 @@ internal class ScreenCaptureFrameFilterRender(outputPresetJson: String) : BaseFi
         val u1: Float
         val v0: Float
         val v1: Float
-        if (sourceAspect > frameAspect) {
+        if (rect.fit) {
+            // Fit shows the complete source; the reduced draw rectangle provides letterboxing.
+            u0 = 0f
+            u1 = 1f
+            v0 = 0f
+            v1 = 1f
+        } else if (sourceAspect > frameAspect) {
             val visibleU = (frameAspect / sourceAspect).coerceIn(0.01f, 1f)
             u0 = (1f - visibleU) / 2f
             u1 = u0 + visibleU

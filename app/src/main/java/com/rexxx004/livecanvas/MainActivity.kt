@@ -2847,8 +2847,8 @@ private fun GeoApp(
                                         )
                                         Text(
                                             if (!tiktokConnected) {
-                                                if (selectedLanguage == "en") "Connect your TikTok account first. GEOZEN starts its EulerStream listener automatically when a GEOZEN LIVE session begins."
-                                                else "Hubungkan akun TikTok terlebih dahulu. GEOZEN menjalankan listener EulerStream otomatis saat sesi LIVE melalui GEOZEN dimulai."
+                                                if (selectedLanguage == "en") "Connect your TikTok account first. GEOZEN starts its self-hosted TikTok LIVE listener automatically when a GEOZEN LIVE session begins."
+                                                else "Hubungkan akun TikTok terlebih dahulu. GEOZEN menjalankan listener TikTok LIVE mandiri saat sesi LIVE melalui GEOZEN dimulai."
                                             } else {
                                                 if (selectedLanguage == "en") "The listener starts with a GEOZEN LIVE session and stops when that session ends. Check its connection status in the Floating LIVE Monitor."
                                                 else "Listener tersambung saat sesi LIVE melalui GEOZEN dimulai dan berhenti saat sesi berakhir. Periksa status koneksinya melalui Floating LIVE Monitor."

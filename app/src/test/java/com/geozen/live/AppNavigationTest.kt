@@ -13,7 +13,7 @@ class AppNavigationRouteTest {
         assertEquals("Output", resolveAppTab("Stream"))
         assertEquals("Songs", resolveAppTab("Songs"))
         assertEquals("Account Management", resolveAppTab("Account Management"))
-        assertEquals("Settings", resolveAppTab("Settings"))
+        assertEquals("Output", resolveAppTab("Settings"))
     }
 
     @Test

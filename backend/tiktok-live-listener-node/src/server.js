@@ -90,7 +90,7 @@ function forward(session, type, event, extra = {}) {
 function attachEvents(session, client) {
   client.on("connected", state => {
     session.connectedAt = session.connectedAt || Date.now();
-    sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler.");
+    sendStatus(session, "connected", "TikTok LIVE terhubung dengan signer mandiri.");
   });
   client.on("reconnecting", info => sendStatus(session, "reconnecting",
     "Koneksi TikTok LIVE terputus; mencoba kembali (" + info.attempt + ")."));
@@ -244,7 +244,7 @@ const server = http.createServer(async (req, res) => {
         await client.connect();
         if (ACTIVE.get(openId) === session) {
           session.connectedAt = session.connectedAt || Date.now();
-          sendStatus(session, "connected", "TikTok LIVE terhubung tanpa Euler.");
+          sendStatus(session, "connected", "TikTok LIVE terhubung dengan signer mandiri.");
         }
         return;
       } catch (error) {
