@@ -8,7 +8,10 @@ const PORT = Number(process.env.GEOZEN_LISTENER_CONTROL_PORT || 8788);
 const RELAY = String(process.env.GEOZEN_LIVE_RELAY_URL || "").replace(/\/+$/, "");
 const TOKEN = String(process.env.GEOZEN_SONG_REQUEST_TOKEN || "");
 const ACTIVE = new Map();
-const MAX_ACTIVE = Math.max(1, Math.min(100, Number(process.env.GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS || 1)));
+const configuredCapacity = Number(process.env.GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS ?? 10);
+const MAX_ACTIVE = Number.isInteger(configuredCapacity)
+  ? Math.max(1, Math.min(100, configuredCapacity))
+  : 10;
 
 if (!RELAY) throw new Error("GEOZEN_LIVE_RELAY_URL is required.");
 if (TOKEN.length < 32) throw new Error("GEOZEN_SONG_REQUEST_TOKEN must contain at least 32 characters.");
