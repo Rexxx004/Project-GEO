@@ -1,0 +1,13 @@
+{
+  "name": "geozen-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "bash backend/build.sh",
+    "start": "bash backend/altare-start.sh"
+  }
+}
