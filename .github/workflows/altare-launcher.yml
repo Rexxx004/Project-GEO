@@ -7,6 +7,9 @@ on:
       - geozen/persistent-backend-supervisor-20261225
     paths:
       - "backend/altare-start.sh"
+      - "backend/build.sh"
+      - "package.json"
+      - "Procfile"
       - "backend/process-supervisor.mjs"
       - "backend/process-supervisor-policy.mjs"
       - "backend/process-supervisor.test.mjs"
@@ -48,6 +51,7 @@ jobs:
       - name: Validate launcher and process supervisor
         run: |
           bash -n backend/altare-start.sh
+          bash -n backend/build.sh
           bash -n .sandbox/start.sh
           node --check backend/process-supervisor.mjs
           node --test backend/process-supervisor.test.mjs
