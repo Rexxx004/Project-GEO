@@ -31,9 +31,11 @@ fi
 
 PORT="${GEOZEN_NODE_PORT:-${ALLOCATION_PORT:-${PORT:-${SERVER_PORT:-8787}}}}"
 : "${GEOZEN_LISTENER_CONTROL_PORT:=8788}"
+# Default to ten simultaneous TikTok LIVE sessions; operators can override in .env.
+: "${GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS:=10}"
 : "${GEOZEN_LIVE_RELAY_URL:=http://127.0.0.1:$PORT}"
 GEOZEN_LISTENER_CONTROL_URL="http://127.0.0.1:$GEOZEN_LISTENER_CONTROL_PORT"
-export PORT GEOZEN_LISTENER_CONTROL_PORT GEOZEN_LIVE_RELAY_URL GEOZEN_LISTENER_CONTROL_URL
+export PORT GEOZEN_LISTENER_CONTROL_PORT GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS GEOZEN_LIVE_RELAY_URL GEOZEN_LISTENER_CONTROL_URL
 
 if [[ -z "${GEOZEN_SONG_REQUEST_TOKEN:-}" || ${#GEOZEN_SONG_REQUEST_TOKEN} -lt 32 ]]; then
   fail "GEOZEN_SONG_REQUEST_TOKEN is missing or shorter than 32 characters."
@@ -89,7 +91,7 @@ if ! kill -0 "$LISTENER_PID" 2>/dev/null; then
 fi
 
 echo "GEOZEN Song Request relay process is running (port $PORT; log $NODE_LOG)."
-echo "GEOZEN self-hosted TikTok LIVE listener is running (control port $GEOZEN_LISTENER_CONTROL_PORT; log $LISTENER_LOG)."
+echo "GEOZEN self-hosted TikTok LIVE listener is running (control port $GEOZEN_LISTENER_CONTROL_PORT; capacity $GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS; log $LISTENER_LOG)."
 
 set +e
 wait -n "$NODE_PID" "$LISTENER_PID"
