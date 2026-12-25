@@ -8,6 +8,7 @@ on:
     paths:
       - "backend/altare-start.sh"
       - "backend/process-supervisor.mjs"
+      - "backend/process-supervisor-policy.mjs"
       - "backend/process-supervisor.test.mjs"
       - "backend/docker-compose.yml"
       - "backend/song-request/**"
@@ -19,6 +20,7 @@ on:
     paths:
       - "backend/altare-start.sh"
       - "backend/process-supervisor.mjs"
+      - "backend/process-supervisor-policy.mjs"
       - "backend/process-supervisor.test.mjs"
       - "backend/docker-compose.yml"
       - "backend/song-request/**"
