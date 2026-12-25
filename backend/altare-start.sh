@@ -59,4 +59,28 @@ fi
 
 mkdir -p "$(dirname "$NODE_LOG")" "$(dirname "$LISTENER_LOG")"
 echo "GEOZEN startup: handing both backend services to the independent process supervisor."
-exec node "$ROOT/backend/process-supervisor.mjs"
+SUPERVISOR_PID=""
+STOPPING=0
+
+shutdown_supervisor() {
+  STOPPING=1
+  if [[ -n "$SUPERVISOR_PID" ]] && kill -0 "$SUPERVISOR_PID" 2>/dev/null; then
+    kill -TERM "$SUPERVISOR_PID" 2>/dev/null || true
+    wait "$SUPERVISOR_PID" 2>/dev/null || true
+  fi
+  exit 0
+}
+trap shutdown_supervisor INT TERM
+
+while true; do
+  node "$ROOT/backend/process-supervisor.mjs" &
+  SUPERVISOR_PID=$!
+  set +e
+  wait "$SUPERVISOR_PID"
+  STATUS=$?
+  set -e
+  SUPERVISOR_PID=""
+  if (( STOPPING )); then exit 0; fi
+  echo "GEOZEN supervisor exited (status $STATUS); watchdog restarting it in 5 seconds." >&2
+  sleep 5
+done
