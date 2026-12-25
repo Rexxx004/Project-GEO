@@ -22,6 +22,9 @@ on:
   pull_request:
     paths:
       - "backend/altare-start.sh"
+      - "backend/build.sh"
+      - "package.json"
+      - "Procfile"
       - "backend/process-supervisor.mjs"
       - "backend/process-supervisor-policy.mjs"
       - "backend/process-supervisor.test.mjs"
