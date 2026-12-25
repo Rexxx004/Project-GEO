@@ -3,9 +3,6 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/backend/song-request/.env"
-NODE_DIR="$ROOT/backend/song-request"
-NODE_PID=""
-LISTENER_PID=""
 NODE_LOG="${GEOZEN_NODE_LOG:-/tmp/geozen-node.log}"
 LISTENER_LOG="${GEOZEN_LISTENER_LOG:-/tmp/geozen-listener.log}"
 
@@ -31,11 +28,13 @@ fi
 
 PORT="${GEOZEN_NODE_PORT:-${ALLOCATION_PORT:-${PORT:-${SERVER_PORT:-8787}}}}"
 : "${GEOZEN_LISTENER_CONTROL_PORT:=8788}"
-# Default to ten simultaneous TikTok LIVE sessions; operators can override in .env.
 : "${GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS:=10}"
 : "${GEOZEN_LIVE_RELAY_URL:=http://127.0.0.1:$PORT}"
 GEOZEN_LISTENER_CONTROL_URL="http://127.0.0.1:$GEOZEN_LISTENER_CONTROL_PORT"
-export PORT GEOZEN_LISTENER_CONTROL_PORT GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS GEOZEN_LIVE_RELAY_URL GEOZEN_LISTENER_CONTROL_URL
+GEOZEN_NODE_LOG="$NODE_LOG"
+GEOZEN_LISTENER_LOG="$LISTENER_LOG"
+export PORT GEOZEN_LISTENER_CONTROL_PORT GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS
+export GEOZEN_LIVE_RELAY_URL GEOZEN_LISTENER_CONTROL_URL GEOZEN_NODE_LOG GEOZEN_LISTENER_LOG
 
 if [[ -z "${GEOZEN_SONG_REQUEST_TOKEN:-}" || ${#GEOZEN_SONG_REQUEST_TOKEN} -lt 32 ]]; then
   fail "GEOZEN_SONG_REQUEST_TOKEN is missing or shorter than 32 characters."
@@ -53,49 +52,11 @@ if (( NODE_MAJOR < 22 )); then
   fail "ttl-live requires Node.js 22 or newer; found $(node --version)."
 fi
 
+[[ -s "$ROOT/backend/process-supervisor.mjs" ]] || fail "GEOZEN process supervisor is missing."
+[[ -s "$ROOT/backend/song-request/src/server.js" ]] || fail "GEOZEN Song Request service source is missing."
+[[ -s "$ROOT/backend/tiktok-live-listener-node/src/server.js" ]] || fail "GEOZEN self-hosted TikTok listener source is missing."
+[[ -s "$ROOT/vendor/tiktok-signer/packages/tiktok-live/dist/index.js" ]] || fail "The pinned ttl-live signer has not been built."
+
 mkdir -p "$(dirname "$NODE_LOG")" "$(dirname "$LISTENER_LOG")"
-: > "$NODE_LOG"
-: > "$LISTENER_LOG"
-
-cleanup() {
-  local exit_status=$?
-  trap - EXIT INT TERM
-  if [[ -n "$LISTENER_PID" ]] && kill -0 "$LISTENER_PID" 2>/dev/null; then
-    kill "$LISTENER_PID" 2>/dev/null || true
-  fi
-  if [[ -n "$NODE_PID" ]] && kill -0 "$NODE_PID" 2>/dev/null; then
-    kill "$NODE_PID" 2>/dev/null || true
-  fi
-  [[ -n "$LISTENER_PID" ]] && wait "$LISTENER_PID" 2>/dev/null || true
-  [[ -n "$NODE_PID" ]] && wait "$NODE_PID" 2>/dev/null || true
-  exit "$exit_status"
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-cd "$NODE_DIR"
-node src/server.js >>"$NODE_LOG" 2>&1 &
-NODE_PID=$!
-
-cd "$ROOT"
-node "$ROOT/backend/tiktok-live-listener-node/src/server.js" >>"$LISTENER_LOG" 2>&1 &
-LISTENER_PID=$!
-
-sleep 3
-if ! kill -0 "$NODE_PID" 2>/dev/null; then
-  fail "Node relay exited during startup (port $PORT)."
-fi
-if ! kill -0 "$LISTENER_PID" 2>/dev/null; then
-  fail "Self-hosted TikTok listener exited during startup (control port $GEOZEN_LISTENER_CONTROL_PORT)."
-fi
-
-echo "GEOZEN Song Request relay process is running (port $PORT; log $NODE_LOG)."
-echo "GEOZEN self-hosted TikTok LIVE listener is running (control port $GEOZEN_LISTENER_CONTROL_PORT; capacity $GEOZEN_LISTENER_MAX_CONCURRENT_LISTENERS; log $LISTENER_LOG)."
-
-set +e
-wait -n "$NODE_PID" "$LISTENER_PID"
-STATUS=$?
-set -e
-echo "A GEOZEN service process exited (status $STATUS); stopping the other process." >&2
-fail "One service exited unexpectedly. Inspect the logs above."
+echo "GEOZEN startup: handing both backend services to the independent process supervisor."
+exec node "$ROOT/backend/process-supervisor.mjs"
