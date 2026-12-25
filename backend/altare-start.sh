@@ -58,6 +58,38 @@ fi
 [[ -s "$ROOT/vendor/tiktok-signer/packages/tiktok-live/dist/index.js" ]] || fail "The pinned ttl-live signer has not been built."
 
 mkdir -p "$(dirname "$NODE_LOG")" "$(dirname "$LISTENER_LOG")"
+
+# If launched directly from an interactive Sandbox shell, detach once so SSH logout cannot stop it.
+if [[ "${GEOZEN_DETACHED:-0}" != "1" && -t 0 ]]; then
+  SUPERVISOR_PID_FILE="${GEOZEN_SUPERVISOR_PID_FILE:-/tmp/geozen-supervisor.pid}"
+  SUPERVISOR_LOG="${GEOZEN_SUPERVISOR_LOG:-/tmp/geozen-supervisor.log}"
+  if [[ -f "$SUPERVISOR_PID_FILE" ]]; then
+    EXISTING_PID="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
+    if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null; then
+      EXISTING_COMMAND="$(ps -p "$EXISTING_PID" -o args= 2>/dev/null || true)"
+      if [[ "$EXISTING_COMMAND" == *"$ROOT/backend/altare-start.sh"* || "$EXISTING_COMMAND" == *"$ROOT/backend/process-supervisor.mjs"* ]]; then
+        echo "GEOZEN supervisor is already running (PID $EXISTING_PID); leaving it untouched."
+        exit 0
+      fi
+    fi
+    rm -f "$SUPERVISOR_PID_FILE"
+  fi
+  mkdir -p "$(dirname "$SUPERVISOR_LOG")"
+  nohup env GEOZEN_DETACHED=1 bash "$ROOT/backend/altare-start.sh" </dev/null >>"$SUPERVISOR_LOG" 2>&1 &
+  DETACHED_PID=$!
+  printf '%s\\n' "$DETACHED_PID" > "$SUPERVISOR_PID_FILE"
+  sleep 2
+  if ! kill -0 "$DETACHED_PID" 2>/dev/null; then
+    rm -f "$SUPERVISOR_PID_FILE"
+    echo "GEOZEN supervisor failed to detach. Last log lines:" >&2
+    tail -n 80 "$SUPERVISOR_LOG" >&2 || true
+    fail "The detached backend supervisor did not stay running."
+  fi
+  echo "GEOZEN backend supervisor detached successfully (PID $DETACHED_PID)."
+  echo "It will continue after this SSH session closes."
+  exit 0
+fi
+
 echo "GEOZEN startup: handing both backend services to the independent process supervisor."
 SUPERVISOR_PID=""
 STOPPING=0
