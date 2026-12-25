@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { restartDelay } from "./process-supervisor.mjs";
+import { restartDelay } from "./process-supervisor-policy.mjs";
 
 test("restart delay starts at two seconds and doubles", () => {
   assert.equal(restartDelay(1), 2_000);
