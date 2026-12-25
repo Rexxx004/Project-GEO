@@ -132,7 +132,7 @@ const healthTimer = setInterval(() => {
 }, 10_000);
 healthTimer.unref();
 
-for (const service of services) start(service);
+for (const service of services) void adoptOrStart(service);
 process.stdout.write("GEOZEN supervisor active: Song Request and TikTok LIVE listener are independently supervised.\n");
 
 async function shutdown(exitCode = 0) {
