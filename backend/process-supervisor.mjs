@@ -3,11 +3,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-
-export function restartDelay(attempt, baseMs = 2_000, maxMs = 30_000) {
-  const exponent = Math.max(0, Math.min(20, Number(attempt) - 1));
-  return Math.min(maxMs, baseMs * (2 ** exponent));
-}
+import { restartDelay } from "./process-supervisor-policy.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const nodePort = Number(process.env.PORT || process.env.GEOZEN_NODE_PORT || 8787);
