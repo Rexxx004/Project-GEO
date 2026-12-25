@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BRANCH="${GEOZEN_DEPLOY_BRANCH:-$(git -C "$ROOT" branch --show-current)}"
 SIGNER_DIR="$ROOT/vendor/tiktok-signer"
 SIGNER_COMMIT="271ce9a4f5c8d2eda7c2899dc38f58c4a40b7d7e"
+SIGNER_MARKER="$SIGNER_DIR/.geozen-built-commit"
 
 fail() {
   echo "GEOZEN deploy failed: $*" >&2
@@ -37,24 +38,34 @@ if (( NODE_MAJOR < 22 )); then
   fail "The self-hosted ttl-live signer requires Node.js 22 or newer; found $(node --version)."
 fi
 
-echo "GEOZEN build: preparing pinned self-hosted TikTok signer ($SIGNER_COMMIT)..."
 if [[ ! -d "$SIGNER_DIR/.git" ]]; then
   mkdir -p "$(dirname "$SIGNER_DIR")"
   git clone --filter=blob:none --no-checkout https://github.com/RemakeLive/tiktok-signer.git "$SIGNER_DIR" || fail "Could not clone the self-hosted TikTok signer."
 fi
-git -C "$SIGNER_DIR" sparse-checkout init --cone || fail "Could not configure sparse checkout for the signer."
-git -C "$SIGNER_DIR" sparse-checkout set packages/tiktok-live || fail "Could not select ttl-live package files."
-git -C "$SIGNER_DIR" fetch --depth 1 origin "$SIGNER_COMMIT" || fail "Could not fetch pinned signer revision."
-git -C "$SIGNER_DIR" checkout --detach "$SIGNER_COMMIT" || fail "Could not select pinned signer revision."
 
-echo "GEOZEN build: installing and compiling ttl-live..."
-npm --prefix "$SIGNER_DIR/packages/tiktok-live" install --no-audit --no-fund || fail "ttl-live dependency installation failed."
-npm --prefix "$SIGNER_DIR/packages/tiktok-live" run build || fail "ttl-live build failed."
+if [[ ! -s "$SIGNER_DIR/packages/tiktok-live/dist/index.js" || ! -f "$SIGNER_MARKER" || "$(cat "$SIGNER_MARKER")" != "$SIGNER_COMMIT" ]]; then
+  echo "GEOZEN build: preparing pinned self-hosted TikTok signer ($SIGNER_COMMIT)..."
+  git -C "$SIGNER_DIR" sparse-checkout init --cone || fail "Could not configure sparse checkout for the signer."
+  git -C "$SIGNER_DIR" sparse-checkout set packages/tiktok-live || fail "Could not select ttl-live package files."
+  git -C "$SIGNER_DIR" fetch --depth 1 origin "$SIGNER_COMMIT" || fail "Could not fetch pinned signer revision."
+  git -C "$SIGNER_DIR" checkout --detach "$SIGNER_COMMIT" || fail "Could not select pinned signer revision."
+  npm --prefix "$SIGNER_DIR/packages/tiktok-live" install --no-audit --no-fund || fail "ttl-live dependency installation failed."
+  npm --prefix "$SIGNER_DIR/packages/tiktok-live" run build || fail "ttl-live build failed."
+  printf '%s\n' "$SIGNER_COMMIT" > "$SIGNER_MARKER"
+else
+  echo "GEOZEN build: pinned ttl-live signer is already built; skipping reinstall."
+fi
 
-echo "GEOZEN build: installing GEOZEN Node production dependencies..."
-npm --prefix "$ROOT/backend/song-request" install --omit=dev --no-audit --no-fund --no-package-lock || fail "GEOZEN Node dependency installation failed."
+NODE_MODULES="$ROOT/backend/song-request/node_modules"
+if [[ ! -d "$NODE_MODULES/express" || ! -d "$NODE_MODULES/socket.io" || ! -d "$NODE_MODULES/yt-search" || ! -d "$NODE_MODULES/dotenv" ]]; then
+  echo "GEOZEN build: installing GEOZEN Node production dependencies..."
+  npm --prefix "$ROOT/backend/song-request" install --omit=dev --no-audit --no-fund --no-package-lock || fail "GEOZEN Node dependency installation failed."
+else
+  echo "GEOZEN build: Song Request dependencies are already installed; skipping reinstall."
+fi
 
 [[ -s "$SIGNER_DIR/packages/tiktok-live/dist/index.js" ]] || fail "ttl-live build did not produce dist/index.js."
+[[ -s "$ROOT/backend/process-supervisor.mjs" ]] || fail "GEOZEN process supervisor is missing."
 [[ -s "$ROOT/backend/tiktok-live-listener-node/src/server.js" ]] || fail "GEOZEN self-hosted listener source is missing."
 
 exec bash "$ROOT/backend/altare-start.sh"
