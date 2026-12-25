@@ -4,20 +4,27 @@ on:
   push:
     branches:
       - geozen/native-uiux-polish
+      - geozen/persistent-backend-supervisor-20261225
     paths:
       - "backend/altare-start.sh"
+      - "backend/process-supervisor.mjs"
+      - "backend/process-supervisor.test.mjs"
       - "backend/docker-compose.yml"
       - "backend/song-request/**"
       - "backend/tiktok-live-listener/**"
       - "backend/tiktok-live-listener-node/**"
+      - ".sandbox/start.sh"
       - ".github/workflows/altare-launcher.yml"
   pull_request:
     paths:
       - "backend/altare-start.sh"
+      - "backend/process-supervisor.mjs"
+      - "backend/process-supervisor.test.mjs"
       - "backend/docker-compose.yml"
       - "backend/song-request/**"
       - "backend/tiktok-live-listener/**"
       - "backend/tiktok-live-listener-node/**"
+      - ".sandbox/start.sh"
       - ".github/workflows/altare-launcher.yml"
   workflow_dispatch:
 
@@ -36,9 +43,12 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validate launcher and Compose configuration
+      - name: Validate launcher and process supervisor
         run: |
           bash -n backend/altare-start.sh
+          bash -n .sandbox/start.sh
+          node --check backend/process-supervisor.mjs
+          node --test backend/process-supervisor.test.mjs
           cp backend/song-request/.env.example backend/song-request/.env
           docker compose --env-file backend/song-request/.env.example -f backend/docker-compose.yml config --quiet
           rm backend/song-request/.env
