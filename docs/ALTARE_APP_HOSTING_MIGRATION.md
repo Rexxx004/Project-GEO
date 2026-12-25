@@ -25,7 +25,7 @@ Do not set `PORT` manually; App Hosting supplies it. The launcher derives the pr
 
 After a new App Hosting URL is available, set the Worker variable `NODE_CONTROL_URL` to that public HTTPS URL. Keep `RELAY_INGEST_SECRET` matched with `GEOZEN_CLOUDFLARE_RELAY_SECRET`.
 
-The Android app continues to use the configured Worker relay path; a backend host URL change should not require an APK rebuild when the Worker bridge is configured correctly.
+The Android app uses `GEOZEN_LIVE_RELAY_URL` directly when that build value is an HTTPS URL; otherwise it falls back to `GEOZEN_OAUTH_BASE_URL` (the Worker). If the current APK has the old Sandbox URL baked into `GEOZEN_LIVE_RELAY_URL`, changing the Node host requires a new APK build. If that build value is blank and the Worker `NODE_CONTROL_URL` is updated, no APK rebuild is needed.
 
 ## Existing Sandbox warning
 
