@@ -17,7 +17,7 @@ function makeService(name, entry, cwd, healthUrl, logPath) {
   return {
     name, entry, cwd, healthUrl, logPath,
     log: createWriteStream(logPath, { flags: "a" }),
-    child: null, restartCount: 0, restartTimer: null,
+    child: null, external: false, restartCount: 0, restartTimer: null,
     startedAt: 0, healthFailures: 0
   };
 }
@@ -68,12 +68,44 @@ function start(service) {
   });
 }
 
-async function checkHealth(service) {
-  if (shuttingDown || !service.child || Date.now() - service.startedAt < 20_000) return;
+async function probeHealth(service) {
+  const response = await fetch(service.healthUrl, { signal: AbortSignal.timeout(3_000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.ok !== true) throw new Error(`HTTP ${response.status}`);
+}
+
+async function adoptOrStart(service) {
   try {
-    const response = await fetch(service.healthUrl, { signal: AbortSignal.timeout(3_000) });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.ok !== true) throw new Error(`HTTP ${response.status}`);
+    await probeHealth(service);
+    service.external = true;
+    service.startedAt = Date.now();
+    write(service, "INFO", `Adopted an already-running ${service.name} process; no duplicate will be started.`);
+  } catch {
+    start(service);
+  }
+}
+
+async function checkHealth(service) {
+  if (shuttingDown) return;
+  if (service.external) {
+    try {
+      await probeHealth(service);
+      service.healthFailures = 0;
+    } catch (error) {
+      service.healthFailures += 1;
+      write(service, "WARN", `Existing ${service.name} health check failed (${service.healthFailures}/3): ${error.message}`);
+      if (service.healthFailures >= 3) {
+        service.external = false;
+        service.healthFailures = 0;
+        write(service, "WARN", `Existing ${service.name} process is gone or unhealthy; taking over with a supervised process.`);
+        start(service);
+      }
+    }
+    return;
+  }
+  if (!service.child || Date.now() - service.startedAt < 20_000) return;
+  try {
+    await probeHealth(service);
     service.healthFailures = 0;
     if (service.restartCount > 0) {
       write(service, "INFO", `${service.name} health check recovered.`);
