@@ -75,7 +75,7 @@ if [[ -f "$SUPERVISOR_PID_FILE" ]]; then
   EXISTING_PID="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
   if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null; then
     EXISTING_COMMAND="$(ps -p "$EXISTING_PID" -o args= 2>/dev/null || true)"
-    if [[ "$EXISTING_COMMAND" == *"$ROOT/backend/process-supervisor.mjs"* ]]; then
+    if [[ "$EXISTING_COMMAND" == *"$ROOT/backend/process-supervisor.mjs"* || "$EXISTING_COMMAND" == *"$ROOT/backend/altare-start.sh"* ]]; then
       echo "GEOZEN supervisor is already running (PID $EXISTING_PID); leaving it untouched."
       exit 0
     fi
