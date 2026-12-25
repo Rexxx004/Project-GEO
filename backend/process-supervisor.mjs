@@ -3,9 +3,10 @@ import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { restartDelay } from "./process-supervisor-policy.mjs";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const nodePort = Number(process.env.PORT || process.env.GEOZEN_NODE_PORT || 8787);
 const listenerPort = Number(process.env.GEOZEN_LISTENER_CONTROL_PORT || 8788);
 const nodeLog = process.env.GEOZEN_NODE_LOG || "/tmp/geozen-node.log";
