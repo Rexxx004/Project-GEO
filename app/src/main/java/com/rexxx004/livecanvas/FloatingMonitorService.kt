@@ -36,12 +36,9 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.EditText
 import android.widget.Toast
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.view.inputmethod.InputMethodManager
-import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.graphics.BitmapFactory
 import android.widget.SeekBar
@@ -119,7 +116,6 @@ class FloatingMonitorService : Service() {
     private var relayLabel: TextView? = null
     private var listenerLabel: TextView? = null
     private var monitorRefreshTask: Runnable? = null
-    private var composerInput: EditText? = null
     private var lastPanelStatus: String? = null
     private val audioMixerSync = linkedMapOf<String, () -> Unit>()
     private var feedScrollView: ScrollView? = null
@@ -709,11 +705,8 @@ class FloatingMonitorService : Service() {
         audioMixerSync.clear()
         val p = panelContent ?: return
         val english = getSharedPreferences("geozen_setup", Context.MODE_PRIVATE).getString("language", "id") == "en"
-        val draft = composerInput?.text?.toString().orEmpty()
-        val composerHadFocus = composerInput?.hasFocus() == true
         val previousScrollY = feedScrollView?.scrollY ?: 0
         p.removeAllViews()
-        composerInput = null
         feedScrollView = null
         val gold = Color.rgb(226, 190, 111)
         val liveRose = Color.rgb(254, 44, 85)
@@ -1036,56 +1029,6 @@ class FloatingMonitorService : Service() {
             ).apply { bottomMargin = dp(5) })
             feedScroll.post { feedScroll.scrollTo(0, previousScrollY) }
 
-            // Draft composer bar: modern rounded pill
-            val composer = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(3), dp(4), dp(3))
-                background = roundedBorder(Color.rgb(24, 28, 38), hairline, 20)
-            }
-            val input = EditText(this).apply {
-                setText(draft)
-                hint = if (english) "Write a comment to LIVE…" else "Tulis komentar ke LIVE…"
-                textSize = 10f
-                setTextColor(Color.WHITE)
-                setHintTextColor(muted)
-                maxLines = 1
-                inputType = android.text.InputType.TYPE_CLASS_TEXT
-                imeOptions = EditorInfo.IME_ACTION_SEND
-                setPadding(dp(10), 0, dp(6), 0)
-                background = null
-            }
-            composer.addView(input, LinearLayout.LayoutParams(0, dp(34), 1f))
-            fun sendDraft() {
-                val message = input.text.toString().trim()
-                if (message.isBlank()) return
-                sendHostComment(message) { accepted, detail ->
-                    if (accepted) {
-                        appendEventHistory("HOST • $message", "host")
-                        input.text.clear()
-                        refreshPanel()
-                    }
-                    Toast.makeText(this@FloatingMonitorService, detail, Toast.LENGTH_LONG).show()
-                }
-            }
-            input.setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) { sendDraft(); true } else false
-            }
-            composer.addView(TextView(this).apply {
-                text = if (english) "Send" else "Kirim"
-                textSize = 8.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(14, 16, 23))
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                background = rounded(gold, 14)
-                setOnClickListener { sendDraft() }
-            })
-            composerInput = input
-            p.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
-            })
-            if (composerHadFocus) input.requestFocus()
         } else {
             val controlsBody = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2336,50 +2279,6 @@ class FloatingMonitorService : Service() {
         }
         listenerHeartbeatTask = task
         mainHandler.postDelayed(task, 30_000L)
-    }
-
-    private fun sendHostComment(message: String, onResult: (Boolean, String) -> Unit) {
-        val token = readSessionToken()
-        if (token.isNullOrBlank()) {
-            onResult(false, "Hubungkan akun TikTok terlebih dahulu.")
-            return
-        }
-        val base = resolveBackendControlUrl()
-        if (!base.startsWith("https://")) {
-            onResult(false, "Server GEOZEN belum dikonfigurasi.")
-            return
-        }
-        val body = JSONObject().put("text", message.trim()).toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val request = Request.Builder().url("$base/api/live/send-chat")
-            .header("Authorization", "Bearer $token").post(body).build()
-        relayClient.newCall(request).enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
-                mainHandler.post { onResult(false, "Gagal menghubungi server: ${error.message ?: "network error"}") }
-            }
-            override fun onResponse(call: okhttp3.Call, response: Response) {
-                response.use {
-                    val payload = runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull()
-                    val accepted = it.isSuccessful && payload?.optBoolean("accepted", false) == true
-                    val detail = when {
-                        accepted -> "Perintah kirim diterima. Cek chat TikTok untuk memastikan pesan tampil."
-                        payload?.optString("error") == "listener_not_connected" -> "Listener TikTok belum terhubung ke LIVE."
-                        payload?.optString("error") == "chat_rate_limited" -> "Tunggu sebentar sebelum mengirim komentar lagi."
-                        payload?.optString("error") == "tiktok_chat_send_failed" -> "TikTok menolak pengiriman komentar."
-                        payload?.optString("error") == "host_chat_publishing_not_implemented" ->
-                            "Listener mandiri saat ini hanya menerima event. Pengiriman chat perlu autentikasi TikTok web terpisah."
-                        payload?.optString("error") == "chat_publishing_credentials_not_configured" ->
-                            "Sesi TikTok web untuk kirim chat belum disiapkan; Login Kit saja tidak cukup."
-                        payload?.optString("error") == "node_control_not_configured" ->
-                            "NODE_CONTROL_URL belum diatur di Cloudflare."
-                        payload?.optString("error") == "node_control_unreachable" ->
-                            "Server Altare tidak dapat dijangkau dari Cloudflare. Periksa NODE_CONTROL_URL."
-                        else -> "Komentar gagal dikirim (HTTP ${it.code}): ${payload?.optString("error")?.takeIf { value -> value.isNotBlank() } ?: "unknown_error"}."
-                    }
-                    mainHandler.post { onResult(accepted, detail) }
-                }
-            }
-        })
     }
 
     private fun sendListenerHeartbeat(token: String) {
