@@ -257,7 +257,7 @@ private class Layer(val id: Int, val type: String) {
     var textOutline by mutableStateOf(false)
     var textShadow by mutableStateOf(false)
     var marqueeSeparator by mutableStateOf(" • ")
-    var imageFit by mutableStateOf(if (type == "Screen Capture" || type == "Game Capture") "Crop" else "Fit")
+    var imageFit by mutableStateOf("Fit")
     var chromaKeyEnabled by mutableStateOf(false)
     var chromaKeyColor by mutableStateOf("#00FF00")
     var chromaKeyThreshold by mutableFloatStateOf(0.22f)
@@ -292,28 +292,19 @@ private class Layer(val id: Int, val type: String) {
 private class OverlayPreset(var name: String, var width: Int = 1920, var height: Int = 1080) { val layers = mutableStateListOf<Layer>() }
 
 private fun normalizeCapturePresetLandscape(preset: OverlayPreset) {
-    val captures = preset.layers.filter { it.type == "Screen Capture" || it.type == "Game Capture" }
-    if (captures.isEmpty()) return
-
-    // Preserve the selected canvas dimensions; only the capture element is made 16:9 landscape.
-    val canvasAspect = preset.width.coerceAtLeast(1).toFloat() / preset.height.coerceAtLeast(1).toFloat()
-    val frameAspectFactor = canvasAspect / (16f / 9f)
-    captures.forEach { layer ->
-        val wasFullCanvas = layer.width >= .98f && layer.height >= .98f
-        val maxFrameWidth = minOf(.96f, .92f / frameAspectFactor).coerceIn(.08f, 1f)
-        val frameWidth = if (wasFullCanvas) maxFrameWidth else layer.width.coerceIn(.08f, maxFrameWidth)
-        val frameHeight = (frameWidth * frameAspectFactor).coerceIn(.04f, .92f)
-        layer.width = frameWidth
-        layer.height = frameHeight
-        if (wasFullCanvas) {
-            layer.x = (1f - frameWidth) / 2f
-            layer.y = (1f - frameHeight) / 2f
+    // Keep the user's actual capture frame geometry. The captured display texture
+    // carries its own portrait/landscape aspect ratio and is fitted/cropped inside
+    // this movable frame by both the editor preview and LIVE renderer.
+    preset.layers
+        .filter { it.type == "Screen Capture" || it.type == "Game Capture" }
+        .forEach { layer ->
+            layer.width = layer.width.coerceIn(.04f, 1f)
+            layer.height = layer.height.coerceIn(.04f, 1f)
+            layer.x = layer.x.coerceIn(0f, (1f - layer.width).coerceAtLeast(0f))
+            layer.y = layer.y.coerceIn(0f, (1f - layer.height).coerceAtLeast(0f))
+            layer.visible = true
+            layer.rotation = 0f
         }
-        layer.x = layer.x.coerceIn(0f, (1f - layer.width).coerceAtLeast(0f))
-        layer.y = layer.y.coerceIn(0f, (1f - layer.height).coerceAtLeast(0f))
-        layer.visible = true
-        layer.rotation = 0f
-    }
 }
 
 private fun outputFrameDimensions(resolution: String, orientation: String): Pair<Int, Int> {
