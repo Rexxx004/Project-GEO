@@ -198,8 +198,9 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     }
                     .onFailure { error ->
                         overlayCanvas = previousCanvas
+                        val returnedCapture = replacementCanvas.detachCaptureViewForTransfer()
+                        if (returnedCapture != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(returnedCapture)
                         replacementCanvas.release()
-                        if (captureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(captureView)
                         setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
                     }
             }
