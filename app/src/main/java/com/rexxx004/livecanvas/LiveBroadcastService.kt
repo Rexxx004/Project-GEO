@@ -237,7 +237,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                 }
                 Log.i(
                     "GEOZEN_AUDIO_MIXER",
-                    "target=$target level=$level source=${source?.javaClass?.simpleName ?: "none"} applied=$applied"
+                    "target=$target level=$level source=${mixSource?.javaClass?.simpleName ?: "none"} applied=$applied"
                 )
             }
             return START_STICKY
