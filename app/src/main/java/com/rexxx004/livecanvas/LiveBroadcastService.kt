@@ -90,6 +90,9 @@ object GeozenMusicAudio {
 class LiveBroadcastService : Service(), ConnectChecker {
 
     private var stream: GenericStream? = null
+    // Keep the exact MixAudioSource instance used by RootEncoder; do not rely on a
+    // nullable GenericStream.audioSource accessor when applying live mixer changes.
+    @Volatile private var liveMixAudioSource: MixAudioSource? = null
     private var projection: MediaProjection? = null
     private var thermalPowerManager: PowerManager? = null
     private var thermalStatusListener: Any? = null
@@ -215,8 +218,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
             }
             if (key != null) {
                 prefs.edit().putFloat(key, level).apply()
-                val source = stream?.audioSource
-                val mixSource = source as? MixAudioSource
+                val mixSource = liveMixAudioSource
                 var applied = false
                 when (target) {
                     "microphone" -> if (mixSource != null) {
@@ -371,6 +373,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     setAudioEffect(GeozenMusicPcmBus.rootEncoderEffect())
                 }
             }
+            liveMixAudioSource = audioSource as? MixAudioSource
             val musicLiveLevel = prefs.getFloat(KEY_MUSIC_LIVE_VOLUME, .75f).coerceIn(0f, 1f)
             GeozenMusicPcmBus.setLiveGain(musicLiveLevel)
             GeozenMusicPcmBus.setLiveMuted(musicLiveLevel <= 0f)
@@ -633,6 +636,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
         finishBroadcastAfterStop = false
         currentRecordPath = null
         stream = null
+        liveMixAudioSource = null
         overlayCanvas = null
         overlayFilter = null
         captureFrameFilter = null
