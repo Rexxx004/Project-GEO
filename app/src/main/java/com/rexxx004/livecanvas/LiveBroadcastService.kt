@@ -171,6 +171,10 @@ class LiveBroadcastService : Service(), ConnectChecker {
             val activeFilter = overlayFilter
             if (activeStream != null && activeFilter != null) {
                 val previousCanvas = overlayCanvas
+                // Transfer the already-running capture view into the replacement canvas.
+                // Recreating MediaProjection would be invalid on Android 14+, while
+                // dropping this view silently removes Screen Capture from the LIVE output.
+                val captureView = previousCanvas?.detachCaptureViewForTransfer()
                 val replacementCanvas = try {
                     OverlayCanvasRenderer(
                         applicationContext,
@@ -178,10 +182,11 @@ class LiveBroadcastService : Service(), ConnectChecker {
                         outputVideoHeight,
                         outputPresetJson,
                         mediaProjection = null,
-                        reusableCaptureView = null,
+                        reusableCaptureView = captureView,
                         externalScreenCapture = true
                     ).also { it.measureAndLayout() }
                 } catch (error: Throwable) {
+                    if (captureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(captureView)
                     setStatus("error", "Gagal menyiapkan overlay LIVE: ${error.message ?: "error"}")
                     return START_STICKY
                 }
@@ -194,6 +199,7 @@ class LiveBroadcastService : Service(), ConnectChecker {
                     .onFailure { error ->
                         overlayCanvas = previousCanvas
                         replacementCanvas.release()
+                        if (captureView != null) previousCanvas?.restoreCaptureViewAfterFailedTransfer(captureView)
                         setStatus("error", "Gagal memperbarui overlay LIVE: ${error.message ?: "error"}")
                     }
             }
