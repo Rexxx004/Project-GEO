@@ -2098,7 +2098,7 @@ private fun GeoApp(
             containerColor = Bg,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                if (!immersiveEditor) Surface(
+                if (!immersiveEditor && tab != "Output") Surface(
                     color = Panel,
                     shadowElevation = 8.dp
                 ) {
@@ -2113,7 +2113,7 @@ private fun GeoApp(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf("Studio", "Editor", "Songs", "Account Management", "Output", "Settings").forEach { name ->
+                            listOf("Studio", "Editor", "Songs", "Account Management", "Settings").forEach { name ->
                                 val isSelected = tab == name
                                 val navLabel = if (selectedLanguage == "en") when (name) {
                                     "Studio" -> "Home"
@@ -2205,6 +2205,11 @@ private fun GeoApp(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         GeozenBrandMark(size = 34.dp)
+                        if (tab == "Output") {
+                            IconButton(onClick = { tab = "Studio" }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = if (selectedLanguage == "en") "Back to Home" else "Kembali ke Home", tint = Accent)
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 when (tab) {
